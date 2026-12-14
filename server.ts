@@ -54,6 +54,7 @@ async function api(
       if (action === "close") return engine.close(id, auth);
     }
     if (path === "/api/ticket/confirm") return engine.confirm(auth);
+    if (path === "/api/ticket/preflight") return engine.checkPayment(auth);
     if (path === "/api/ticket/pay") return engine.pay(auth, input.wallet);
     if (path === "/api/ticket/withdraw") return engine.withdraw(auth);
   }
@@ -89,6 +90,7 @@ function limiter() {
       rsvp: 12,
       confirm: 8,
       pay: 4,
+      preflight: 12,
     };
     if (Object.hasOwn(limits, action))
       take(client + "/" + action, limits[action]);

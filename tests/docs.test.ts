@@ -20,3 +20,28 @@ test("published documentation links and embedded media resolve locally", () => {
     }
   }
 });
+
+test("both CLI examples match the ticket at the minimum final delta", async () => {
+  const { paymentCommand } = await import("../payment.ts");
+  const commands = readFileSync("README.md", "utf8")
+    .split("\n")
+    .filter((line) => line.startsWith("fnn-cli payment send_payment"));
+  assert.deepEqual(
+    commands,
+    ["direct", "routed"].map((route, i) => {
+      const limit = i === 0 ? 24000000 : 38400000;
+      const cmd = paymentCommand(
+        "<invoice>",
+        9600000,
+        i === 0 ? "direct" : "routed",
+      );
+      assert.ok(
+        cmd.endsWith(
+          "--tlc-expiry-limit " + limit + " --max-fee-amount 1000000",
+        ),
+        route,
+      );
+      return cmd;
+    }),
+  );
+});

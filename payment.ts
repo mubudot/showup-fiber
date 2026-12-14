@@ -7,11 +7,16 @@ export function expiryLimit(
   return (delta ?? 160 * 60000) + (wallet === "alice" ? 4 : 8) * 3600000;
 }
 
-export function paymentCommand(invoice: string, delta: number | null) {
+export function paymentCommand(
+  invoice: string,
+  delta: number | null,
+  route: "direct" | "routed" = "direct",
+) {
   return (
     "fnn-cli payment send_payment --invoice " +
     invoice +
     " --tlc-expiry-limit " +
-    expiryLimit(delta)
+    expiryLimit(delta, route === "direct" ? "alice" : "bob") +
+    " --max-fee-amount 1000000"
   );
 }

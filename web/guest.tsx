@@ -166,10 +166,12 @@ declare global {
 }
 function Payment({
   t,
+  auth,
   pay,
   busy,
 }: {
   t: Ticket;
+  auth: string;
   pay: (wallet: string) => void;
   busy: boolean;
 }) {
@@ -177,7 +179,8 @@ function Payment({
   const browser = useAction();
   const [submitted, setSubmitted] = useState(false);
   const invoice = t.invoice!;
-  const command = paymentCommand(invoice, t.delta);
+  const preflight = useAction();
+  const [checked, setChecked] = useState("");
   const simulated = network === "Simulated Fiber";
   function duration(wallet: "alice" | "bob") {
     const minutes = Math.ceil(expiryLimit(t.delta, wallet) / 60000);
@@ -253,7 +256,7 @@ function Payment({
           <small>
             {simulated
               ? "Preview only. This invoice works only with the simulated demo wallets."
-              : "The command caps expiry for a direct route. Forwarding hops can require more time. Check your node and fee settings."}
+              : "Choose one command for your route. Both cap fees at 0.01 CKB. Other routers may require a longer expiry."}
           </small>
           <QRCodeSVG
             className="qr"
@@ -267,11 +270,48 @@ function Payment({
             <textarea rows={3} readOnly value={invoice} />
           </label>
           <CopyButton text={invoice} label="Copy invoice" />
-          <label>
-            fnn-cli command
-            <textarea rows={3} readOnly value={command} />
-          </label>
-          <CopyButton text={command} label="Copy command" />
+          <button
+            className="sub"
+            disabled={preflight.busy || busy}
+            onClick={() =>
+              preflight.run(async () => {
+                setChecked("");
+                await api("ticket/preflight", auth, {});
+                setChecked(new Date().toLocaleTimeString());
+              })
+            }
+          >
+            Check before paying
+          </button>
+          {preflight.error}
+          {checked && (
+            <small role="status">
+              Invoice open and space available at {checked}. This does not
+              reserve a seat. Only your node can check its route.
+            </small>
+          )}
+          <small>
+            On your own fnn node, append <b>--dry-run true</b> to preview the
+            route and fee before sending. The expiry limit does not force a
+            route.
+          </small>
+          {(["direct", "routed"] as const).map((route) => {
+            const command = paymentCommand(invoice, t.delta, route);
+            return (
+              <div key={route} className="stack">
+                <label>
+                  {route === "direct"
+                    ? "Direct channel to hub (+4 h)"
+                    : "Via one router (+8 h)"}
+                  <textarea rows={4} readOnly value={command} />
+                </label>
+                <CopyButton
+                  text={command}
+                  label={"Copy " + route + " command"}
+                />
+              </div>
+            );
+          })}
         </>
       ) : (
         <>
@@ -427,6 +467,7 @@ export function Pass({
           ) : (
             <Payment
               t={t}
+              auth={auth}
               busy={busy}
               pay={(wallet) => act("pay", { wallet })}
             />

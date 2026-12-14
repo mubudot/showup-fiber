@@ -528,6 +528,25 @@ export class Engine {
     await this.sync(id);
     return this.ticket(ticket);
   }
+  async checkPayment(ticket: string) {
+    const before = this.ticket(ticket);
+    requireThat(before.invoice, "Invoice unavailable.");
+    const hub = await this.rpc("hub", "get_invoice", {
+      payment_hash: before.payment_hash,
+    });
+    // A competing payment or withdrawal may have won during the lookup.
+    const t = this.ticket(ticket);
+    requireThat(
+      hub.status === "Open" &&
+        t.invoice &&
+        !t.event.closed &&
+        t.event.count < t.event.capacity &&
+        (!t.wallet || t.failed) &&
+        !this.sending.has(digest(ticket)),
+      "Invoice or seat unavailable. Check your payment status.",
+    );
+    return { available: true };
+  }
   async pay(ticket: string, wallet: unknown) {
     const id = digest(ticket),
       row = this.row(id);

@@ -60,13 +60,22 @@ try {
   const invoice = await guest.getByLabel("Testnet invoice").inputValue();
   if (mock) assert.match(invoice, /^simulated-/);
   else assert.ok(invoice.length > 200);
-  assert.equal(
-    await guest.getByLabel("fnn-cli command").inputValue(),
-    "fnn-cli payment send_payment --invoice " +
-      invoice +
-      " --tlc-expiry-limit " +
-      (engine.ticket(guest.url().split("/").pop()!).delta! + 4 * 3600000),
-  );
+  await guest.getByText("Check before paying").click();
+  await guest.getByText(/Invoice open and space available/).waitFor();
+  for (const [label, hours] of [
+    ["Direct channel to hub", 4],
+    ["Via one router", 8],
+  ] as const) {
+    assert.equal(
+      await guest.getByLabel(label).inputValue(),
+      "fnn-cli payment send_payment --invoice " +
+        invoice +
+        " --tlc-expiry-limit " +
+        (engine.ticket(guest.url().split("/").pop()!).delta! +
+          hours * 3600000) +
+        " --max-fee-amount 1000000",
+    );
+  }
   await fits(guest);
   await guest.getByText("Demo wallet", { exact: true }).click();
   await guest.getByText("Alice · direct").click();

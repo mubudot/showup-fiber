@@ -649,7 +649,8 @@ test("external CLI matches the direct expiry budget and demo fee cap applies loc
   assert.equal(
     paymentCommand(invoice.invoice!, invoice.delta),
     "fnn-cli payment send_payment --invoice invoice --tlc-expiry-limit " +
-      Number(sent.tlc_expiry_limit),
+      Number(sent.tlc_expiry_limit) +
+      " --max-fee-amount 1000000",
   );
 });
 
@@ -781,4 +782,18 @@ test("a cancelled wallet payment never enters receipt collection", async (t) => 
   assert.equal(reads, 0);
   assert.equal(e.db.prepare("SELECT COUNT(*) AS n FROM receipts").get()!.n, 0);
   assert.ok(!("payment_preimage" in e.ledger(id)[0]));
+});
+
+test("external invoice preflight rechecks admission after RPC and never sends", async (t) => {
+  const { engine: e, ticket, calls, advance, states } = setup(t);
+  await assert.rejects(e.checkPayment(ticket));
+  const { payment_hash } = await e.confirm(ticket);
+  assert.ok((await e.checkPayment(ticket)).available);
+  states.set(payment_hash!, "Received");
+  await assert.rejects(e.checkPayment(ticket));
+  states.set(payment_hash!, "Open");
+  const pending = e.checkPayment(ticket);
+  advance(1);
+  await assert.rejects(pending);
+  assert.ok(!calls.includes("send_payment"));
 });

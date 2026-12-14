@@ -108,11 +108,26 @@ Open http://localhost:4173. Save the private dashboard link. Share the RSVP link
 | Path | What it does |
 | --- | --- |
 | Demo wallet | Shared custodial test CKB with a 0.01 CKB fee limit per send. Alice pays directly and Bob routes through Bottle. A failed attempt can be retried once the payer reports Failed or no session and the hub still shows Open. |
-| Fiber node | Copy the invoice, scan it with a compatible wallet or run the ticket's fnn-cli command on your funded node. Use the correct RPC URL. The command sets a direct-route expiry limit in milliseconds. A routed payment may need a larger limit. |
+| Fiber node | Copy the invoice, scan it with a compatible wallet or run the ticket's fnn-cli command on your funded node. Use the correct RPC URL. Choose the direct or single-router budget below. |
 | Browser (experimental) | Requires a custom injected `window.fiber.sendPayment` adapter. No wallet is bundled. |
 | Public ledger | `GET /api/events/{id}/ledger` lists hashes in hash order, status and a check-in flag. It omits names and arrival times. Live changes can still reveal timing. |
 
 The **Verify yourself** command queries the sending node. A released payment normally appears as Failed. Check the spendable balance too. Shared-wallet users need the operator to run this command. A public ledger entry is an assertion by the operator.
+
+### Pay from your own fnn node
+
+On your private ticket choose **Fiber node → Check before paying**. This checks the hub invoice and available space at that instant. Only your sending node knows its route. Select the correct testnet RPC endpoint and append `--dry-run true` to preview routing and fees. If you already attempted a payment, check its status before sending anything else.
+
+Copy **one** command from the ticket. These fnn 0.10.1 examples use the minimum 9,600,000 ms final delta. The ticket calculates the actual limit and substitutes the invoice. The cap is 1,000,000 shannons (0.01 CKB).
+
+```sh
+# Direct channel to hub (+4 h)
+fnn-cli payment send_payment --invoice <invoice> --tlc-expiry-limit 24000000 --max-fee-amount 1000000
+# Via one router (+8 h)
+fnn-cli payment send_payment --invoice <invoice> --tlc-expiry-limit 38400000 --max-fee-amount 1000000
+```
+
+These are upper bounds for direct and Bottle-like routes. They do not select a path. Other hop policies or additional routers can exceed the budget.
 
 ## Check a receipt
 
