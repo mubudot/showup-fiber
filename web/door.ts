@@ -35,6 +35,7 @@ function openQueue(key: string) {
         throw Error();
       scans = data;
       sessionStorage.setItem(key, JSON.stringify(scans));
+      if (!scans.length) sessionStorage.removeItem(key);
     } catch {
       blocked = true;
     }
@@ -43,7 +44,10 @@ function openQueue(key: string) {
     scans,
     blocked,
     save(next: Scan[]) {
-      if (!disk) sessionStorage.setItem(key, JSON.stringify(next));
+      if (!disk) {
+        if (next.length) sessionStorage.setItem(key, JSON.stringify(next));
+        else sessionStorage.removeItem(key);
+      }
       this.scans = next;
     },
   };

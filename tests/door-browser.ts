@@ -106,6 +106,7 @@ export async function offlineDoor(browser: Browser) {
       .waitFor();
     assert.equal(sent.length, 3);
     assert.equal(engine.roster(id, door).stats["Checked in"], 4);
+    assert.equal(await p.evaluate(() => sessionStorage.length), 0);
     await lock("Orbit");
     await offline();
     await queue("Orbit");
