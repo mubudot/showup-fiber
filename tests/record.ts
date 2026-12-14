@@ -228,6 +228,9 @@ try {
     "One released. One forfeited.",
     "The hub collects Orbit’s deposit. The organiser must still pay the fund manually.",
   );
+  await page.getByText("SHA-256 matches").waitFor();
+  await page.getByText("Verify ledger signature").click();
+  await page.getByText(/Signature valid · 1 receipt/).waitFor();
   await page
     .getByText("SHA-256 matches")
     .evaluate((el) => el.scrollIntoView({ block: "center" }));
@@ -235,7 +238,7 @@ try {
     5,
     "12 / Ledger",
     "Check the receipt.",
-    "The browser hashes the revealed preimage. Guests can compare the ledger with their wallet.",
+    "The browser checks the signature and the receipt hash. Guests can compare the result with their wallet.",
   );
   assert.deepEqual(errors, []);
   sequence.push(sequence.at(-2)!);
