@@ -78,7 +78,9 @@ E2E.md records a no-show payment routed through Bottle for 1 test CKB plus a 0.0
 
 **Long**
 
-Two runs on 14 December 2026 used fnn 0.10.1 and 1 test CKB per ticket. Times below are UTC. These are off-chain Fiber payment hashes. Neither report lists a CKB transaction ID.
+Open https://showup-fiber.pages.dev/#replay to step through the recorded direct payout, Bottle route and missed minimum (docs/QUORUM_E2E.md). Playback is read-only and works offline in the full disk build.
+
+The two runs detailed below took place on 14 December 2026 and used fnn 0.10.1 and 1 test CKB per ticket. Times below are UTC. These are off-chain Fiber payment hashes. Neither report lists a CKB transaction ID.
 
 In the three-node HTTP run (05:06:36.631 UTC, E2E.md), both channel ends matched each ticket's hash and expiry.
 

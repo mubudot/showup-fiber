@@ -29,6 +29,8 @@ google-chrome "file://$PWD/docs/screenshots/live-story.png"
 
 **Capture order.** First take the interactive sequence through 01:48 in one pass. Start on the seeded Dashboard. Comet has already checked in, Alice and Bob have locked seats and Nova has a free RSVP. Add just one new guest, Visitor. Then capture the report excerpts and stills. Finish with a separate take of the [guided tour](showup.html) for the closing invitation.
 
+**Replay cutaways** · At 01:48, choose **Testnet replay** in the full disk app, then **Via Bottle** → **Bob locked via Bottle** → **Next step**. At 02:05, choose **Direct payout** and jump to **Manual payout recorded**. Keep the **Archived testnet** badge visible. Cut to the corresponding report or still in each segment. [The hosted replay](https://showup-fiber.pages.dev/#replay) uses the same observations. Four seconds per step is the playback pace. The HTTP times are measured durations.
+
 **Anchor insert** · During the payout still at 02:24, add a caption reading “Later CKB testnet anchor · block 23,384,279 · output 0”. The [transaction record](anchor.json) binds the sequence-2 commitment. Keep this distinct from the three off-chain Fiber payment hashes. No broadcast or online lookup is needed for the take.
 
 ## Timed script
@@ -103,5 +105,5 @@ google-chrome "file://$PWD/docs/screenshots/live-story.png"
 - [ ] Second workshop below minimum with two releases
 - [ ] Archived HTTP route, balances and full payment hash
 - [ ] Separate direct browser event, camera disclosure and manual payout
-- [ ] Trust limits and local guided-tour path on the closing card
+- [ ] Trust limits and one-click simulation link on the closing card
 - [ ] Review the final crop for private data and check runtime against 02:40
