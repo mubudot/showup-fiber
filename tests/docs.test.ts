@@ -86,26 +86,42 @@ test("guest timeout guidance reflects the last direct observation", () => {
   );
 });
 
-test("judge path stays short and carries custody warnings before the demo", () => {
+test("judge path opens with the door, three actions and four evidence rows", () => {
   const readme = readFileSync("README.md", "utf8");
   assert.ok(
     Buffer.byteLength(readme) <= 6000 && readme.trim().split("\n").length <= 80,
   );
+  const [top] = readme.split(/^## /m);
+  const links = [...top.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1]);
+  assert.ok(links.length <= 6);
+  assert.deepEqual(links.slice(0, 4), [
+    "docs/demo.gif",
+    "https://showup-fiber.pages.dev/",
+    "docs/showup-narrated-720p.mp4",
+    "docs/release/SHIP1.md#b--ckb-testnet-anchor",
+  ]);
+  assert.match(top, /cancel_invoice.*settle_invoice[\s\S]*!\[.*door\]/i);
+  assert.match(top, /2:40 narrated video.*local, upload pending/);
+  assert.equal(readme.match(/upload pending/g)?.length, 1);
+  const table = top.split("\n").filter((line) => line.startsWith("|"));
+  assert.match(table[0], /Proven live on testnet.*Hosted simulation/);
+  assert.equal(table.slice(2).length, 4);
+  assert.match(table.at(-1)!, /commitment to a private ledger.*public mock/);
+  const limits = readme.split("## Limits\n")[1].split("\n## ")[0];
   assert.match(
-    readme,
-    /Testnet only.*operator controls the preimages[\s\S]*npm ci && npm run demo:sandbox/,
+    limits,
+    /Testnet only.*operator controls the preimages.*THREAT_MODEL.md/,
   );
-  const top = readme.split("\n").slice(0, 15).join("\n");
+  assert.match(limits, /UDT deposits are simulated only/);
   for (const value of [
-    "cancel_invoice",
-    "settle_invoice",
     "docs/STORY.md",
     "docs/LIVE.md",
     "docs/showup.html",
     "npm run build:disk",
     "dist/showup.html",
+    "npm ci && npm run demo:sandbox",
   ])
-    assert.ok(top.includes(value), value);
+    assert.ok(readme.includes(value), value);
   assert.ok(
     readme.indexOf("### Guest cost") < readme.indexOf("### Fiber RPC map"),
   );
@@ -116,7 +132,7 @@ test("judge path stays short and carries custody warnings before the demo", () =
       assert.ok(readme.includes(path));
       assert.ok(readFileSync(path).length > 0);
     }
-  assert.match(readme, /Live testnet .*simulated camera .*Simulated Fiber/);
+  assert.match(top, /CKB released with a simulated camera/);
 });
 
 test("RPC map links point at calls and every outcome links to evidence", () => {
@@ -334,11 +350,7 @@ test("the narrated local copy leads the submission and the status counts registe
   assert.equal(scanMedia(info.file), info.sha256);
   assert.equal(readFileSync(info.file).length, info.bytes);
   assert.ok(info.bytes <= 20000000);
-  for (const file of [
-    "README.md",
-    "docs/DEMO_VIDEO.md",
-    "docs/release/SUBMISSION.md",
-  ]) {
+  for (const file of ["docs/DEMO_VIDEO.md", "docs/release/SUBMISSION.md"]) {
     const doc = readFileSync(file, "utf8");
     assert.ok(doc.split("\n")[2].includes("showup-narrated-720p.mp4"));
   }
@@ -377,20 +389,26 @@ test("release notes pin the candidate and hosted notices follow the last parity 
   const observation = existsSync("dist/parity.json")
     ? JSON.parse(read("dist/parity.json"))
     : undefined;
-  const published =
-    observation?.local === current.sha256
-      ? observation.hosted
-      : note.match(
-          /parity check returned [\d,]+ bytes, SHA-256 `([a-f0-9]{64})`/,
-        )?.[1];
-  assert.match(published, /^[a-f0-9]{64}$/);
+  const published = note.match(
+    /parity check returned [\d,]+ bytes, SHA-256 `([a-f0-9]{64})`/,
+  )?.[1];
+  assert.ok(published, "Record the production digest in SHIP3");
+  if (observation?.local === current.sha256)
+    assert.equal(
+      observation.hosted,
+      published,
+      "Refresh SHIP3 after deployment",
+    );
   for (const file of [
     "README.md",
     "docs/release/SUBMISSION.md",
     "docs/DEMO_VIDEO.md",
   ]) {
+    const doc = read(file);
+    if (published === current.sha256)
+      assert.ok(doc.includes("https://showup-fiber.pages.dev/#verify"), file);
     assert.equal(
-      /hosted [^\n]*predates the local/i.test(read(file)),
+      /hosted [^\n]*predates the local/i.test(doc),
       published !== current.sha256,
       file,
     );

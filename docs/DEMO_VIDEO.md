@@ -2,7 +2,7 @@
 
 **[Watch the 2:40 narrated demo](showup-narrated-720p.mp4)** · Local MP4 · upload pending · [Silent WebM](demo.webm) · [Six-second check-in](demo.gif) · [Try the hosted guide](https://showup-fiber.pages.dev/)
 
-The existing CKB recording predates the tUSD simulation. [Source digests](release/recut.json) distinguish the recorded UI from the current candidate. The 720p version uses the same take and voice track.
+The existing CKB recording predates the tUSD simulation. [Source digests](release/recut.json) distinguish the recorded UI from the deployed build. The 720p version uses the same take and voice track.
 
 ## Reproduce the offline recording
 
@@ -20,7 +20,7 @@ Compression can produce short printable byte runs that look like contact details
 
 The guide uses fresh simulated balances. The verifier uses [a different, public mock checkpoint](story/anchored.json). Its [testnet output](https://pudge.explorer.nervos.org/transaction/0xd74611e20e9e27fc25fc09c48b85bc48f7c41851532006569e852f4c31dc1fb8) can be checked online with `npm run verify:anchor`. The browser compares a bundled record offline.
 
-The [hosted release](release/SHIP1.md) predates the local **Verify a ledger** page, report changes and tUSD simulation. The closing URL offers the five-step guide. The recorder never opens that URL or contacts a node.
+The closing URL opens the [hosted release](release/SHIP3.md) with the five-step guide, [ledger verifier](https://showup-fiber.pages.dev/#verify), updated report and tUSD simulation. The recorder never opens that URL or contacts a node.
 
 ## Captions
 

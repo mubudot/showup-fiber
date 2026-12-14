@@ -25,7 +25,7 @@ Open the printed organiser, door, RSVP, ticket and node links. Watch Alice check
 
 ### Try a simulated stable deposit
 
-Open the full disk build or run `npm run demo:sandbox`. The lite tour covers CKB only. **tUSD** represents a six-decimal asset in the simulator. It has no fiat value, live Fiber UDT channel or external payment option.
+Open the [hosted simulation](https://showup-fiber.pages.dev/), use the full disk build or run `npm run demo:sandbox`. The lite tour covers CKB only. **tUSD** represents a six-decimal asset in the simulator. It has no fiat value, live Fiber UDT channel or external payment option.
 
 1. Choose **tUSD demo**. Alice and Bob each have 5 tUSD locked. To add a seat, use **tUSD RSVP**, register an alias, request the invoice and choose **Alice · direct**. The alias shares Alice’s demo wallet.
 2. Under **tUSD Door**, check Alice and any added guest in. Each gets 5 tUSD back. Leave Bob unscanned. Return to **tUSD demo**, advance and close. Bob forfeits 5 tUSD and pays a separate 0.001 tUSD routing fee.
@@ -65,6 +65,25 @@ Set a minimum from 1 to capacity, or leave it at zero for ordinary events. For a
 The [live browser refund](LIVE.md) and [external CLI quorum run](QUORUM_E2E.md) used separate holds. In the HTTP run the hub received 1 CKB. Bob paid another 0.001 CKB for routing. A [separate direct and routed probe](SPIKE_RESULTS.md) observed zero net debit on both cancellations.
 
 ## From RSVP to close
+
+```mermaid
+sequenceDiagram
+    participant G as Guest
+    participant S as ShowUp
+    participant H as Fiber hub
+    G->>S: RSVP for free, then request a seat
+    S->>H: new_invoice(payment_hash)
+    G->>H: send_payment(invoice) direct or via Bottle
+    H-->>S: Received before start with space available
+    S-->>G: Locked seat and door QR
+    alt Door check-in, early withdrawal or missed minimum
+        S->>H: cancel_invoice(payment_hash)
+        H-->>G: Channel balance released
+    else No-show at timely close
+        S->>H: settle_invoice(preimage)
+        H-->>S: Paid to hub for manual fund payout
+    end
+```
 
 These screens use simulated funds. Regenerate all eight with `npm run screenshots` and installed Chrome.
 
@@ -189,7 +208,7 @@ An output must contain exactly `0x` followed by the 64 hex digits of the verifie
 
 ## Verify files in the full app
 
-Choose **Verify a ledger** or open `#verify` in the local full build. Supply a trusted public key before selecting one or more v3 CKB or simulated v4 tUSD snapshots of the same event. Transaction and anchor comparisons require v3. Files stay in the browser. The verifier orders them by sequence, checks consecutive links and compares the last commitment with the bundled public mock record. A dash means a check was skipped. A single file gives no history comparison. Try **Load public mock example**, then **Try changing the deposit +1**. The explorer link is optional and leaves the app.
+Open [Verify a ledger](https://showup-fiber.pages.dev/#verify) or choose it in the full disk build. Supply a trusted public key before selecting one or more v3 CKB or simulated v4 tUSD snapshots of the same event. Both versions display a checkpoint commitment. The v4 hash belongs to the simulation. The archived CKB anchors are v3, and the CLI requires v3 for `--anchor`, `--anchor-record`, `--ckb-tx` and `--ckb-tx-file`. Files stay in the browser. The verifier orders them by sequence, checks consecutive links and compares the last commitment with the bundled public mock record. A dash means a check was skipped. A single file gives no history comparison. Try **Load public mock example**, then **Try changing the deposit +1**. The explorer link is optional and leaves the app.
 
 ## Check any v3 commitment online
 
