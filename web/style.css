@@ -926,3 +926,18 @@ svg.qr {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+.costs {
+  padding: 16px;
+  background: var(--paper);
+  border-radius: 10px;
+  font-size: 14px;
+}
+.costs p,
+.costs small {
+  margin-top: 7px;
+}
+.terms details {
+  margin: 0;
+  padding-top: 0;
+}

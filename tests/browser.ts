@@ -52,13 +52,17 @@ try {
   await fits(guest);
   await guest.getByRole("button", { name: "RSVP for free" }).click();
   await guest.getByText("Get deposit invoice").click();
+  await guest.getByText("What this costs you").waitFor();
   await guest.getByRole("button", { name: "Fiber node" }).click();
   const invoice = await guest.getByLabel("Testnet invoice").inputValue();
   if (mock) assert.match(invoice, /^simulated-/);
   else assert.ok(invoice.length > 200);
   assert.equal(
     await guest.getByLabel("fnn-cli command").inputValue(),
-    "fnn-cli payment send_payment --invoice " + invoice,
+    "fnn-cli payment send_payment --invoice " +
+      invoice +
+      " --tlc-expiry-limit " +
+      (engine.ticket(guest.url().split("/").pop()!).delta! + 4 * 3600000),
   );
   await fits(guest);
   await guest.getByText("Demo wallet", { exact: true }).click();
@@ -76,6 +80,7 @@ try {
   const download = guest.waitForEvent("download");
   await guest.getByText("Add to calendar").click();
   assert.equal((await download).suggestedFilename(), "showup.ics");
+  await guest.getByText("Fiber hold details").click();
   await guest.getByText(/Payer TLC expires/).waitFor();
   assert.ok(await guest.locator("code").first().isHidden());
   await guest.getByText("Verify yourself").click();

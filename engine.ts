@@ -1,3 +1,4 @@
+import { expiryLimit } from "./payment.ts";
 import { DatabaseSync } from "node:sqlite";
 import {
   createCipheriv,
@@ -510,15 +511,8 @@ export class Engine {
       try {
         const sent = await this.rpc(wallet, "send_payment", {
           invoice: row.invoice,
-          ...(this.hosted ? { max_fee_amount: hex(demoFee) } : {}),
-          // fnn reserves 4h of random padding plus 4h for Bottle's forwarding hop.
-          ...(row.delta
-            ? {
-                tlc_expiry_limit: hex(
-                  row.delta + (wallet === "alice" ? 4 : 8) * hour,
-                ),
-              }
-            : {}),
+          max_fee_amount: hex(demoFee),
+          tlc_expiry_limit: hex(expiryLimit(row.delta, wallet)),
         });
         if (sent.status === "Failed") throw Error(sent.failed_error);
       } catch (err) {

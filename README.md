@@ -89,8 +89,8 @@ Open http://localhost:4173. Save the private dashboard link. Share the RSVP link
 
 | Path | What it does |
 | --- | --- |
-| Demo wallet | Shared custodial test CKB. Alice pays directly and Bob routes through Bottle. A failed attempt can be retried once the payer reports Failed or no session and the hub still shows Open. |
-| Fiber node | Copy the invoice, scan it with a compatible wallet or run the ticket's fnn-cli command on your funded node. Use the correct RPC URL. |
+| Demo wallet | Shared custodial test CKB with a 0.01 CKB fee limit per send. Alice pays directly and Bob routes through Bottle. A failed attempt can be retried once the payer reports Failed or no session and the hub still shows Open. |
+| Fiber node | Copy the invoice, scan it with a compatible wallet or run the ticket's fnn-cli command on your funded node. Use the correct RPC URL. The command sets a direct-route expiry limit in milliseconds. A routed payment may need a larger limit. |
 | Browser (experimental) | Requires a custom injected `window.fiber.sendPayment` adapter. No wallet is bundled. |
 | Public ledger | `GET /api/events/{id}/ledger` lists hashes in hash order, status and a check-in flag. It omits names and arrival times. Live changes can still reveal timing. |
 

@@ -1,3 +1,4 @@
+import { expiryLimit, paymentCommand } from "../payment.ts";
 import { calendar } from "./calendar.ts";
 import { useEffect, useState } from "react";
 import {
@@ -10,6 +11,7 @@ import {
 import { QRCodeSVG } from "qrcode.react";
 import {
   api,
+  network,
   go,
   Heading,
   hour,
@@ -51,28 +53,34 @@ function Terms({ e, t }: { e: Event; t?: Ticket }) {
       <div>
         <Clock />
         <p>
-          {t?.delta && (
-            <>
-              Requested final delta from payment is{" "}
-              {Math.floor(t.delta / 60000)} min {(t.delta % 60000) / 1000}{" "}
-              s.{" "}
-            </>
-          )}
-          {t?.incoming_expiry && (
-            <>Hub TLC expires {when(t.incoming_expiry)}. </>
-          )}
           {t?.payer_expiry ? (
-            <b>Payer TLC expires {when(t.payer_expiry)}. </b>
+            <b>
+              Your payment channel lists an expiry of {when(t.payer_expiry)}
+              .{" "}
+            </b>
           ) : (
             <>
-              Routing and privacy padding can extend a lock to 14 days from
-              payment. Check your sending channel for its expiry.{" "}
+              Your balance may be locked for up to 14 days from payment. Check
+              your sending channel for its expiry.{" "}
             </>
           )}
           If ShowUp stops before settlement, Fiber can release the hold on
           timeout. Offline recovery can take longer.
         </p>
       </div>
+      {t?.delta && (
+        <details>
+          <summary>Fiber hold details</summary>
+          <p>
+            Requested final delta from payment is {Math.ceil(t.delta / 1000)}{" "}
+            seconds.
+            {t.incoming_expiry && (
+              <> Hub TLC expires {when(t.incoming_expiry)}.</>
+            )}
+            {t.payer_expiry && <> Payer TLC expires {when(t.payer_expiry)}.</>}
+          </p>
+        </details>
+      )}
     </div>
   );
 }
@@ -169,10 +177,31 @@ function Payment({
   const browser = useAction();
   const [submitted, setSubmitted] = useState(false);
   const invoice = t.invoice!;
-  const command = "fnn-cli payment send_payment --invoice " + invoice;
+  const command = paymentCommand(invoice, t.delta);
+  const simulated = network === "Simulated Fiber";
+  function duration(wallet: "alice" | "bob") {
+    const minutes = Math.ceil(expiryLimit(t.delta, wallet) / 60000);
+    return Math.floor(minutes / 60) + " h " + (minutes % 60) + " min";
+  }
   return (
     <div className="card stack">
       <h2>Lock {t.event.deposit} CKB</h2>
+      <div className="costs">
+        <b>What this costs you</b>
+        <p>
+          Check in at the door or withdraw before the start to release{" "}
+          {t.event.deposit} CKB. Miss check-in and you risk the deposit plus
+          routing fees.
+        </p>
+        <p>
+          Demo wallets cap the fee at 0.01 CKB. Both testnet routes cost zero on
+          cancellation. Other wallets set their own fees.
+        </p>
+        <small>
+          Maximum demo lock from payment · Alice {duration("alice")} · Bob{" "}
+          {duration("bob")}. Offline recovery can take longer.
+        </small>
+      </div>
       <div className="tabs">
         {["Demo wallet", "Fiber node", "Browser (experimental)"].map((name) => (
           <button
@@ -189,7 +218,11 @@ function Payment({
         <p role="status">Submitted · Waiting for the hub…</p>
       ) : mode === "Demo wallet" ? (
         <>
-          <small>Custodial testnet wallets · shared funds</small>
+          <small>
+            {simulated
+              ? "Simulated balances · no real funds"
+              : "Custodial testnet wallets · shared funds"}
+          </small>
           {t.fail_reason && (
             <p role="alert">
               {t.fail_reason}{" "}
@@ -213,6 +246,11 @@ function Payment({
         </>
       ) : mode === "Fiber node" ? (
         <>
+          <small>
+            {simulated
+              ? "Preview only. This invoice works only with the simulated demo wallets."
+              : "The command caps expiry for a direct route. Forwarding hops can require more time. Check your node and fee settings."}
+          </small>
           <QRCodeSVG
             className="qr"
             marginSize={4}
@@ -237,7 +275,7 @@ function Payment({
             Experimental only. Requires a custom window.fiber.sendPayment
             adapter and a funded testnet node. Keep the node online.
           </p>
-          {window.fiber?.sendPayment ? (
+          {!simulated && window.fiber?.sendPayment ? (
             <button
               disabled={browser.busy || Boolean(t.wallet && !t.failed)}
               onClick={() =>

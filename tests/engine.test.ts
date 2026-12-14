@@ -631,3 +631,24 @@ test("organiser CKB totals reconcile paid holds through pending releases and set
   await e.sweep();
   verify(0, 2, 2, 0);
 });
+
+test("external CLI matches the direct expiry budget and demo fee cap applies locally", async (t) => {
+  const { paymentCommand } = await import("../payment.ts");
+  const { engine: e, ticket } = setup(t);
+  const invoice = await e.confirm(ticket);
+  let sent: Record<string, unknown> | undefined;
+  const call = e.rpc;
+  e.rpc = async (n, m, p) => {
+    if (m === "send_payment") sent = p;
+    return call(n, m, p);
+  };
+  await e.pay(ticket, "alice");
+  assert.ok(sent);
+  assert.equal(Number(sent.max_fee_amount), 1000000);
+  assert.equal(Number(sent.tlc_expiry_limit), invoice.delta! + 4 * hour);
+  assert.equal(
+    paymentCommand(invoice.invoice!, invoice.delta),
+    "fnn-cli payment send_payment --invoice invoice --tlc-expiry-limit " +
+      Number(sent.tlc_expiry_limit),
+  );
+});
