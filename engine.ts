@@ -60,6 +60,21 @@ function label(value: unknown, max: number) {
 const token = () => randomBytes(24).toString("base64url");
 const digest = (value: Buffer | string) =>
   createHash("sha256").update(value).digest("hex");
+export type Payout = {
+  payment_hash: string;
+  amount: number;
+  fee: number;
+  payment_preimage: string;
+  recorded_at: number;
+};
+function shannons(value: unknown) {
+  const n =
+    typeof value === "number" ||
+    (typeof value === "string" && /^(0x[0-9a-f]+|[0-9]+)$/i.test(value))
+      ? Number(value)
+      : NaN;
+  return Number.isSafeInteger(n) && n >= 0 ? n : null;
+}
 export type EventData = {
   id: string;
   title: string;
@@ -232,6 +247,9 @@ export class Engine {
     payment_hash TEXT UNIQUE,secret BLOB,invoice TEXT,deadline INTEGER,checked INTEGER,
     locked INTEGER,finished INTEGER,wallet TEXT,failed INTEGER DEFAULT 0);
    CREATE INDEX IF NOT EXISTS roster ON tickets(event);
+   CREATE TABLE IF NOT EXISTS payouts(
+     event TEXT PRIMARY KEY REFERENCES events(id), payment_hash TEXT UNIQUE NOT NULL,
+     amount INTEGER NOT NULL, fee INTEGER NOT NULL, payment_preimage TEXT NOT NULL, recorded_at INTEGER NOT NULL);
    CREATE TABLE IF NOT EXISTS receipts(payment_hash TEXT PRIMARY KEY REFERENCES tickets(payment_hash), preimage TEXT NOT NULL);
   `);
     const columns = this.db.prepare("PRAGMA table_info(tickets)").all();
@@ -436,12 +454,114 @@ export class Engine {
       .get(id)!;
     return {
       ...data,
+      payout: this.payout(id),
       quorum_missed:
         data.quorum_count !== null && data.quorum_count < data.quorum,
       cutoff: data.end + closeWindow,
       count: Number(totals.seats),
       interested: Number(totals.interested),
     };
+  }
+  private payout(id: string) {
+    const row = this.db
+      .prepare(
+        "SELECT payment_hash,amount,fee,payment_preimage,recorded_at FROM payouts WHERE event=?",
+      )
+      .get(id);
+    return row ? ({ ...row } as Payout) : null;
+  }
+  // Local only. A hosted event owner must never be able to probe unrelated
+  // hub payments or publish their preimages. No outbound send or retry here.
+  async recordPayout(id: string, owner: string, input: unknown) {
+    const event = this.event(id, owner);
+    requireThat(
+      !this.hosted,
+      "Payout recording requires a private local hub.",
+      403,
+    );
+    requireThat(event.closed !== null, "Close the event first.");
+    requireThat(!event.payout, "Payout already recorded.");
+    const rows = this.ledger(id);
+    requireThat(
+      rows.every((row) => terminal.includes(row.status)),
+      "Wait for all pending invoices.",
+    );
+    const minimum =
+      rows.filter((row) => row.status === "Forfeited").length *
+      event.deposit *
+      ckb;
+    requireThat(
+      Number.isSafeInteger(minimum) && minimum > 0,
+      "No payable forfeits or total out of range.",
+    );
+    // fnn 0.10.1 get_payment supplies no amount or asset. Use the original
+    // fixed-amount invoice and explicitly distinguish its claim in the UI.
+    const invoice = label(input, 7000);
+    const { invoice: parsed } = await this.rpc("hub", "parse_invoice", {
+      invoice,
+    });
+    const payment_hash = parsed?.data?.payment_hash;
+    const attrs = parsed?.data?.attrs;
+    requireThat(
+      parsed?.currency === "Fibt" &&
+        parsed.signature &&
+        !parsed.udt_type_script &&
+        typeof payment_hash === "string" &&
+        /^0x[0-9a-f]{64}$/.test(payment_hash) &&
+        Array.isArray(attrs) &&
+        attrs.some((a) => a?.hash_algorithm === "sha256") &&
+        attrs.every(
+          (a) =>
+            a &&
+            typeof a === "object" &&
+            !("udt_script" in a) &&
+            !("udt_type_script" in a),
+        ),
+      "Use a signed SHA-256 testnet CKB invoice.",
+      400,
+    );
+    const amount = shannons(parsed.amount);
+    requireThat(
+      amount !== null && amount >= minimum,
+      "Invoice must cover all forfeits.",
+    );
+    requireThat(
+      !this.db
+        .prepare("SELECT 1 FROM tickets WHERE payment_hash=?")
+        .get(payment_hash),
+      "Cannot use a ticket invoice.",
+    );
+    const result = await this.rpc("hub", "get_payment", { payment_hash });
+    const fee = shannons(result?.fee),
+      proof = result?.payment_preimage;
+    requireThat(
+      result?.payment_hash === payment_hash &&
+        result.status === "Success" &&
+        fee !== null &&
+        (result.amount === undefined || shannons(result.amount) === amount) &&
+        !result.udt_type_script,
+      "No matching successful hub payment.",
+    );
+    requireThat(
+      typeof proof === "string" &&
+        /^0x[0-9a-f]{64}$/i.test(proof) &&
+        "0x" + digest(Buffer.from(proof.slice(2), "hex")) === payment_hash,
+      "Invalid payout preimage.",
+    );
+    // Closed, fully terminal tickets cannot change the amount. Both the
+    // event and hash are unique even when two requests race across RPCs.
+    const saved = this.db
+      .prepare("INSERT OR IGNORE INTO payouts VALUES(?,?,?,?,?,?)")
+      .run(
+        id,
+        payment_hash,
+        amount,
+        fee,
+        proof,
+        Math.max(event.closed, this.now()),
+      );
+    requireThat(saved.changes === 1, "Payout already recorded.");
+    return this.payout(id)!;
   }
   get ledgerKey() {
     return this.signer.publicKey;
@@ -514,14 +634,8 @@ export class Engine {
             "UPDATE tickets SET payer_at=? WHERE payment_hash=? AND payer_at IS NULL",
           )
           .run(this.now(), payment_hash);
-        const fee = Number(result.fee);
-        if (
-          (typeof result.fee === "number" ||
-            (typeof result.fee === "string" &&
-              /^(0x[0-9a-f]+|[0-9]+)$/i.test(result.fee))) &&
-          Number.isSafeInteger(fee) &&
-          fee >= 0
-        )
+        const fee = shannons(result.fee);
+        if (fee !== null)
           this.db
             .prepare(
               "UPDATE tickets SET fee=? WHERE payment_hash=? AND fee IS NULL",

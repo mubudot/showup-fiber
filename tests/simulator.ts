@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   ckb,
@@ -23,6 +23,7 @@ type Hold = {
 
 // No network fallback. Every instance starts with independent channel balances.
 export function simulator(latency = 100) {
+  const payouts = new Map<string, string>();
   const holds = new Map<string, Hold>();
   const peers = { hub: ["alice", "bottle"], alice: ["hub"], bob: ["bottle"] };
   function channel(node: NodeName, pubkey: string) {
@@ -85,6 +86,33 @@ export function simulator(latency = 100) {
         const expiry = Date.now() + hold.delta + 4 * hour;
         Object.assign(hold, { status: "Received", wallet: node, fee, expiry });
         return { status: "Inflight" };
+      }
+      // Synthetic evidence of a separately paid invoice, never a hub send.
+      if (node === "hub" && method === "parse_invoice") {
+        const match = /^simulated-payout-([\w-]{32})-([1-9]\d*)$/.exec(
+          String(p.invoice),
+        );
+        if (!match) throw Error("Unknown simulated invoice.");
+        const proof = randomBytes(32),
+          payment_hash =
+            "0x" + createHash("sha256").update(proof).digest("hex");
+        payouts.set(payment_hash, "0x" + proof.toString("hex"));
+        return {
+          invoice: {
+            currency: "Fibt",
+            signature: "simulated",
+            amount: hex(Number(match[2]) * ckb),
+            data: { payment_hash, attrs: [{ hash_algorithm: "sha256" }] },
+          },
+        };
+      }
+      if (node === "hub" && method === "get_payment" && payouts.has(hash)) {
+        return {
+          payment_hash: hash,
+          status: "Success",
+          fee: hex(0),
+          payment_preimage: payouts.get(hash),
+        };
       }
       const h = holds.get(hash);
       if (method === "get_payment") {

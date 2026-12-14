@@ -1269,3 +1269,79 @@ test("owner activity uses call time even when a slower older RPC finishes last",
     [40, 20, 10],
   );
 });
+
+test("local payout requires final forfeits, a native invoice and a successful matching hub session", async (t) => {
+  const { engine: e, id, owner, lock, advance, restart, input } = setup(t);
+  const record = () => e.recordPayout(id, owner, "invoice");
+  await assert.rejects(record(), /Close/);
+  await lock();
+  const empty = e.create(input);
+  advance(2);
+  e.close(empty.id, empty.owner);
+  await assert.rejects(
+    e.recordPayout(empty.id, empty.owner, "invoice"),
+    /No payable/,
+  );
+  e.close(id, owner);
+  await assert.rejects(record(), /pending/);
+  await e.sweep();
+  const secret = (await import("node:crypto")).randomBytes(32);
+  const payment_hash = "0x" + createHash("sha256").update(secret).digest("hex");
+  const invoice = {
+    amount: "0xbebc200",
+    currency: "Fibt",
+    signature: "signed",
+    data: { payment_hash, attrs: [{ hash_algorithm: "sha256" }] },
+  };
+  const result = {
+    payment_hash,
+    status: "Success",
+    fee: "0x1",
+    payment_preimage: "0x" + secret.toString("hex"),
+  };
+  let parsed: object = invoice,
+    payment: object = result;
+  e.rpc = async (n, m) => {
+    assert.equal(n, "hub");
+    if (m === "parse_invoice") return { invoice: parsed };
+    assert.equal(m, "get_payment");
+    return payment;
+  };
+  for (const invalid of [
+    { amount: 1 },
+    { currency: "Fibb" },
+    { signature: null },
+    {
+      data: {
+        payment_hash,
+        attrs: [{ hash_algorithm: "sha256" }, { udt_script: {} }],
+      },
+    },
+    { data: { ...invoice.data, payment_hash: e.ledger(id)[0].payment_hash } },
+  ]) {
+    parsed = { ...invoice, ...invalid };
+    await assert.rejects(record());
+  }
+  parsed = invoice;
+  for (const invalid of [
+    { status: "Inflight" },
+    { payment_hash: "other" },
+    { fee: null },
+    { amount: 1 },
+    { payment_preimage: payment_hash },
+  ]) {
+    payment = { ...result, ...invalid };
+    await assert.rejects(record());
+  }
+  payment = result;
+  const race = await Promise.allSettled([record(), record()]);
+  assert.equal(race.filter((r) => r.status === "fulfilled").length, 1);
+  await assert.rejects(record(), /already/);
+  assert.deepEqual(restart().event(id).payout, {
+    ...{ payment_hash },
+    amount: 2e8,
+    fee: 1,
+    payment_preimage: result.payment_preimage,
+    recorded_at: input.end,
+  });
+});

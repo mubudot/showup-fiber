@@ -63,6 +63,8 @@ async function api(
       if (action === "rsvp") return engine.register(id, input.name);
       if (action === "check") return engine.check(id, auth, input.qr);
       if (action === "advance" && advance) return advance(id, auth);
+      if (action === "payout")
+        return engine.recordPayout(id, auth, input.invoice);
       if (action === "close") return engine.close(id, auth);
     }
     if (path === "/api/ticket/confirm") return engine.confirm(auth);

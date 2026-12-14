@@ -138,6 +138,16 @@ for (const hosted of [false, true])
     );
     assert.equal(await send("events/" + id + "/close", {}, headers), 403);
     assert.equal(await send("events/" + id + "/advance", {}, headers), 404);
+    const payout = "events/" + id + "/payout";
+    for (const key of [door, e.register(id, "guest").ticket, ""])
+      assert.equal(
+        await send(payout, {}, { authorization: "Bearer " + key }),
+        403,
+      );
+    assert.equal(
+      await send(payout, {}, { authorization: "Bearer " + owner }),
+      hosted ? 403 : 409,
+    );
     const rotate = "events/" + id + "/door/rotate";
     assert.equal(await send(rotate, {}, headers), 403);
     assert.equal(await send(rotate, {}), 403);
