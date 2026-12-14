@@ -27,11 +27,11 @@ google-chrome "file://$PWD/docs/screenshots/live-receipt.png"
 google-chrome "file://$PWD/docs/screenshots/live-story.png"
 ```
 
-**Capture order.** First take the interactive sequence through 01:48 in one pass. Start on the seeded Dashboard. Comet has already checked in, Alice and Bob have locked seats and Nova has a free RSVP. Add just one new guest, Visitor. Then capture the report excerpts and stills. Finish with a separate take of the [guided tour](showup.html) for the closing invitation.
+**Capture order.** First take the interactive sequence through 01:48 in one pass. Start on the seeded Dashboard. Comet has already checked in, Alice and Bob have locked seats and Nova has a free RSVP. Add just one new guest, Visitor. Then capture the report excerpts and stills. Finish with a fresh take of the [full hosted app](https://showup-fiber.pages.dev/) and its five-step guide.
 
 **Replay cutaways** · At 01:48, choose **Testnet replay** in the full disk app, then **Via Bottle** → **Bob locked via Bottle** → **Next step**. At 02:05, choose **Direct payout** and jump to **Manual payout recorded**. Keep the **Archived testnet** badge visible. Cut to the corresponding report or still in each segment. [The hosted replay](https://showup-fiber.pages.dev/#replay) uses the same observations. Four seconds per step is the playback pace. The HTTP times are measured durations.
 
-**Anchor insert** · During the payout still at 02:24, add a caption reading “Later CKB testnet anchor · block 23,384,279 · output 0”. The [transaction record](anchor.json) binds the sequence-2 commitment. Keep this distinct from the three off-chain Fiber payment hashes. No broadcast or online lookup is needed for the take.
+**Anchor insert** · During the payout still at 02:24, add a caption reading “Later CKB testnet anchor · block 23,384,279 · output 0”. The [transaction record](anchor.json) binds the private direct run’s sequence-2 commitment. During the earlier checklist shot, caption the separate [public mock](story/anchored.json) “Reproducible mock · CKB testnet block 23,384,827 · output 0 · npm run verify:anchor”. Its [transaction](https://pudge.explorer.nervos.org/transaction/0xd74611e20e9e27fc25fc09c48b85bc48f7c41851532006569e852f4c31dc1fb8) covers the fixture alone. The on-screen workshop starts with fresh keys. Keep this distinct from the three off-chain Fiber payment hashes. No broadcast or online lookup is needed for the take.
 
 ## Timed script
 
@@ -61,9 +61,9 @@ google-chrome "file://$PWD/docs/screenshots/live-story.png"
 
 ### 01:13–01:36 · Check what changed
 
-**Screen** · **Dashboard** → **Record payout** → confirm **Record payout**. Cut to **RSVP** → **Verify ledger signature**. Pause on **Signature valid**, **Chain extended**, **Receipts verified · 1/1** and **Manual payout preimage verified**. Keep **Unconfirmed signer** visible.
+**Screen** · **Dashboard** → **Record payout** → confirm **Record payout**. Use the guide’s last **Go** → **Verify ledger signature** on Dashboard. Pause on **Signature valid**, **Chain extended**, **Receipts verified · 1/1** and **Manual payout preimage verified**. Keep **Unconfirmed signer** visible. Open **Event report** and frame the [print and signed download controls](screenshots/report.png). Choose **Back to dashboard**.
 
-**Narration** · “Record payout adds a simulated receipt. No money moves here. On testnet, the operator pays the fund separately. Now the browser checks a real signature, links this update to our opening checkpoint and checks both receipt hashes. For independent verification, get the expected signer from a trusted source.”
+**Narration** · “Record payout adds a simulated receipt. No money moves here. On testnet, the operator pays the fund separately. Now the browser checks a real signature, links this update to our opening checkpoint and checks both receipt hashes. Print the totals and check the signed download against a trusted signer.”
 
 ### 01:36–01:48 · What if too few people commit?
 
@@ -85,14 +85,14 @@ google-chrome "file://$PWD/docs/screenshots/live-story.png"
 
 ### 02:27–02:40 · Give the judge the controls
 
-**Screen** · Open `google-chrome "file://$PWD/docs/showup.html"` off camera. Show the guided **Dashboard** with **Simulated Fiber** visible. End card reads **showup-fiber.pages.dev · Simulated Fiber · Door → Check in Alice → Dashboard**.
+**Screen** · Open [showup-fiber.pages.dev](https://showup-fiber.pages.dev/) off camera. Show **Simulated Fiber**, **1 minute · 5 steps** and **Go**. End card reads **showup-fiber.pages.dev · Check Alice in → Verify ledger → Event report**.
 
-**Narration** · “The operator still controls settlement. A signature can't prove who attended or who owns the fund. Try the guided tour yourself. Check in Alice, leave Bob unscanned and verify the result.”
+**Narration** · “The operator still controls settlement. A signature can't prove who attended or who owns the fund. Try the five steps yourself. Check in Alice, leave Bob unscanned and verify the result.”
 
 ## Fallbacks
 
 - **Live node unavailable** · The entire plan works offline once built. Keep the dated [HTTP report](../E2E.md) and [browser report](STORY.md) on screen as archived observations. The [12-second clip](live.webm) contains three stills of the direct check-in with a simulated camera. It can replace the receipt shot. Never present a replay as a fresh payment.
-- **Full disk app unavailable** · Open `file://$PWD/docs/showup.html` using the closing shot's shell command. Use the [one-minute path](../SUBMISSION.md#how-a-judge-can-try-it-in-one-minute) at a slower pace. Follow Alice and Bob only. Use **Minimum** for the second event. Replace the checkpoint narration with “The tour verifies a real signature over simulated payments.” Omit the camera, chain extension and full-app checklist shots.
+- **Full disk app unavailable** · Open `file://$PWD/docs/showup.html` as the lite fallback. Use the [one-minute path](../SUBMISSION.md#how-a-judge-can-try-it-in-one-minute) at a slower pace. Follow Alice and Bob only. Use **Minimum** for the second event. Replace the checkpoint narration with “The tour verifies a real signature over simulated payments.” Omit the camera, chain extension, report and full-app checklist shots.
 - **Rehearsal boundary** · Use only the offline commands above. Skip live RPC scripts, evidence regeneration and automatic recording. No node, payment, publication or upload is needed.
 
 ## Shot checklist
@@ -102,6 +102,7 @@ google-chrome "file://$PWD/docs/screenshots/live-story.png"
 - [ ] Door confirmation, Visitor's release and Alice checked in
 - [ ] Bob alone forfeits, with hub amount and separate routing fee legible
 - [ ] Simulated payout, signature, history, receipt count and signer status
+- [ ] Report controls and separate public mock anchor caption
 - [ ] Second workshop below minimum with two releases
 - [ ] Archived HTTP route, balances and full payment hash
 - [ ] Separate direct browser event, camera disclosure and manual payout

@@ -97,13 +97,17 @@ In the separate browser run (10:15–10:18 UTC, docs/STORY.md, build 783c500), b
 
 **Short**
 
-Find a ticket by payment hash. Verify the Ed25519 signature, linked checkpoints and supplied receipt preimages. Pin the signer independently. A valid ledger cannot prove attendance or identify the beneficiary.
+Run npm run verify:anchor to check the public mock’s signed checkpoints, receipts and exact CKB testnet output. Download an event report and signed snapshot after close. A valid ledger cannot prove attendance or identify the beneficiary.
 
 **Long**
 
 The public ledger omits aliases. Each v3 snapshot signs the event terms, simulation flag, ticket outcomes, timelines, any payout record and the previous snapshot's hash. The verifier (verify-ledger.ts) checks signatures, history and the SHA-256 match for supplied receipts. Save consecutive downloads as old.json and new.json and run “npm run verify -- old.json new.json”. Use an independently trusted signer pin and compare a payment with the sending node's get_payment result.
 
 In the direct browser run (docs/STORY.md), the pinned checks passed from sequence 1 to 2. Changing the payout fee by one shannon in a copy caused rejection. The repo preserves hashes and a screenshot. The original snapshot is private. A separate CKB testnet transaction anchored the sequence-2 commitment in output 0 at block 23,384,279. Check 0x0e13946373fb82ecf1537cba8bfad030b7a90cda95513059e535238d314a9cc3 with npm run verify:anchor (docs/anchor.json). A consistent ledger alone cannot prove attendance, completeness, actual payment amount or beneficiary identity.
+
+A second faucet-funded transaction, 0xd74611e20e9e27fc25fc09c48b85bc48f7c41851532006569e852f4c31dc1fb8, anchors the public mock at CKB testnet block 23,384,827, output 0. Run npm run story -- --mock to reproduce the fixture. Then run npm run verify -- docs/story/opening.json docs/story/anchored.json --anchor-record docs/anchor.json to compare the signatures, receipt hashes, chain and commitment offline. Add --online for both public RPCs. Anyone can reproduce the fixture’s signer. Each visitor starts a separate, unanchored simulation.
+
+A closed dashboard offers Event report (docs/screenshots/report.png). Print one A4 sheet with attendance, outcomes, amounts in CKB and shannons, fund payout and checkpoint. Download the same verified snapshot and run the command printed on the sheet. The title and aggregate payer fees are unsigned. Keep the dashboard URL out of print headers.
 
 ## Limitations
 
@@ -127,7 +131,7 @@ Pilot comparable workshops with and without deposits. Track drop-off, attendance
 
 Start with the CKB community pilot proposed in docs/PITCH.md. Count everyone who registers, including guests who leave before locking a deposit. Compare attendance, timely withdrawals, refilled seats, payment failures and staff time across similar sessions. A higher attendance rate among wallet users can hide lost participation.
 
-Test a mobile wallet with visible fee and expiry limits, physical QR scanning and recovery during outages. Before considering real funds, work on independent check-in evidence, verifiable beneficiary receipts and reducing operator control over settlement. Evaluate stable-value assets for a wider audience.
+Test a mobile wallet with visible fee and expiry limits, physical QR scanning and recovery during outages. Before considering real funds, work on independent check-in evidence, verifiable beneficiary receipts and reducing operator control over settlement. Evaluate stable-value Fiber UDT deposits and signed guest presence receipts. Both remain roadmap work.
 
 ## Team
 
@@ -147,19 +151,19 @@ I used AI coding assistants to build ShowUp. Claude and Antigravity reviewed the
 
 **Long**
 
-I used AI coding assistants to build ShowUp. Claude and Antigravity reviewed the code. The review notes in docs/reviews/FIXES.md show how I handled findings on late payments and seat limits, with regression tests for each. Claude also reviewed the submission, and Codex helped revise the answers and demo script (FIXES_submission.md).
+I used AI coding assistants to build ShowUp. Claude and Antigravity reviewed the code. The review notes in docs/reviews/FIXES.md show how I handled findings on late payments and seat limits, with regression tests for each. Claude also reviewed the submission, and Codex helped revise the answers and demo script (FIXES_submission.md) and implemented the guided demo, report and anchor checks (FIXES_ship2.md).
 
 ## How a judge can try it in one minute
 
 **Short**
 
-Open https://showup-fiber.pages.dev/ in Chrome. In Door, find Alice and check her in. In Dashboard, click Advance to event end, Close event, Record payout, then Verify ledger signature. The payments are simulated. Reload to reset.
+Open https://showup-fiber.pages.dev/ and follow Go through five steps. Check Alice in, advance, close, record the payout and verify the ledger. Open Event report or replay the archived testnet runs. Payments in the workshop are simulated. Reload to reset.
 
 **Long**
 
 Open https://showup-fiber.pages.dev/ for the full simulated app (deployment checks in SHIP1.md). For the shorter offline tour, download docs/showup.html and open it locally in Chrome. No installation, wallet or node is needed. Keep the same tab open.
 
-1. 0–15 seconds · Choose Door. Find Alice and confirm Check in. Open Alice to see 1 CKB released at zero fee. Leave Bob unchecked.
+1. 0–15 seconds · Follow Go in the guide to Alice’s Check in button and confirm. Open Alice to see 1 CKB released at zero fee. Leave Bob unchecked.
 2. 15–30 seconds · Return to Dashboard. Click Advance to event end, then Close event. Bob forfeits 1 CKB and pays a simulated 0.001 CKB routing fee.
 3. 30–45 seconds · Click Record payout, then Verify ledger signature. Look for a valid signature, one forfeiture receipt and a verified payout preimage. The signature is real and the payments are simulated.
-4. 45–60 seconds · Choose Minimum dashboard (Minimum in the tour), then Advance to event end. Two seats were locked and three were required. Both holds are released. Reload to start again.
+4. 45–60 seconds · From the green checklist, open Event report, download the signed snapshot and return to the dashboard. Choose Replay for dated testnet observations. Reload to start again.

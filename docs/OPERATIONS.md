@@ -25,7 +25,7 @@ Open the printed organiser, door, RSVP, ticket and node links. Watch Alice check
 
 ### If the door loses connectivity
 
-Load the scanner while connected. [Amber scans](screenshots/door-offline.png) are queued in this tab. Leave it open and reconnect **before close**. Use **Retry now** to retry early. Check **Last 10 scans** for decisions and confirm **Released** against the roster. A queued scan alone cannot prevent a forfeit. With tab storage disabled, scanning is blocked. The disk sandbox runs locally even without a connection.
+Load the scanner while connected. [Amber scans](screenshots/door-offline.png) are queued in this tab. Leave it open and reconnect **before close**. Use **Retry now** even if the browser still says Offline. A proxy rejection keeps the queue. If the staff link is revoked, give the organiser the listed aliases to reconcile before close. Check **Last 10 scans** for decisions and confirm **Released** against the roster. A queued scan alone cannot prevent a forfeit. With tab storage disabled, scanning is blocked. The disk sandbox runs locally even without a connection.
 
 ## Why Fiber hold invoices?
 
@@ -57,7 +57,7 @@ The [live browser refund](LIVE.md) and [external CLI quorum run](QUORUM_E2E.md) 
 
 ## From RSVP to close
 
-These screens use simulated funds. Regenerate all six with `npm run screenshots` and installed Chrome.
+These screens use simulated funds. Regenerate all eight with `npm run screenshots` and installed Chrome.
 
 | Register interest | Lock the deposit |
 | --- | --- |
@@ -71,6 +71,12 @@ These screens use simulated funds. Regenerate all six with `npm run screenshots`
 ![Organiser dashboard after close](screenshots/dashboard.png)
 
 ![Guest receipt with the operator-observed Fiber timeline](screenshots/timeline.png)
+
+### Event report
+
+On a closed dashboard choose **Event report** beside **Verify ledger signature**. Check pending counts before sharing. Reopen after settlement or payout to take a new reading. **Print / PDF** uses one A4 sheet. Disable browser headers and footers to avoid printing the private dashboard URL. **Download signed snapshot** saves the exact checkpoint used by the sheet. Run its printed command in the repository with the download alongside it. The fee for the manual payout is signed. Guest routing fees and the event title come from the dashboard and are unsigned.
+
+![Simulated organiser report](screenshots/report.png)
 
 ## Run locally
 
@@ -148,7 +154,7 @@ Use **My events → Save in this tab** on a trusted organiser device to bookmark
 
 Payer fees appear only on matching terminal payment sessions. The dashboard shows an unknown fee total if any forfeited payment lacks a verified fee. A hub settlement and a manual beneficiary payout are separate operations.
 
-The organiser sees recent Fiber calls for this event, with the last sample for each hash, node, method and outcome. Calls are ordered newest first and highlighted on cancellation or settlement. Simulated calls show “sim”. Live latency measures one RPC, while the door refund timer includes the watcher and hub acknowledgement. The temporary log keeps about 2,048 calls across events and resets on restart. Only the organiser sees the feed. Door staff see cancellation latency on the scan result.
+The organiser sees five recent Fiber calls by default. **Show all** expands the feed for this event, with the last sample for each hash, node, method and outcome. Calls are ordered newest first and highlighted on cancellation or settlement. Simulated calls show “sim”. Live latency measures one RPC, while the door refund timer includes the watcher and hub acknowledgement. The temporary log keeps about 2,048 calls across events and resets on restart. Only the organiser sees the feed. Door staff see cancellation latency on the scan result.
 
 Hub liquidity estimates available inbound CKB across ready channels, subtracting pending incoming amounts. It refreshes every ten seconds independently of the watcher. An amber warning means the total falls short of the remaining seats at the advertised deposit. Passing this check cannot guarantee a route or reserve capacity. The local creation form also shows the estimate. Hosted mode requires an organiser link.
 

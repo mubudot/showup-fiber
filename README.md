@@ -6,7 +6,7 @@ Free RSVPs leave organisers guessing how many guests will show up. A Fiber hold 
 
 **Live proof** · [Two tickets through payout](docs/STORY.md) · [Door refund](docs/LIVE.md) · [Missed minimum](docs/QUORUM_E2E.md) · [Stopped engine](docs/FAILSAFE.md)
 
-**[Try the full app now](https://showup-fiber.pages.dev/)** · Simulated wallets · [Replay three testnet runs](https://showup-fiber.pages.dev/#replay). Offline with Node 24, run `npm ci && npm run build:disk`, then open `dist/showup.html` directly in a browser. Or download the smaller [guided tour](docs/showup.html).
+**[Try the full app now](https://showup-fiber.pages.dev/)** · Simulated wallets · [Replay three testnet runs](https://showup-fiber.pages.dev/#replay). Offline with Node 24, run `npm ci && npm run build:disk`, then open `dist/showup.html` directly in a browser. Or download the [lite tour](docs/showup.html).
 
 | [Live testnet · fnn 0.10.1](docs/LIVE.md) · simulated camera | Simulated Fiber · full walkthrough |
 | --- | --- |
@@ -18,13 +18,15 @@ Free RSVPs leave organisers guessing how many guests will show up. A Fiber hold 
 
 ## Try it in a minute
 
-1. In **Door**, check Alice in by alias. Open **Alice** to see the release. Leave Bob unscanned.
+1. Follow **Go** in the five-step guide. In **Door**, check Alice in by alias. Open **Alice** to see the release. Leave Bob unscanned.
 2. In **Dashboard**, choose **Advance to event end**, **Close event**, then **Record payout**.
-3. **Verify ledger signature** checks a real signature on simulated receipts. Open **Minimum dashboard** and advance to release both holds.
+3. **Verify ledger signature** checks a real signature on simulated receipts. Open [**Event report**](docs/screenshots/report.png) to print the totals or download that signed checkpoint. On **Minimum dashboard**, advance to release both holds.
 
 **Testnet only. The operator controls the preimages.** Staff can refuse scans. Guests risk the deposit plus fees. [Trust and recovery](THREAT_MODEL.md)
 
 For the local server, unset `SHOWUP_ORIGIN` and run `npm ci && npm run demo:sandbox`. [Full disk build and operations](docs/OPERATIONS.md)
+
+**Check the testnet anchors** · Run `npm run verify:anchor` to check the [public mock](docs/story/anchored.json) from sequence 1 through the signature, receipts, sequence-2 commitment and CKB testnet output. The earlier direct event has a private snapshot, so only its commitment can be checked. [Release evidence](SHIP1.md) · [Reproduce offline](docs/STORY.md#reproducible-simulation--separate-from-the-live-event-above)
 
 ## How a seat works
 
@@ -73,8 +75,6 @@ The [live payout](docs/STORY.md) moved 1 CKB from the hub to Alice as the stand-
 | Both | [list_channels](engine.ts#L1268) checks TLCs and expiry, plus [hub liquidity](engine.ts#L800) |
 | All | [node_info](fiber.ts#L42) verifies chain and version · [list_peers](tests/walkthrough.ts#L37) checks connectivity |
 
-## Why holds?
-
-Fifty captured $10 card payments can cost $29.50 even after refunds at the illustrative US rate. A card authorisation is another option. [Compare costs and pilot assumptions](docs/PITCH.md).
+**Why holds?** Fifty captured $10 card payments can cost $29.50 even after refunds at the illustrative US rate. A card authorisation is another option. [Compare costs and pilot assumptions](docs/PITCH.md).
 
 [Full video](docs/demo.webm) · [Setup, payment commands, screenshots and verification](docs/OPERATIONS.md) · [Status](STATUS.md) · [Hosting](DEPLOY.md)

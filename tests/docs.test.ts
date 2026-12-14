@@ -230,3 +230,34 @@ test("the story CLI reproduces the report and shannon data with fresh ephemeral 
     /preimage|publicKey|payment_hash|invoice|signature/,
   );
 });
+
+test("release copy distinguishes the hosted guide, private run and public testnet fixture", () => {
+  const read = (path: string) => readFileSync(path, "utf8");
+  const status = read("STATUS.md");
+  const video = read("docs/DEMO_VIDEO.md");
+  const submission = read("SUBMISSION.md");
+  assert.doesNotMatch(
+    status,
+    /80 tests|five payment hashes|No new live payments/i,
+  );
+  assert.match(status, /seven archived Fiber payment hashes/);
+  assert.match(
+    video.split("### 02:27")[1].split("## Fallbacks")[0],
+    /https:\/\/showup-fiber.pages.dev\/.*5 steps/,
+  );
+  const { mock } = JSON.parse(read("docs/anchor.json"));
+  for (const doc of [status, video, submission, read("THREAT_MODEL.md")]) {
+    assert.ok(doc.includes(mock.block.toLocaleString("en-US")));
+    assert.ok(doc.includes("verify:anchor"));
+  }
+  for (const doc of [video, submission, read("THREAT_MODEL.md")])
+    assert.ok(doc.includes(mock.tx));
+  const answers = submission
+    .split("**Short**")
+    .slice(1)
+    .map((v) => v.split("**Long**")[0].trim());
+  assert.equal(answers.length, 13);
+  assert.ok(answers.every((answer) => answer.length <= 300));
+  assert.ok(read("docs/OPERATIONS.md").includes("Regenerate all eight"));
+  assert.ok(readFileSync("docs/screenshots/report.png").length > 0);
+});
