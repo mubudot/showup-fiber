@@ -22,7 +22,8 @@
     "build:disk": "node tests/build-disk.ts",
     "browser:disk": "npm run build:disk && node tests/disk.ts",
     "build:tour": "node tests/build-tour.ts",
-    "browser:tour": "node tests/tour.ts"
+    "browser:tour": "node tests/tour.ts",
+    "scan:disk": "node tests/privacy.ts"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "5.3.1",

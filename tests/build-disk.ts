@@ -28,7 +28,8 @@ const result = await build({
 });
 const asset = (ext: string) =>
   result.outputFiles.find((f) => f.path.endsWith(ext))!.text;
-const js = asset(".js");
+// Relocate Emscripten's virtual working directory inside its in-memory FS.
+const js = asset(".js").replaceAll('"/home', '"/sandbox');
 if (js.includes("FIBER_HUB_URL") || js.includes("http://localhost:"))
   throw Error("Live transport included.");
 const notices = [
@@ -47,7 +48,11 @@ const notices = [
 ]
   .map(
     (name) =>
-      name + "\n" + readFileSync("node_modules/" + name + "/LICENSE", "utf8"),
+      name +
+      "\n" +
+      readFileSync("node_modules/" + name + "/LICENSE", "utf8")
+        // Keep the copyright holders and license text, omit contact mailboxes.
+        .replace(/ <[^<>\s]+@[^<>\s]+>/g, ""),
   )
   .join("\n\n");
 const payload = gzipSync(JSON.stringify({ js, css: asset(".css"), notices }), {
