@@ -15,7 +15,14 @@ test("published documentation links and embedded media resolve locally", () => {
         const [relative, anchor] = target.split("#");
         const dest = relative ? resolve(dirname(path), relative) : path;
         assert.ok(existsSync(dest), name + " → " + target);
-        if (anchor) {
+        if (anchor && /^L[1-9]\d*$/.test(anchor) && dest.endsWith(".ts")) {
+          assert.ok(
+            readFileSync(dest, "utf8")
+              .split("\n")
+              [Number(anchor.slice(1)) - 1]?.trim(),
+            target,
+          );
+        } else if (anchor) {
           const headings = readFileSync(dest, "utf8").matchAll(/^#+ (.*)$/gm);
           assert.ok(
             Array.from(headings, ([, heading]) =>
@@ -80,4 +87,46 @@ test("judge path stays short and carries custody warnings before the demo", () =
     /Testnet only.*operator controls the preimages[\s\S]*npm ci && npm run demo:sandbox/,
   );
   assert.ok(!readme.includes("fnn-cli payment send_payment"));
+});
+
+test("RPC map links point at calls and every outcome links to evidence", () => {
+  const doc = readFileSync("README.md", "utf8");
+  for (const method of [
+    "new_invoice",
+    "get_invoice",
+    "cancel_invoice",
+    "settle_invoice",
+    "send_payment",
+    "get_payment",
+    "parse_invoice",
+    "node_info",
+    "list_channels",
+    "list_peers",
+  ]) {
+    const hits = [...doc.matchAll(/\[(\w+)\]\(([^)]+\.ts)#L(\d+)\)/g)].filter(
+      (m) => m[1] === method,
+    );
+    assert.ok(hits.length, method);
+    for (const [, , path, n] of hits)
+      assert.ok(
+        readFileSync(path, "utf8")
+          .split("\n")
+          [Number(n) - 1].includes('"' + method + '"'),
+        method,
+      );
+  }
+  const rows = doc
+    .split("### Guest cost")[1]
+    .split("## Why")[0]
+    .split("\n")
+    .filter((l) => l.startsWith("|"))
+    .slice(2);
+  assert.equal(rows.length, 6);
+  for (const row of rows)
+    assert.match(
+      row,
+      /\((?:docs\/)?(?:E2E|QUORUM_E2E|SPIKE_RESULTS|FAILSAFE)\.md\)/,
+    );
+  for (const name of ["dashboard", "door", "pass"])
+    assert.ok(doc.includes("docs/screenshots/" + name + ".png"));
 });
