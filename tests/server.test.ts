@@ -77,6 +77,9 @@ test("hosted deposit, concurrency, routing fee and persistent spend ceilings", a
 for (const hosted of [false, true])
   test("HTTP origin, auth and abuse controls, hosted=" + hosted, async (t) => {
     const { e } = fixture(t);
+    // Keep the multi-tab burst in a single rate-limit window.
+    const fixed = Date.now();
+    t.mock.method(Date, "now", () => fixed);
     const server = app(e, hosted ? origin : "").listen(0, "localhost");
     await once(server, "listening");
     t.after(async () => {
@@ -143,6 +146,7 @@ for (const hosted of [false, true])
       for (const [path, limit] of [
         ["events", 2],
         ["events/" + id + "/rsvp", 12],
+        ["ticket/preflight", 12],
         ["ticket/pay", 4],
         ["ticket/confirm", 8],
       ] as const) {
@@ -152,3 +156,9 @@ for (const hosted of [false, true])
       }
     }
   });
+
+test("advance hook cannot be attached to a non-simulated server", (t) => {
+  const { e } = fixture(t);
+  t.after(() => e.db.close());
+  assert.throws(() => app(e, undefined, () => ({})), /requires simulated/);
+});
