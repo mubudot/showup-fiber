@@ -43,7 +43,7 @@ try {
       snapshot.payload.rows.length +
       " invoices · " +
       receipts +
-      " receipts verified · " +
+      (receipts === 1 ? " receipt verified · " : " receipts verified · ") +
       timing,
   );
 } catch (err) {

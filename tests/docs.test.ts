@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -158,6 +159,12 @@ test("live round trip separates the simulated camera and independent hub payment
   assert.match(story, /pinned v3 signer/);
   assert.equal(new Set(story.match(/0x[0-9a-f]{64}/g)).size, 3);
   assert.ok(readFileSync("docs/screenshots/live-story.png").length > 0);
+  const head = story.match(/had SHA-256 `([a-f0-9]{64})`/)![1];
+  const event = story.match(/public event ID `([\w-]{32})`/)![1];
+  const value = createHash("sha256")
+    .update("showup:anchor:v1:" + event + ":2:" + head)
+    .digest("hex");
+  assert.ok(story.includes("sequence-2 commitment `" + value + "`"));
 });
 
 test("the downloadable tour is current, self-contained and clearly simulated", async () => {

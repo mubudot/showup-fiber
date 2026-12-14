@@ -25,4 +25,6 @@ Each hold was 100,000,000 shannons. The hub gained that amount and paid it back 
 
 Chrome verified the pinned v3 signer, the chain from sequence 1 to 2, the forfeiture receipt and the payout preimage. The pinned CLI check also passed. Increasing the payout fee by one shannon in a copy caused rejection. The final checkpoint at 10:18:02.592 had SHA-256 `8475763ac091bd0d98695742ceb42fbe6fcb6601be4287891380c80990972391`.
 
+The round-five CLI subsequently matched the sequence-2 commitment `87ad99c079c6a4493cad254f29ba283cbf8a71ce635bb976044f63d64aa63cdd` for public event ID `hNthA7QpqnklHcNR3ZsHj0pY5Q4xEokQ`. No anchor was posted. This is a local comparison against the original snapshot.
+
 The repository retains the [verification screen](screenshots/live-story.png) and hashes. The original snapshot contains payment preimages and signing metadata and is excluded. These observations cannot independently establish the beneficiary’s identity or the amount received. See [trust limits](../THREAT_MODEL.md).
