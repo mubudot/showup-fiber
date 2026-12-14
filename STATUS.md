@@ -1,0 +1,4 @@
+# Local build log
+
+- Read the decision, both reviews and the hold-invoice spike. Checked all three local nodes and ready channels.
+- Wrote the pitch, operating rules and trust boundaries. Using Node 24, TypeScript and SQLite. The hub retains settled forfeits for manual payout.
