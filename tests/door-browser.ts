@@ -139,8 +139,11 @@ export async function offlineDoor(browser: Browser) {
     });
     await p.getByText("Offline · 2 queued").waitFor();
     await p.getByText("Retry now").click();
-    await p.evaluate(() => Reflect.deleteProperty(navigator, "onLine"));
     await p.getByText("Checked in 3 / 3").waitFor();
+    await p.evaluate(() => {
+      Reflect.deleteProperty(navigator, "onLine");
+      window.dispatchEvent(new Event("online"));
+    });
     await p.locator(".scan-log summary").click();
     await p
       .locator(".scan-log")
@@ -189,11 +192,7 @@ export async function offlineDoor(browser: Browser) {
       },
       { times: 1 },
     );
-    await p
-      .locator(".connectivity")
-      .getByText("Degraded")
-      .or(p.locator(".connectivity", { hasText: "Degraded" }))
-      .waitFor();
+    await p.locator(".connectivity", { hasText: "Degraded" }).waitFor();
     await p.locator(".connectivity", { hasText: "Online" }).waitFor();
     await lock("Orbit");
     await lock("Pulse");

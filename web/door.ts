@@ -206,6 +206,9 @@ export function useDoor(
             finish(scan, "failure", "Rejected · " + err.message);
           }
         }
+        // A successful explicit retry must also refresh the roster after
+        // the last acknowledgement, even with a stale offline signal.
+        if (manual && again && !online()) force = true;
         setNetwork(
           !online() && !manual
             ? "Offline"
