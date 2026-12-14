@@ -26,6 +26,7 @@ import { RSVP, Pass } from "./guest.tsx";
 import { Door, Dashboard, Nodes } from "./host.tsx";
 import "./style.css";
 
+const hosted = location.protocol === "https:";
 function local(ms: number) {
   return new Date(ms - new Date(ms).getTimezoneOffset() * 60000)
     .toISOString()
@@ -113,6 +114,12 @@ function Create() {
             </small>
           </fieldset>
           <fieldset>
+            {hosted && (
+              <small>
+                Capped demo · 5 CKB maximum per ticket. Events must end within
+                24 hours.
+              </small>
+            )}
             <legend>
               <span>02</span> Seat & deposit
             </legend>
@@ -262,10 +269,12 @@ function App() {
               <span className="wide">Create event</span>
             </a>
           )}
-          <a href="#nodes" className="node">
-            <Network />
-            Node panel
-          </a>
+          {!hosted && (
+            <a href="#nodes" className="node">
+              <Network />
+              Node panel
+            </a>
+          )}
         </nav>
       </header>
       <main tabIndex={-1}>

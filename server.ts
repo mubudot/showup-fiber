@@ -1,10 +1,14 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { readFile } from "node:fs/promises";
 import { Engine, Problem } from "./engine.ts";
+import { isIP } from "node:net";
 import { panel } from "./fiber.ts";
 
 async function body(req: IncomingMessage) {
-  if (req.headers["content-type"] !== "application/json")
+  if (
+    req.headers["content-type"]?.split(";")[0].trim().toLowerCase() !==
+    "application/json"
+  )
     throw new Problem("Send JSON.", 415);
   let data = "";
   req.setEncoding("utf8");
@@ -47,7 +51,48 @@ async function api(engine: Engine, req: IncomingMessage, path: string) {
   throw new Problem("Unknown route.", 404);
 }
 
-export function app(engine: Engine) {
+function limiter() {
+  let minute = -1;
+  const counts = new Map<string, number>();
+  function take(bucket: string, max: number) {
+    const count = counts.get(bucket) ?? 0;
+    if (count >= max)
+      throw new Problem("Demo rate limit reached. Try again next minute.", 429);
+    counts.set(bucket, count + 1);
+  }
+  return (req: IncomingMessage, path: string) => {
+    const current = Math.floor(Date.now() / 60000);
+    if (current !== minute) {
+      minute = current;
+      counts.clear();
+    }
+    const header = req.headers["x-real-ip"];
+    // One trusted loopback TLS proxy must overwrite this header.
+    const client =
+      typeof header === "string" && isIP(header) ? header : "shared";
+    take("global", 3000);
+    take(client + "/all", 360);
+    if (req.method !== "POST") return;
+    take("writes", 150);
+    const action = path.split("/").pop()!;
+    const limits: Record<string, number> = {
+      events: 3,
+      rsvp: 12,
+      confirm: 8,
+      pay: 4,
+    };
+    if (Object.hasOwn(limits, action))
+      take(client + "/" + action, limits[action]);
+  };
+}
+export function app(engine: Engine, origin = process.env.SHOWUP_ORIGIN) {
+  const hosted = origin ? new URL(origin) : null;
+  if (hosted) {
+    if (hosted.protocol !== "https:" || hosted.origin !== origin)
+      throw Error("Use an exact HTTPS origin without a path.");
+    engine.enableHostedMode();
+  }
+  const limit = limiter();
   let active: Promise<void> | undefined;
   const sweep = () =>
     (active ??= engine.sweep().finally(() => (active = undefined)));
@@ -66,14 +111,22 @@ export function app(engine: Engine) {
     res.setHeader("Content-Type", "application/json");
     try {
       const host = req.headers.host;
+      const allowedHost = hosted
+        ? hosted.host === host
+        : /^localhost(:\d+)?$/.test(host ?? "");
       if (
-        !host ||
-        !/^localhost(:\d+)?$/.test(host) ||
-        (req.headers.origin && req.headers.origin !== "http://" + host)
+        !allowedHost ||
+        (req.headers.origin &&
+          req.headers.origin !== (hosted?.origin ?? "http://" + host))
       )
-        throw new Problem("Use localhost.", 403);
+        throw new Problem("Untrusted host or origin.", 403);
       const path = req.url!.split("?")[0];
       if (path.startsWith("/api/")) {
+        if (hosted) {
+          if (path === "/api/nodes")
+            throw new Problem("Private node panel.", 403);
+          limit(req, path);
+        }
         const result = await api(engine, req, path);
         res.end(JSON.stringify(result));
         if (req.method === "POST") void sweep();
@@ -116,7 +169,14 @@ export function app(engine: Engine) {
 if (import.meta.main) {
   process.umask(0o077);
   const port = Number(process.env.PORT || 4173);
-  app(new Engine(process.env.SHOWUP_DATA)).listen(port, "localhost", () =>
-    console.log("ShowUp · http://localhost:" + port),
+  const server = app(new Engine(process.env.SHOWUP_DATA)).listen(
+    port,
+    "localhost",
+    () =>
+      console.log(
+        "ShowUp · " + (process.env.SHOWUP_ORIGIN || "http://localhost:" + port),
+      ),
   );
+  for (const sig of ["SIGINT", "SIGTERM"])
+    process.once(sig, () => server.close());
 }

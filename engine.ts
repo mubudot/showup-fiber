@@ -20,6 +20,7 @@ import {
 
 export const hour = 3600000;
 export const settleMargin = 15 * 60_000;
+const demoFee = ckb / 100;
 const closeWindow = 2 * hour - settleMargin;
 
 export const clocks = (end: number, now: number) => {
@@ -110,6 +111,40 @@ export class Engine {
   now: () => number;
   jobs = new Map<string, Promise<void>>();
   sending = new Set<string>();
+  private hosted = false;
+  enableHostedMode() {
+    this.db.exec(
+      "CREATE TABLE IF NOT EXISTS demo_budget(id INTEGER PRIMARY KEY, used INTEGER NOT NULL); INSERT OR IGNORE INTO demo_budget VALUES(1,0)",
+    );
+    this.hosted = true;
+  }
+  private reserveDemo(wallet: Wallet, event: EventData) {
+    requireThat(
+      event.deposit <= 5 && event.end - this.now() <= 24 * hour,
+      "Demo limit is 5 CKB and 24 hours to event end.",
+    );
+    const active = this.db
+      .prepare(
+        "SELECT COUNT(*) n FROM tickets WHERE wallet=? AND failed=0 AND status IN ('Open','Locked','Settling','Refunding')",
+      )
+      .get(wallet)!;
+    requireThat(
+      Number(active.n) < 2,
+      "This demo wallet has two active payments. Try later.",
+      429,
+    );
+    // Charge every attempt, even failed or refunded ones. A crash after this
+    // durable reservation can waste budget but cannot create more.
+    const amount = event.deposit * ckb + demoFee;
+    const result = this.db
+      .prepare("UPDATE demo_budget SET used=used+? WHERE id=1 AND used+?<=?")
+      .run(amount, amount, 25 * ckb);
+    requireThat(
+      result.changes === 1,
+      "Demo budget exhausted. Use your own testnet node.",
+      429,
+    );
+  }
   constructor(dir = "data", call: Rpc = rpc, now = Date.now) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const keyfile = dir + "/engine.key";
@@ -230,6 +265,12 @@ export class Engine {
       "Enter a positive seat count.",
       400,
     );
+    if (this.hosted)
+      requireThat(
+        deposit <= 5 && end - this.now() <= 24 * hour,
+        "Demo limit is 5 CKB and 24 hours to event end.",
+        400,
+      );
     const id = token(),
       owner = token();
     this.db
@@ -430,6 +471,7 @@ export class Engine {
           event.count < event.capacity,
         "Invoice or seat unavailable.",
       );
+      if (this.hosted) this.reserveDemo(wallet, event);
       // Persist before send. Never auto-replay a possibly accepted payment.
       this.db
         .prepare(
@@ -439,6 +481,7 @@ export class Engine {
       try {
         const sent = await this.rpc(wallet, "send_payment", {
           invoice: row.invoice,
+          ...(this.hosted ? { max_fee_amount: hex(demoFee) } : {}),
           // fnn reserves 4h of random padding plus 4h for Bottle's forwarding hop.
           ...(row.delta
             ? {
