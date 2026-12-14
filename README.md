@@ -77,4 +77,4 @@ The [live payout](docs/STORY.md) moved 1 CKB from the hub to Alice as the stand-
 
 **Why holds?** Fifty captured $10 card payments can cost $29.50 even after refunds at the illustrative US rate. A card authorisation is another option. [Compare costs and pilot assumptions](docs/PITCH.md).
 
-[Operations](docs/OPERATIONS.md) · [Status](STATUS.md) · [Hosting](DEPLOY.md) · [Submission](docs/release/SUBMISSION.md) · [Release evidence](docs/release/SHIP1.md) · [Round 12](FIXES12.md) · [Round 13](FIXES13.md)
+[Operations](docs/OPERATIONS.md) · [Status](STATUS.md) · [Hosting](DEPLOY.md) · [Submission](docs/release/SUBMISSION.md) · [Release evidence](docs/release/SHIP1.md) · [Round 12](docs/OPERATIONS.md#verify-files-in-the-full-app) · [Round 13](docs/release/FIXES13.md) · [Round 14](docs/release/FIXES14.md)

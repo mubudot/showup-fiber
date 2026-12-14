@@ -290,7 +290,7 @@ test("release notes remain discoverable and the two-meetup pilot is a proposal",
   for (const file of [
     "docs/release/SHIP1.md",
     "docs/release/SUBMISSION.md",
-    "FIXES12.md",
+    "docs/OPERATIONS.md#verify-files-in-the-full-app",
   ])
     assert.ok(readme.includes("](" + file + ")"));
   const pitch = readFileSync("docs/PITCH.md", "utf8");

@@ -112,7 +112,7 @@ The [hosted release](release/SHIP1.md) predates the local **Verify a ledger** pa
 
 ## Narrated cut
 
-[docs/narration.json](narration.json) holds the spoken version of the script above, tightened to fit each chapter. Each line carries the shot it should land on. `node tests/pitch-voice.ts` takes one Northbeam Narrator clip per segment from `media/clips/` and splits each clip at its pauses. It places every line on its shot without retiming the video, then normalises the voice to -14 LUFS. It writes `media/showup-narrated.mp4` with the narration as subtitles in the caption band, a soft English track and an SRT copy. The silent captioned WebM above stays the published version. Results and checks are in [Round 14](../FIXES14.md).
+[docs/narration.json](narration.json) holds the spoken version of the script above, tightened to fit each chapter. Each line carries the shot it should land on. `node tests/pitch-voice.ts` takes one Northbeam Narrator clip per segment from `media/clips/` and splits each clip at its pauses. It places every line on its shot without retiming the video, then normalises the voice to -14 LUFS. It writes `media/showup-narrated.mp4` with the narration as subtitles in the caption band, a soft English track and an SRT copy. The silent captioned WebM above stays the published version.
 
 ## Fallbacks
 

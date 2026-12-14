@@ -1,6 +1,6 @@
 # ShowUp release evidence · 14 December 2026
 
-**Current release** · [Guided workshop](https://showup-fiber.pages.dev/) · [Replay](https://showup-fiber.pages.dev/#replay) · [Ship 2 changes](FIXES_ship2.md) · [Round 11 anchor verification](FIXES11.md) · [Round 12 local changes](../../FIXES12.md). Production serves 933,979 bytes, SHA-256 `0af0746fbe9afdb3d5b4275d80ba9b729f3cb8dc00e4ac6774bddc1c9abb2250`. Sections A–C preserve the earlier deployments.
+**Current release** · [Guided workshop](https://showup-fiber.pages.dev/) · [Replay](https://showup-fiber.pages.dev/#replay). Production serves 933,979 bytes, SHA-256 `0af0746fbe9afdb3d5b4275d80ba9b729f3cb8dc00e4ac6774bddc1c9abb2250`. Sections A–C preserve the earlier deployments.
 
 ## A · One-click demo
 
