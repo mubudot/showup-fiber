@@ -1,21 +1,23 @@
-import { ledgerSigner, type Head } from "./ledger.ts";
-import { expiryLimit } from "./payment.ts";
-import { DatabaseSync } from "node:sqlite";
+import type { Head } from "./ledger.ts";
 import {
-  createCipheriv,
-  createDecipheriv,
-  createHash,
-  createHmac,
-  timingSafeEqual,
-  randomBytes,
-} from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+  database,
+  engineKey,
+  ledgerSigner,
+  defaultRpc,
+  token,
+  digest,
+  equal,
+  mac,
+  seal,
+  unseal,
+  receiptHash,
+} from "./runtime.ts";
+import { expiryLimit } from "./payment.ts";
 import {
   ckb,
   hex,
   MissingInvoice,
   paymentError,
-  rpc,
   type Rpc,
   type Channel,
   type NodeName,
@@ -57,9 +59,6 @@ function label(value: unknown, max: number) {
   );
   return value.trim();
 }
-const token = () => randomBytes(24).toString("base64url");
-const digest = (value: Buffer | string) =>
-  createHash("sha256").update(value).digest("hex");
 export type Payout = {
   payment_hash: string;
   amount: number;
@@ -176,7 +175,7 @@ function spendable(c: Channel) {
 }
 const terminal = ["Refunded", "Forfeited", "Withdrawn", "Expired"];
 export class Engine {
-  db: DatabaseSync;
+  db: ReturnType<typeof database>;
   key: Buffer;
   private signer: ReturnType<typeof ledgerSigner>;
   rpc: Rpc;
@@ -217,20 +216,12 @@ export class Engine {
       429,
     );
   }
-  constructor(dir = "data", call: Rpc = rpc, now = Date.now) {
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const keyfile = dir + "/engine.key";
-    if (!existsSync(keyfile)) {
-      if (existsSync(dir + "/events.sqlite"))
-        throw new Error("Restore the original engine key before restarting");
-      writeFileSync(keyfile, randomBytes(32), { mode: 0o600, flag: "wx" });
-    }
-    this.key = readFileSync(keyfile);
-    if (this.key.length !== 32) throw Error("Invalid engine key length");
+  constructor(dir = "data", call: Rpc = defaultRpc, now = Date.now) {
+    this.key = engineKey(dir);
     this.signer = ledgerSigner(this.key);
     this.rpc = call;
     this.now = now;
-    this.db = new DatabaseSync(dir + "/events.sqlite");
+    this.db = database(dir);
     this.db.exec(`
    PRAGMA journal_mode=WAL;
    PRAGMA synchronous=FULL;
@@ -419,21 +410,12 @@ export class Engine {
       .get(id);
     requireThat(event, "Event not found.", 404);
     const epoch = Number(event.door_epoch);
-    return createHmac("sha256", this.key)
-      .update("showup:door:" + id + (epoch ? ":" + epoch : ""))
-      .digest()
-      .subarray(0, 24)
-      .toString("base64url");
+    return mac(this.key, "showup:door:" + id + (epoch ? ":" + epoch : ""));
   }
   private doorEvent(id: string, auth: string) {
     return this.event(
       id,
-      timingSafeEqual(
-        Buffer.from(digest(auth)),
-        Buffer.from(digest(this.doorToken(id))),
-      )
-        ? undefined
-        : auth,
+      equal(digest(auth), digest(this.doorToken(id))) ? undefined : auth,
     );
   }
   event(id: string, owner?: string) {
@@ -443,7 +425,7 @@ export class Engine {
     const { owner: hash, door_epoch, ...data } = e;
     if (owner !== undefined)
       requireThat(
-        timingSafeEqual(Buffer.from(hash), Buffer.from(digest(owner))),
+        equal(hash, digest(owner)),
         "Use your private organiser link.",
         403,
       );
@@ -548,7 +530,7 @@ export class Engine {
     requireThat(
       typeof proof === "string" &&
         /^0x[0-9a-f]{64}$/i.test(proof) &&
-        "0x" + digest(Buffer.from(proof.slice(2), "hex")) === payment_hash,
+        receiptHash(proof) === payment_hash,
       "Invalid payout preimage.",
     );
     // Closed, fully terminal tickets cannot change the amount. Both the
@@ -731,7 +713,7 @@ export class Engine {
         if (
           typeof proof !== "string" ||
           !/^0x[0-9a-f]{64}$/i.test(proof) ||
-          "0x" + digest(Buffer.from(proof.slice(2), "hex")) !== payment_hash
+          receiptHash(proof) !== payment_hash
         )
           return;
         this.db
@@ -957,21 +939,7 @@ export class Engine {
     };
   }
   reveal(row: Row) {
-    const data = Buffer.from(row.secret!);
-    const cipher = createDecipheriv(
-      "aes-256-gcm",
-      this.key,
-      data.subarray(0, 12),
-    );
-    cipher.setAAD(Buffer.from(row.payment_hash!));
-    cipher.setAuthTag(data.subarray(12, 28));
-    return (
-      "0x" +
-      Buffer.concat([
-        cipher.update(data.subarray(28)),
-        cipher.final(),
-      ]).toString("hex")
-    );
+    return unseal(this.key, row.payment_hash!, row.secret!);
   }
   async confirm(ticket: string) {
     const id = digest(ticket),
@@ -990,13 +958,7 @@ export class Engine {
         e.count < e.capacity,
         "All seats are taken. Try again if a guest withdraws.",
       );
-      const secret = randomBytes(32),
-        hash = "0x" + digest(secret),
-        iv = randomBytes(12);
-      const cipher = createCipheriv("aes-256-gcm", this.key, iv);
-      cipher.setAAD(Buffer.from(hash));
-      const body = Buffer.concat([cipher.update(secret), cipher.final()]);
-      const sealed = Buffer.concat([iv, cipher.getAuthTag(), body]);
+      const { hash, sealed } = seal(this.key);
       // Save the hash before the RPC. A lost response can be recovered by hash.
       this.db
         .prepare(

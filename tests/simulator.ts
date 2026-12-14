@@ -1,5 +1,5 @@
-import { createHash, randomBytes } from "node:crypto";
-import { setTimeout as sleep } from "node:timers/promises";
+import { digest, token, receiptHash } from "../runtime.ts";
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 import {
   ckb,
   hex,
@@ -23,7 +23,7 @@ type Hold = {
 
 // No network fallback. Every instance starts with independent channel balances.
 export function simulator(latency = 100, now = Date.now) {
-  const payoutSeed = randomBytes(32);
+  const payoutSeed = token();
   const payouts = new Map<string, string>();
   const holds = new Map<string, Hold>();
   const peers = { hub: ["alice", "bottle"], alice: ["hub"], bob: ["bottle"] };
@@ -94,13 +94,9 @@ export function simulator(latency = 100, now = Date.now) {
           String(p.invoice),
         );
         if (!match) throw Error("Unknown simulated invoice.");
-        const proof = createHash("sha256")
-            .update(payoutSeed)
-            .update(match[0])
-            .digest(),
-          payment_hash =
-            "0x" + createHash("sha256").update(proof).digest("hex");
-        payouts.set(payment_hash, "0x" + proof.toString("hex"));
+        const proof = "0x" + digest(payoutSeed + match[0]),
+          payment_hash = receiptHash(proof);
+        payouts.set(payment_hash, proof);
         return {
           invoice: {
             currency: "Fibt",
@@ -150,8 +146,7 @@ export function simulator(latency = 100, now = Date.now) {
       if (method === "cancel_invoice" && h.status !== "Paid")
         h.status = "Cancelled";
       else if (method === "settle_invoice" && h.status === "Received") {
-        const secret = Buffer.from(String(p.payment_preimage).slice(2), "hex");
-        if ("0x" + createHash("sha256").update(secret).digest("hex") !== hash)
+        if (receiptHash(String(p.payment_preimage)) !== hash)
           throw Error("Wrong preimage.");
         h.status = "Paid";
         h.receipt = String(p.payment_preimage);
