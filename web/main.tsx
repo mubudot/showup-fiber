@@ -308,6 +308,7 @@ function App({ roles }: { roles?: Record<string, string> }) {
               "Door",
               "Alice",
               "Bob",
+              "Nova",
               "RSVP",
               "Nodes",
               "Minimum dashboard",
@@ -350,4 +351,17 @@ export function mount(
   render();
   return render;
 }
-if (!disk) mount();
+if (!disk) {
+  const { roles } = document.documentElement.dataset;
+  if (!hosted && network === "Simulated Fiber" && roles) {
+    const paths = JSON.parse(atob(roles));
+    const render = mount(paths);
+    window.addEventListener("sandbox-rotation", (event) => {
+      const { id, door } = (event as CustomEvent).detail;
+      if (paths.Door?.startsWith("door/" + id + "/")) {
+        paths.Door = "door/" + id + "/" + door;
+        render();
+      }
+    });
+  } else mount();
+}

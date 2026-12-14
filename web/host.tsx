@@ -296,7 +296,17 @@ export function Dashboard({
           detail="Revoke the current link for all staff immediately. Share the new Door QR with trusted staff. Existing check-ins stay recorded."
           accept={() =>
             run(async () => {
-              await api("events/" + e.id + "/door/rotate", auth, {});
+              const result = await api(
+                "events/" + e.id + "/door/rotate",
+                auth,
+                {},
+              );
+              if (document.documentElement.dataset.roles)
+                window.dispatchEvent(
+                  new CustomEvent("sandbox-rotation", {
+                    detail: { id: e.id, door: result.door },
+                  }),
+                );
               refresh();
             })
           }

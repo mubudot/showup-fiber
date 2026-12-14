@@ -11,12 +11,23 @@ export async function sandbox(port: number, latency = 100) {
     throw Error("Unset SHOWUP_ORIGIN for the local sandbox.");
   const dir = mkdtempSync(tmpdir() + "/showup-sandbox-");
   const engine = new Engine(dir, simulator(latency));
-  const server = app(engine, undefined, (id, auth) =>
-    advanceEvent(engine, id, auth),
+  let seeded: Awaited<ReturnType<typeof workshops>>;
+  const server = app(
+    engine,
+    undefined,
+    (id, auth) => advanceEvent(engine, id, auth),
+    () => ({
+      ...seeded.paths,
+      Door:
+        "door/" +
+        seeded.id +
+        "/" +
+        engine.roster(seeded.id, seeded.owner, true).door,
+    }),
   );
   server.drained.then(() => rmSync(dir, { recursive: true, force: true }));
   try {
-    const seeded = await workshops(engine);
+    seeded = await workshops(engine);
     server.listen(port, "localhost");
     await once(server, "listening");
     return { server, engine, ...seeded };

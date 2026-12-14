@@ -61,6 +61,7 @@ export function app(
   engine: Engine,
   origin = process.env.SHOWUP_ORIGIN,
   advance?: Advance,
+  roles?: () => Record<string, string>,
 ) {
   const simulated = "simulated" in engine.rpc;
   if (
@@ -69,6 +70,7 @@ export function app(
   )
     throw Error("Simulated Fiber cannot use SHOWUP_ORIGIN.");
   if (advance && !simulated) throw Error("Sandbox requires simulated Fiber.");
+  if (roles && !advance) throw Error("Roles require the local sandbox.");
   const hosted = origin ? new URL(origin) : null;
   if (hosted) {
     if (hosted.protocol !== "https:" || hosted.origin !== origin)
@@ -163,7 +165,7 @@ export function app(
               .replace(
                 '<html lang="en">',
                 advance
-                  ? '<html lang="en" data-simulated data-sandbox>'
+                  ? `<html lang="en" data-simulated data-sandbox data-roles="${Buffer.from(JSON.stringify(roles?.() ?? {})).toString("base64")}">`
                   : '<html lang="en" data-simulated>',
               )
               .replace("Fiber testnet", "Simulated Fiber")

@@ -47,6 +47,7 @@ try {
   const host = await page();
   await host.goto(origin);
   await host.getByLabel("Event name").fill("Fiber Builders Night");
+  assert.equal(await host.locator(".roles").count(), 0);
   await host.getByLabel("Venue or meeting place").fill("Studio");
   await host.getByLabel("Deposit per guest").fill("");
   await host.getByText("Enter a whole CKB amount").waitFor();
@@ -531,6 +532,10 @@ try {
       assert.ok(addr && typeof addr === "object");
       const local = "http://localhost:" + addr.port;
       await host.goto(local);
+      const roles = host.getByRole("navigation", { name: "Demo roles" });
+      await roles.getByRole("link", { name: "Door", exact: true }).click();
+      await host.getByText("Checked in 1 / 3").waitFor();
+      assert.equal(await roles.getByRole("link").count(), 8);
       await guest.goto(local + "/#" + demo.paths.Alice);
       await guest.getByRole("button", { name: "Can’t make it" }).click();
       await guest

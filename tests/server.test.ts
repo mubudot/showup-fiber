@@ -200,4 +200,8 @@ test("advance hook cannot be attached to a non-simulated server", (t) => {
   const { e } = fixture(t);
   t.after(() => e.db.close());
   assert.throws(() => app(e, undefined, () => ({})), /requires simulated/);
+  assert.throws(
+    () => app(e, undefined, undefined, () => ({})),
+    /local sandbox/,
+  );
 });
