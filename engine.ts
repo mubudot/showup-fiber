@@ -549,7 +549,7 @@ export class Engine {
     const e = this.doorEvent(id, auth);
     requireThat(typeof qr === "string", "Scan a ShowUp ticket.", 400);
     requireThat(
-      !qr.startsWith("fibt1") || qr.length === 32,
+      !/^fibt1/i.test(qr) || qr.length === 32,
       "Payment invoice. Scan the door ticket instead.",
       400,
     );

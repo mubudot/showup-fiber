@@ -798,3 +798,70 @@ code {
   top: 0;
   z-index: 5;
 }
+
+.attendance {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  padding-block: 10px;
+  z-index: 2;
+  font:
+    700 21px Space,
+    sans-serif;
+}
+[data-simulated] .attendance {
+  top: 73px;
+}
+.attendance progress {
+  width: 100%;
+  height: 8px;
+  accent-color: #387c36;
+}
+.viewfinder {
+  position: relative;
+  width: min(480px, 100%);
+  margin: auto;
+}
+.viewfinder video {
+  width: 100%;
+  display: block;
+}
+.viewfinder::after {
+  content: "";
+  position: absolute;
+  inset: 7%;
+  border: 3px solid var(--lime);
+  border-radius: 16px;
+  box-shadow: 0 0 0 1px #19191488;
+}
+.scan.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  border-radius: 0;
+  flex-direction: column;
+  justify-content: center;
+  flex-wrap: nowrap;
+  text-align: center;
+  overflow: auto;
+  font-size: 22px;
+  gap: 18px;
+}
+.overlay.success {
+  background: #b3f59f;
+}
+.overlay.duplicate {
+  background: #ffda7e;
+}
+.overlay.failure {
+  background: #ff9983;
+  color: #551306;
+}
+.overlay strong {
+  font-size: clamp(44px, 10vw, 100px);
+  max-width: 100%;
+}
+.overlay svg {
+  width: 72px;
+  height: 72px;
+}

@@ -6,11 +6,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import assert from "node:assert/strict";
 import { Engine } from "../engine.ts";
 import { app } from "../server.ts";
-import { MissingInvoice, rpc } from "../fiber.ts";
+import { simulator } from "./simulator.ts";
+import { MissingInvoice, rpc as live } from "../fiber.ts";
 
 const browser = await chromium.launch({ channel: "chrome" });
 const dir = mkdtempSync(tmpdir() + "/showup-browser-");
-const engine = new Engine(dir);
+const mock = process.env.SHOWUP_MOCK_FIBER === "1";
+const rpc = mock ? simulator() : live;
+const engine = new Engine(dir, rpc);
 const server = app(engine).listen(0, "localhost");
 await once(server, "listening");
 const address = server.address();
@@ -47,7 +50,8 @@ try {
   await guest.getByText("Get deposit invoice").click();
   await guest.getByRole("button", { name: "Fiber node" }).click();
   const invoice = await guest.getByLabel("Testnet invoice").inputValue();
-  assert.ok(invoice.length > 200);
+  if (mock) assert.match(invoice, /^simulated-/);
+  else assert.ok(invoice.length > 200);
   assert.equal(
     await guest.getByLabel("fnn-cli command").inputValue(),
     "fnn-cli payment send_payment --invoice " + invoice,
@@ -68,7 +72,19 @@ try {
   assert.ok(scanner && !scanner.includes(host.url().split("/").pop()!));
   await door.goto(scanner);
   await door.getByLabel("Find a guest").fill("Guest");
-  await door.getByRole("button", { name: "Check in" }).waitFor();
+  await door.getByText("Checked in 0 / 1").waitFor();
+  assert.equal(
+    await door
+      .getByRole("button", { name: "Pending" })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  await door.getByRole("button", { name: "Check in", exact: true }).click();
+  const dialog = door.getByRole("dialog");
+  await dialog.getByText(/Check in Guest without scanning/).waitFor();
+  await dialog.getByText("Keep as is").click();
+  await door.getByText("Checked in 0 / 1").waitFor();
+  if (mock) await door.getByText("Simulated Fiber").waitFor();
   await door.evaluate(async (svg) => {
     // Rasterise the actual ticket SVG without any network request.
     const el = new DOMParser().parseFromString(
@@ -95,6 +111,11 @@ try {
   }, svg);
   await door.getByRole("button", { name: "Scan a ticket" }).click();
   await door
+    .locator(".overlay.success")
+    .getByText("Guest", { exact: true })
+    .waitFor();
+  await door.getByText("Checked in 1 / 1").waitFor();
+  await door
     .getByText(/Refunded in/)
     .waitFor()
     .catch(async (err) => {
@@ -107,7 +128,11 @@ try {
     });
   await guest.getByText("Refunded", { exact: true }).first().waitFor();
   await fits(door);
-  await door.getByText(/Already checked in/).waitFor();
+  await door
+    .locator(".overlay.duplicate")
+    .getByText(/Already checked in/)
+    .waitFor();
+  assert.equal(await door.locator(".entry").count(), 0);
   assert.ok(await door.locator("video").isVisible());
   await door.getByText("Stop camera").click();
   await host.getByText("Node panel").click();
@@ -115,7 +140,9 @@ try {
   await fits(host);
   assert.deepEqual(errors, []);
   console.log(
-    "Six mobile screens, CLI, door QR decode and real direct refund passed.",
+    "Six mobile screens, CLI, door QR decode and " +
+      (mock ? "simulated" : "real") +
+      " direct refund passed.",
   );
 } finally {
   await browser.close();

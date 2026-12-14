@@ -147,6 +147,23 @@ function CameraView({
     const el = video.current!,
       canvas = document.createElement("canvas"),
       ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    let lock: WakeLockSentinel | undefined;
+    async function wake() {
+      if (
+        document.hidden ||
+        cancelled ||
+        !navigator.wakeLock ||
+        (lock && !lock.released)
+      )
+        return;
+      try {
+        const next = await navigator.wakeLock.request("screen");
+        if (cancelled || document.hidden) await next.release();
+        else lock = next;
+      } catch {
+        /* Battery saver or browser policy can prevent a lock. */
+      }
+    }
     function read() {
       if (cancelled) return;
       if (el.readyState >= 2 && el.videoWidth) {
@@ -183,6 +200,9 @@ function CameraView({
         }
         el.srcObject = stream;
         await el.play();
+        if (cancelled) return;
+        document.addEventListener("visibilitychange", wake);
+        void wake();
         read();
       } catch {
         if (!cancelled) set("Camera unavailable. Search by alias below.");
@@ -191,6 +211,8 @@ function CameraView({
     start();
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", wake);
+      void lock?.release().catch(() => {});
       clearTimeout(timer);
       stream?.getTracks().forEach((t) => t.stop());
     };
@@ -200,14 +222,16 @@ function CameraView({
       {error ? (
         <p role="alert">{error}</p>
       ) : (
-        <video
-          width="480"
-          height="480"
-          ref={video}
-          playsInline
-          muted
-          aria-label="Ticket camera"
-        />
+        <div className="viewfinder">
+          <video
+            width="480"
+            height="480"
+            ref={video}
+            playsInline
+            muted
+            aria-label="Ticket camera"
+          />
+        </div>
       )}
       <button className="sub" onClick={stop}>
         Stop camera
@@ -215,30 +239,111 @@ function CameraView({
     </>
   );
 }
-export function Door({ data: { event: e, guests }, auth, refresh }: Props) {
+type Cue = "success" | "duplicate" | "failure";
+function useDoorSound() {
+  const audio = useRef<AudioContext | null>(null);
+  const [muted, mute] = useState(false);
+  useEffect(
+    () => () => {
+      void audio.current?.close().catch(() => {});
+    },
+    [],
+  );
+  function enable() {
+    try {
+      audio.current ??= new AudioContext();
+      void audio.current.resume().catch(() => {});
+    } catch {
+      /* Visual feedback also works without audio. */
+    }
+  }
+  function play(cue: Cue) {
+    const ctx = audio.current;
+    if (muted || !ctx || ctx.state !== "running") return;
+    try {
+      const notes = {
+        success: [660, 990],
+        duplicate: [440, 440],
+        failure: [294, 147],
+      };
+      notes[cue].forEach((hz, i) => {
+        const start = ctx.currentTime + i * 0.14;
+        const tone = ctx.createOscillator(),
+          volume = ctx.createGain();
+        tone.frequency.value = hz;
+        volume.gain.setValueAtTime(0, start);
+        volume.gain.linearRampToValueAtTime(0.12, start + 0.01);
+        volume.gain.exponentialRampToValueAtTime(0.001, start + 0.115);
+        tone.connect(volume).connect(ctx.destination);
+        tone.start(start);
+        tone.stop(start + 0.12);
+      });
+    } catch {
+      /* The audio device can disappear mid-scan. */
+    }
+  }
+  return {
+    muted,
+    enable,
+    play,
+    toggle: () => {
+      if (muted) enable();
+      mute(!muted);
+    },
+  };
+}
+
+export function Door({
+  data: { event: e, guests, stats },
+  auth,
+  refresh,
+}: Props) {
   const [query, setQuery] = useState(""),
     [camera, setCamera] = useState(false),
-    [last, setLast] = useState(""),
-    [duplicate, setDuplicate] = useState(false);
+    [filter, setFilter] = useState("Pending"),
+    [result, show] = useState<{ qr: string; cue: Cue; error?: string }>(),
+    [flash, setFlash] = useState(false);
+  const sound = useDoorSound();
   const recent = useRef(new Map<string, number>());
   const pending = useRef(false);
-  const { run, error, busy } = useAction();
-  const guest = guests.find((g) => g.qr === last);
+  const { run, busy } = useAction();
+  const guest = guests.find((g) => g.qr === result?.qr);
+  const matches = guests.filter(
+    (g) =>
+      (filter === "All" ||
+        (filter === "Pending" ? g.status === "Locked" : g.checked !== null)) &&
+      g.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  useEffect(() => {
+    if (!result) return;
+    const timer = setTimeout(() => setFlash(false), 1550);
+    return () => clearTimeout(timer);
+  }, [result]);
+  function feedback(qr: string, cue: Cue, error?: string) {
+    show({ qr, cue, error });
+    setFlash(true);
+    sound.play(cue);
+    navigator.vibrate?.(cue === "success" ? 80 : [50, 60, 50]);
+  }
   function check(qr: string) {
     const now = Date.now();
-    if (pending.current || (recent.current.get(qr) ?? 0) > now) return;
+    if (
+      pending.current ||
+      document.querySelector("dialog[open]") ||
+      (recent.current.get(qr) ?? 0) > now
+    )
+      return;
     for (const [key, until] of recent.current)
       if (until <= now) recent.current.delete(key);
     recent.current.set(qr, now + 2000);
     pending.current = true;
-    setLast("");
     run(async () => {
       try {
         const response = await api("events/" + e.id + "/check", auth, { qr });
-        setDuplicate(response.duplicate);
-        setLast(qr);
+        feedback(qr, response.duplicate ? "duplicate" : "success");
         refresh();
-        navigator.vibrate?.(response.duplicate ? [50, 60, 50] : 80);
+      } catch (err) {
+        feedback(qr, "failure", (err as Error).message);
       } finally {
         pending.current = false;
       }
@@ -247,6 +352,23 @@ export function Door({ data: { event: e, guests }, auth, refresh }: Props) {
   return (
     <section className="narrow stack">
       <Heading tag="Door scanner" title={e.title} />
+      <div className="attendance line">
+        <b>
+          Checked in {stats["Checked in"]} / {e.count}
+        </b>
+        <button
+          className="sub"
+          aria-pressed={sound.muted}
+          onClick={sound.toggle}
+        >
+          {sound.muted ? "Enable sound" : "Mute"}
+        </button>
+        <progress
+          aria-label="Attendance"
+          value={stats["Checked in"]}
+          max={e.count || 1}
+        />
+      </div>
       {e.closed ? (
         <p>Check-in has ended.</p>
       ) : camera ? (
@@ -255,30 +377,41 @@ export function Door({ data: { event: e, guests }, auth, refresh }: Props) {
         <button
           disabled={busy}
           onClick={() => {
+            sound.enable();
             setCamera(true);
-            setLast("");
+            show(undefined);
           }}
         >
           <Camera /> Scan a ticket
         </button>
       )}
-      {error ? (
-        <div className="scan failure">{error}</div>
-      ) : (
-        guest && (
-          <div
-            role="status"
-            className={duplicate ? "scan duplicate" : "scan success"}
-          >
-            {duplicate ? <AlertCircle /> : <CheckCircle2 />}
-            <b>{guest.name}</b> {duplicate ? "Already checked in · " : ""}
-            {guest.status === "Refunded" && guest.checked
-              ? "Refunded in " + (guest.finished! - guest.checked) + " ms"
-              : guest.checked
-                ? "Checked in · " + guest.status
-                : "Ticket read · verifying…"}
-          </div>
-        )
+      {result && (
+        <div
+          role="status"
+          className={"scan " + result.cue + (flash ? " overlay" : "")}
+        >
+          {result.cue === "success" ? <CheckCircle2 /> : <AlertCircle />}
+          <strong>
+            {guest?.name ?? (result.error ? "Scan again" : "Ticket read")}
+          </strong>
+          <b>
+            {result.error ??
+              (result.cue === "duplicate"
+                ? "Already checked in"
+                : "Checked in")}
+          </b>
+          {!result.error && (
+            <span>
+              {guest?.status === "Refunded" && guest.checked
+                ? "Refunded in " +
+                  (guest.finished! - guest.checked) +
+                  " ms · " +
+                  e.deposit +
+                  " CKB"
+                : "Release pending"}
+            </span>
+          )}
+        </div>
       )}
       <search>
         <label>
@@ -291,27 +424,46 @@ export function Door({ data: { event: e, guests }, auth, refresh }: Props) {
           />
         </label>
       </search>
+      <div className="tabs">
+        {["Pending", "Checked in", "All"].map((name) => (
+          <button
+            key={name}
+            aria-pressed={filter === name}
+            onClick={() => setFilter(name)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
       <div className="card">
-        {!guests.length && <p>No reservations yet.</p>}
-        {guests
-          .filter((g) =>
-            g.name.toLowerCase().includes(query.trim().toLowerCase()),
-          )
-          .map((g) => (
-            <div className="line entry" key={g.qr}>
-              <div>
-                <b>{g.name}</b>
-                <small>
-                  {g.status} · {g.qr.slice(-5)}
-                </small>
-              </div>
-              {g.status === "Locked" && !e.closed && (
-                <button disabled={busy} onClick={() => check(g.qr)}>
-                  Check in
-                </button>
-              )}
+        {!matches.length && <p>No matching guests.</p>}
+        {matches.map((g) => (
+          <div className="line entry" key={g.qr}>
+            <div>
+              <b>{g.name}</b>
+              <small>
+                {g.status} · {g.qr.slice(-5)}
+              </small>
             </div>
-          ))}
+            {g.status === "Locked" && !e.closed && (
+              <Confirm
+                disabled={busy}
+                label="Check in"
+                detail={
+                  "Check in " +
+                  g.name +
+                  " without scanning? This releases " +
+                  e.deposit +
+                  " CKB. Confirm the guest’s identity first."
+                }
+                accept={() => {
+                  sound.enable();
+                  check(g.qr);
+                }}
+              />
+            )}
+          </div>
+        ))}
       </div>
     </section>
   );
