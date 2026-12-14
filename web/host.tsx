@@ -233,6 +233,22 @@ export function Dashboard({
             </small>
           )}
         </div>
+        {document.documentElement.hasAttribute("data-sandbox") &&
+          !e.closed &&
+          now < e.end && (
+            <button
+              className="sub"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await api("events/" + e.id + "/advance", auth, {});
+                  refresh();
+                })
+              }
+            >
+              Advance to event end
+            </button>
+          )}
         {!e.closed && now < until && (
           <Confirm
             label="Close event"

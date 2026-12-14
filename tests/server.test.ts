@@ -81,7 +81,7 @@ for (const hosted of [false, true])
     await once(server, "listening");
     t.after(async () => {
       server.close();
-      await once(server, "close");
+      await server.drained;
     });
     const address = server.address();
     assert.ok(address && typeof address === "object");
@@ -134,7 +134,11 @@ for (const hosted of [false, true])
       403,
     );
     assert.equal(await send("events/" + id + "/close", {}, headers), 403);
+    assert.equal(await send("events/" + id + "/advance", {}, headers), 404);
     if (hosted) {
+      // Six tabs polling every 750ms, plus independent POST ceilings.
+      for (let i = 0; i < 480; i++)
+        assert.equal(await send("events/" + id), 200);
       assert.equal(await send("nodes"), 403);
       for (const [path, limit] of [
         ["events", 2],

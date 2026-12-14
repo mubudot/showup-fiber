@@ -22,7 +22,13 @@ async function body(req: IncomingMessage) {
   } catch {}
   throw new Problem("Invalid JSON.", 400);
 }
-async function api(engine: Engine, req: IncomingMessage, path: string) {
+type Advance = (id: string, auth: string) => unknown;
+async function api(
+  engine: Engine,
+  req: IncomingMessage,
+  path: string,
+  advance?: Advance,
+) {
   const auth =
     req.headers.authorization?.match(/^Bearer ([\w-]{32})$/)?.[1] ?? "";
   const [, , resource, id, action, extra] = path.split("/");
@@ -44,6 +50,7 @@ async function api(engine: Engine, req: IncomingMessage, path: string) {
     if (resource === "events" && id) {
       if (action === "rsvp") return engine.register(id, input.name);
       if (action === "check") return engine.check(id, auth, input.qr);
+      if (action === "advance" && advance) return advance(id, auth);
       if (action === "close") return engine.close(id, auth);
     }
     if (path === "/api/ticket/confirm") return engine.confirm(auth);
@@ -73,7 +80,7 @@ function limiter() {
     const client =
       typeof header === "string" && isIP(header) ? header : "shared";
     take("global", 3000);
-    take(client + "/all", 360);
+    take(client + "/all", 900);
     if (req.method !== "POST") return;
     take("writes", 150);
     const action = path.split("/").pop()!;
@@ -87,13 +94,18 @@ function limiter() {
       take(client + "/" + action, limits[action]);
   };
 }
-export function app(engine: Engine, origin = process.env.SHOWUP_ORIGIN) {
+export function app(
+  engine: Engine,
+  origin = process.env.SHOWUP_ORIGIN,
+  advance?: Advance,
+) {
   const simulated = "simulated" in engine.rpc;
   if (
     (simulated || process.env.SHOWUP_MOCK_FIBER === "1") &&
     origin !== undefined
   )
     throw Error("Simulated Fiber cannot use SHOWUP_ORIGIN.");
+  if (advance && !simulated) throw Error("Sandbox requires simulated Fiber.");
   const hosted = origin ? new URL(origin) : null;
   if (hosted) {
     if (hosted.protocol !== "https:" || hosted.origin !== origin)
@@ -144,7 +156,7 @@ export function app(engine: Engine, origin = process.env.SHOWUP_ORIGIN) {
             throw new Problem("Private node panel.", 403);
           limit(req, path);
         }
-        const result = await api(engine, req, path);
+        const result = await api(engine, req, path, advance);
         res.end(JSON.stringify(result));
         if (req.method === "POST") void sweep();
         return;
@@ -168,7 +180,12 @@ export function app(engine: Engine, origin = process.env.SHOWUP_ORIGIN) {
         simulated && path === "/"
           ? file
               .toString()
-              .replace('<html lang="en">', '<html lang="en" data-simulated>')
+              .replace(
+                '<html lang="en">',
+                advance
+                  ? '<html lang="en" data-simulated data-sandbox>'
+                  : '<html lang="en" data-simulated>',
+              )
               .replace("Fiber testnet", "Simulated Fiber")
           : file,
       );

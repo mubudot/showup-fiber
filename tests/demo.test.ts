@@ -51,6 +51,7 @@ test("preflight detects disconnected Bottle and insufficient capacity before sen
 test("simulation requires explicit demo entry point and refuses hosted mode", () => {
   for (const args of [
     ["tests/demo.ts", "--mock"],
+    ["tests/sandbox.ts"],
     ["server.ts"],
     ["tests/e2e.ts"],
   ]) {
@@ -128,4 +129,37 @@ test("interrupted demo clears secrets before cleanup and skips dispatched settle
     return rpc(n, m, p);
   });
   assert.deepEqual(calls, ["get_invoice", "cancel_invoice"]);
+});
+
+test("interactive sandbox seeds all roles and only the organiser can advance", async (t) => {
+  const { sandbox } = await import("./sandbox.ts");
+  const { server, engine, id, owner, door } = await sandbox(0, 0);
+  t.after(async () => {
+    server.close();
+    await server.drained;
+  });
+  const { guests, event } = engine.roster(id, owner);
+  assert.deepEqual(
+    guests.map((g) => g.status),
+    ["Refunded", "Locked", "Locked", "Registered"],
+  );
+  assert.equal(event.capacity - event.count, 3);
+  assert.ok(event.start > Date.now() + 11 * 3600000);
+  const addr = server.address();
+  assert.ok(addr && typeof addr === "object");
+  const advance = (auth: string) =>
+    fetch("http://localhost:" + addr.port + "/api/events/" + id + "/advance", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer " + auth,
+        "content-type": "application/json",
+      },
+      body: "{}",
+    });
+  assert.equal((await advance(door)).status, 403);
+  assert.throws(() => engine.close(id, owner), /Wait/);
+  assert.equal((await advance(owner)).status, 200);
+  assert.ok(engine.close(id, owner).closed);
+  await engine.sweep();
+  assert.equal(engine.roster(id, owner).money.Forfeited, 2);
 });
