@@ -18,6 +18,7 @@ import {
   Heading,
   network,
   Ledger,
+  PayoutRecord,
   Liquidity,
   Quorum,
   link,
@@ -152,6 +153,8 @@ export function Dashboard({
   const { run, error, busy } = useAction();
   const now = Date.now(),
     until = e.auto_close ?? e.cutoff;
+  const [invoice, setInvoice] = useState("");
+  const simulated = network === "Simulated Fiber";
   const scanner = link("door/" + e.id + "/" + door);
   const url = link("event/" + e.id);
   return (
@@ -287,10 +290,69 @@ export function Dashboard({
       <section className="line card">
         <div>
           <h2>{e.fund}</h2>
-          <p>
-            {stats.Forfeited * e.deposit} CKB collected on hub · owed to fund,
-            manual payout · {e.deposit} CKB per no-show
-          </p>
+          {e.payout ? (
+            <PayoutRecord event={e} />
+          ) : (
+            <>
+              <p>
+                {money.Forfeited} CKB collected on hub · owed to fund, manual
+                payout · {e.deposit} CKB per no-show
+              </p>
+              {location.protocol === "http:" &&
+                e.closed &&
+                money.Forfeited > 0 &&
+                ledger.every((r) =>
+                  ["Refunded", "Forfeited", "Expired", "Withdrawn"].includes(
+                    r.status,
+                  ),
+                ) && (
+                  <div className="payout">
+                    {simulated ? (
+                      <small>
+                        Try a simulated payout receipt. No funds move.
+                      </small>
+                    ) : (
+                      <>
+                        <label>
+                          Paid beneficiary invoice
+                          <textarea
+                            value={invoice}
+                            onChange={(ev) => setInvoice(ev.target.value)}
+                            placeholder="fibt…"
+                            spellCheck={false}
+                            autoComplete="off"
+                          />
+                        </label>
+                        <small>
+                          Pay the fund separately from the hub. Use its original
+                          signed SHA-256 testnet invoice for at least{" "}
+                          {money.Forfeited} CKB. ShowUp only reads the payment.
+                        </small>
+                      </>
+                    )}
+                    <Confirm
+                      label="Record payout"
+                      disabled={busy || (!simulated && !invoice.trim())}
+                      detail="Publish this payment hash, preimage, invoice amount and fee permanently? Only record a payment approved for disclosure. This action sends no funds."
+                      accept={() =>
+                        run(async () => {
+                          await api("events/" + e.id + "/payout", auth, {
+                            invoice: simulated
+                              ? "simulated-payout-" +
+                                e.id +
+                                "-" +
+                                money.Forfeited
+                              : invoice,
+                          });
+                          setInvoice("");
+                          refresh();
+                        })
+                      }
+                    />
+                  </div>
+                )}
+            </>
+          )}
           {!e.closed && (
             <small>
               Close from {when(e.end)}.{" "}
@@ -350,7 +412,7 @@ export function Dashboard({
       </section>
       {error}
       <GuestList guests={guests} />
-      <Ledger id={e.id} closed={e.closed} rows={ledger} />
+      <Ledger event={e} rows={ledger} />
     </>
   );
 }

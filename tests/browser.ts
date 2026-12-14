@@ -379,6 +379,37 @@ try {
       await guest.goto(local + "/#" + demo.paths.Bob);
       await guest.getByText("0.001 CKB routing fee").waitFor();
       await guest.getByText("1 CKB forfeited").waitFor();
+      await guest.locator(".timeline").getByText("Payer · Success").waitFor();
+      await host.getByRole("button", { name: "Record payout" }).click();
+      await host
+        .getByRole("dialog")
+        .getByRole("button", { name: "Record payout" })
+        .click();
+      await host
+        .locator(".payout")
+        .getByText("SHA-256 matches")
+        .first()
+        .waitFor();
+      await fits(host);
+      await ledger.goto(local + "/#" + demo.paths.RSVP);
+      await ledger
+        .locator(".payout")
+        .getByText("Simulated payout · Workshop fund")
+        .waitFor();
+      await ledger.getByText("Verify ledger signature").click();
+      await ledger.getByText(/Manual payout preimage verified/).waitFor();
+      await ledger.route(
+        "**/ledger.json",
+        async (route) => {
+          const doc = demo.engine.signedLedger(demo.id);
+          doc.payload.payout!.amount++;
+          await route.fulfill({ json: doc });
+        },
+        { times: 1 },
+      );
+      await ledger.getByText("Verify ledger signature").click();
+      await ledger.getByText(/Verification failed/).waitFor();
+      await fits(ledger);
       await fits(guest);
       await host.goto(local);
       await host.getByLabel("Event name").fill("Minimum test");

@@ -1,3 +1,4 @@
+import { formatCKB } from "./format.ts";
 import { receiptMatches, verifyLedger } from "../verify-ledger.ts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -398,15 +399,38 @@ export function Timeline({
     </div>
   );
 }
+export function PayoutRecord({ event }: { event: Event }) {
+  const p = event.payout;
+  if (!p) return null;
+  return (
+    <div className="payout">
+      <b>
+        {network === "Simulated Fiber"
+          ? "Simulated payout"
+          : "Manual payout record"}{" "}
+        · {event.fund}
+      </b>
+      <p>
+        Invoice {formatCKB(p.amount)} CKB · fee {formatCKB(p.fee)} CKB
+      </p>
+      <small>
+        Recorded {when(p.recorded_at)} · Operator reports hub success. Confirm
+        the invoice hash with the fund. The hash alone cannot prove amount or
+        recipient.
+      </small>
+      <code>{p.payment_hash}</code>
+      <Receipt hash={p.payment_hash} proof={p.payment_preimage} />
+    </div>
+  );
+}
 export function Ledger({
   rows,
-  id,
-  closed,
+  event,
 }: {
   rows: Roster["ledger"];
-  id: string;
-  closed: number | null;
+  event: Event;
 }) {
+  const { id, closed, payout, deposit, fund } = event;
   const [initial] = useState(
     () => new URLSearchParams(location.hash.split("?")[1]).get("hash") ?? "",
   );
@@ -416,6 +440,7 @@ export function Ledger({
     text: string;
     rows: string;
     closed?: number | null;
+    terms?: string;
     key: string;
   }>();
   const { busy, error, run } = useAction();
@@ -445,6 +470,15 @@ export function Ledger({
           timing,
         key: snapshot.publicKey,
         closed: snapshot.payload.closed,
+        terms:
+          snapshot.payload.version === 3
+            ? JSON.stringify([
+                snapshot.payload.payout,
+                snapshot.payload.deposit,
+                snapshot.payload.fund,
+                snapshot.payload.simulated,
+              ])
+            : undefined,
         rows: JSON.stringify(snapshot.payload.rows),
       });
     } catch (err) {
@@ -483,6 +517,7 @@ export function Ledger({
         Check these rows against a signed snapshot. Verify the signer
         independently. A signature cannot prove attendance or payout.
       </p>
+      <PayoutRecord event={event} />
       <details>
         <summary>Pin expected signer key</summary>
         <label>
@@ -524,6 +559,15 @@ export function Ledger({
       {verified && (
         <p role="status">
           {(verified.closed === undefined || verified.closed === closed) &&
+          (verified.terms === undefined
+            ? !payout
+            : verified.terms ===
+              JSON.stringify([
+                payout,
+                deposit,
+                fund,
+                network === "Simulated Fiber",
+              ])) &&
           verified.rows === JSON.stringify(rows)
             ? verified.text
             : "Ledger differs from the verified snapshot. Refresh and verify again."}

@@ -104,6 +104,10 @@ fnn-cli payment send_payment --invoice <invoice> --tlc-expiry-limit 38400000 --m
 
 These are upper bounds for direct and Bottle-like routes. They do not select a path. Other hop policies or additional routers can exceed the budget.
 
+## Record a manual payout
+
+After closing, wait for every invoice to resolve. The local dashboard offers **Record payout** for a positive forfeited total. In the sandbox this creates a synthetic receipt only. On testnet ask the fund for a signed fixed-amount SHA-256 CKB invoice covering the total or more. Pay it separately from the hub. Confirm receipt independently, then paste the original paid invoice and confirm publication. ShowUp reads the invoice and successful hub session and never sends this payment. The payout hash, preimage, amount and fee become public. The amount comes from the invoice because the observed session has no amount field. See [trust limits](../THREAT_MODEL.md).
+
 ## Check a receipt
 
 Open **Public ledger** on a ticket to find its hash, or paste at least six hex digits into the RSVP ledger, with or without `0x`. A prefix may match several rows. Compare the full hash and status with `fnn-cli payment get_payment --payment-hash <hash>` on the sending node. A cancelled hold usually shows Failed and restores the balance. A settled no-show shows Success. Other failures also show Failed, so inspect the invoice and balance before drawing conclusions.

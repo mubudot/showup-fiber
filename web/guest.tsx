@@ -153,7 +153,7 @@ export function RSVP({ e }: { e: Event }) {
         <Poster e={e} />
       </div>
       <Live<Roster["ledger"]> path={"events/" + e.id + "/ledger"}>
-        {(rows) => <Ledger id={e.id} closed={e.closed} rows={rows} />}
+        {(rows) => <Ledger event={e} rows={rows} />}
       </Live>
     </>
   );
