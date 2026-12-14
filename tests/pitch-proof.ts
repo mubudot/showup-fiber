@@ -52,6 +52,10 @@ export function pitchProof() {
     "tests/workshops.ts",
     "tests/simulator.ts",
     "engine.ts",
+    "assets.ts",
+    "fiber.ts",
+    "checkpoint.ts",
+    "dispatch.ts",
     "verify-ledger.ts",
   ])
     source.update(name).update(readFileSync(name));

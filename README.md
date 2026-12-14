@@ -73,7 +73,7 @@ The [live payout](docs/STORY.md) moved 1 CKB from the hub to Alice as the stand-
 | Demo payer | [send_payment](engine.ts#L1059) locks the deposit · [get_payment](engine.ts#L679) checks fee and receipt |
 | Hub | [parse_invoice](engine.ts#L503) and [get_payment](engine.ts#L537) check a separately paid beneficiary invoice |
 | Both | [list_channels](engine.ts#L1286) checks TLCs and expiry, plus [hub liquidity](engine.ts#L818) |
-| All | [node_info](fiber.ts#L42) verifies chain and version · [list_peers](tests/walkthrough.ts#L37) checks connectivity |
+| All | [node_info](fiber.ts#L43) verifies chain and version · [list_peers](tests/walkthrough.ts#L37) checks connectivity |
 
 **Why holds?** Fifty captured $10 card payments can cost $29.50 even after refunds at the illustrative US rate. A card authorisation is another option. [Compare costs and pilot assumptions](docs/PITCH.md).
 

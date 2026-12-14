@@ -1,3 +1,4 @@
+import { assets, matches, formatUnits } from "./assets.ts";
 const ports = { hub: 18227, alice: 28227, bob: 38227 };
 export type NodeName = keyof typeof ports;
 export type Wallet = Exclude<NodeName, "hub">;
@@ -7,7 +8,7 @@ export type Rpc = (
   params?: Record<string, unknown>,
 ) => Promise<any>;
 export const ckb = 100_000_000;
-export const hex = (value: number) => "0x" + value.toString(16);
+export const hex = (value: number | bigint) => "0x" + value.toString(16);
 export const history: {
   at: number;
   node: NodeName;
@@ -159,17 +160,32 @@ export async function panel(rpc: Rpc) {
           node,
           version: info.version as string,
           peers: Number(info.peers_count),
-          channels: (channels as Channel[])
-            .filter((c) => !c.funding_udt_type_script)
-            .map((c) => ({
-              state: c.state.state_name,
-              local: Number(c.local_balance) / ckb,
-              remote: Number(c.remote_balance) / ckb,
-              spendable:
-                (Number(c.local_balance) - Number(c.offered_tlc_balance)) / ckb,
-              incoming: Number(c.received_tlc_balance) / ckb,
-              outgoing: Number(c.offered_tlc_balance) / ckb,
-            })),
+          channels: (channels as Channel[]).flatMap((c) => {
+            const asset = assets.find((a) =>
+              matches(a, c.funding_udt_type_script),
+            );
+            if (
+              !asset ||
+              (asset === "tUSD" &&
+                !("simulated" in rpc && rpc.simulated === true))
+            )
+              return [];
+            const value = (n: bigint) =>
+              asset === "CKB" ? Number(n) / ckb : formatUnits(n, asset);
+            const local = BigInt(c.local_balance),
+              offered = BigInt(c.offered_tlc_balance);
+            return [
+              {
+                asset,
+                state: c.state.state_name,
+                local: value(local),
+                remote: value(BigInt(c.remote_balance)),
+                spendable: value(local - offered),
+                incoming: value(BigInt(c.received_tlc_balance)),
+                outgoing: value(offered),
+              },
+            ];
+          }),
         };
       } catch {
         return { node, channels: [] };

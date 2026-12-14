@@ -1,7 +1,14 @@
+import {
+  assets,
+  type Asset,
+  matches,
+  units,
+  scale,
+  script,
+} from "../assets.ts";
 import { digest, token, receiptHash } from "../runtime.ts";
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 import {
-  ckb,
   hex,
   MissingInvoice,
   tracked,
@@ -13,29 +20,33 @@ import { hour } from "../engine.ts";
 type Hold = {
   invoice_address: string;
   status: "Open" | "Received" | "Cancelled" | "Paid";
-  amount: number;
+  asset: Asset;
+  amount: bigint;
   delta: number;
   expiry: number;
   wallet?: Wallet;
   receipt?: string;
-  fee: number;
+  fee: bigint;
 };
 
 // No network fallback. Every instance starts with independent channel balances.
 export function simulator(latency = 100, now = Date.now) {
   const payoutSeed = token();
-  const payouts = new Map<string, string>();
+  const payouts = new Map<
+    string,
+    { proof: string; asset: Asset; amount: string }
+  >();
   const holds = new Map<string, Hold>();
   const peers = { hub: ["alice", "bottle"], alice: ["hub"], bob: ["bottle"] };
-  function channel(node: NodeName, pubkey: string) {
+  function channel(node: NodeName, pubkey: string, asset: Asset) {
     const payer =
       node === "hub" ? (pubkey === "alice" ? "alice" : "bob") : node;
     const incoming = node === "hub";
-    let local = 500 * ckb,
-      pending = 0;
+    let local = units(500, asset),
+      pending = 0n;
     const pending_tlcs = [];
     for (const [payment_hash, h] of holds) {
-      if (h.wallet !== payer) continue;
+      if (h.asset !== asset || h.wallet !== payer) continue;
       const value = incoming ? h.amount : h.amount + h.fee;
       if (h.status === "Paid") local += incoming ? value : -value;
       if (h.status !== "Received") continue;
@@ -48,12 +59,13 @@ export function simulator(latency = 100, now = Date.now) {
     }
     return {
       pubkey,
-      channel_id: node + "-" + pubkey,
+      channel_id: node + "-" + pubkey + (asset === "CKB" ? "" : "-" + asset),
+      funding_udt_type_script: script(asset),
       state: { state_name: "ChannelReady" },
       local_balance: hex(local),
-      remote_balance: hex(1000 * ckb - local),
-      offered_tlc_balance: hex(incoming ? 0 : pending),
-      received_tlc_balance: hex(incoming ? pending : 0),
+      remote_balance: hex(units(1000, asset) - local),
+      offered_tlc_balance: hex(incoming ? 0n : pending),
+      received_tlc_balance: hex(incoming ? pending : 0n),
       pending_tlcs,
     };
   }
@@ -65,7 +77,11 @@ export function simulator(latency = 100, now = Date.now) {
       if (method === "list_peers")
         return { peers: links.map((pubkey) => ({ pubkey })) };
       if (method === "list_channels")
-        return { channels: links.map((peer) => channel(node, peer)) };
+        return {
+          channels: assets.flatMap((asset) =>
+            links.map((peer) => channel(node, peer, asset)),
+          ),
+        };
       if (
         latency &&
         ["send_payment", "settle_invoice", "cancel_invoice"].includes(method)
@@ -77,10 +93,15 @@ export function simulator(latency = 100, now = Date.now) {
           (h) => h.invoice_address === p.invoice,
         );
         if (hold?.status !== "Open") throw Error("Invoice unavailable.");
-        const fee = node === "bob" ? ckb / 1000 : 0;
-        const c = channel(node, links[0]);
+        const fee = node === "bob" ? BigInt(scale(hold.asset)) / 1000n : 0n;
         if (
-          Number(c.local_balance) - Number(c.offered_tlc_balance) <
+          p.max_fee_amount !== undefined &&
+          fee > BigInt(String(p.max_fee_amount))
+        )
+          throw Error("Fee limit exceeded.");
+        const c = channel(node, links[0], hold.asset);
+        if (
+          BigInt(c.local_balance) - BigInt(c.offered_tlc_balance) <
           hold.amount + fee
         )
           throw Error("Insufficient balance.");
@@ -90,18 +111,21 @@ export function simulator(latency = 100, now = Date.now) {
       }
       // Synthetic evidence of a separately paid invoice, never a hub send.
       if (node === "hub" && method === "parse_invoice") {
-        const match = /^simulated-payout-([\w-]{32})-([1-9]\d*)$/.exec(
+        const match = /^simulated-payout-([\w-]{32})-([1-9]\d*)(-tUSD)?$/.exec(
           String(p.invoice),
         );
         if (!match) throw Error("Unknown simulated invoice.");
         const proof = "0x" + digest(payoutSeed + match[0]),
           payment_hash = receiptHash(proof);
-        payouts.set(payment_hash, proof);
+        const asset = match[3] ? "tUSD" : "CKB";
+        const amount = hex(BigInt(match[2]) * BigInt(scale(asset)));
+        payouts.set(payment_hash, { proof, asset, amount });
         return {
           invoice: {
             currency: "Fibt",
             signature: "simulated",
-            amount: hex(Number(match[2]) * ckb),
+            amount,
+            udt_type_script: script(asset),
             data: { payment_hash, attrs: [{ hash_algorithm: "sha256" }] },
           },
         };
@@ -111,7 +135,9 @@ export function simulator(latency = 100, now = Date.now) {
           payment_hash: hash,
           status: "Success",
           fee: hex(0),
-          payment_preimage: payouts.get(hash),
+          payment_preimage: payouts.get(hash)!.proof,
+          amount: payouts.get(hash)!.amount,
+          udt_type_script: script(payouts.get(hash)!.asset),
         };
       }
       const h = holds.get(hash);
@@ -120,6 +146,7 @@ export function simulator(latency = 100, now = Date.now) {
         return {
           payment_hash: hash,
           payment_preimage: h.receipt,
+          udt_type_script: script(h.asset),
           status:
             h.status === "Paid"
               ? "Success"
@@ -131,14 +158,17 @@ export function simulator(latency = 100, now = Date.now) {
       }
       if (node !== "hub") throw Error("Unsupported payer operation.");
       if (method === "new_invoice" && !h) {
+        const asset = assets.find((a) => matches(a, p.udt_type_script));
+        if (!asset) throw Error("Unknown simulated asset.");
         const invoice_address = "simulated-" + hash;
         holds.set(hash, {
           invoice_address,
           status: "Open",
-          amount: Number(p.amount),
+          asset,
+          amount: BigInt(String(p.amount)),
           delta: Number(p.final_expiry_delta),
           expiry: 0,
-          fee: 0,
+          fee: 0n,
         });
         return { invoice_address };
       }

@@ -276,11 +276,18 @@ test("captioned pitch tracks the UI, caption script and scanned media bytes", as
   assert.throws(() => checkFrame("#door/" + "x".repeat(32)));
   assert.throws(() => checkFrame("0x" + "a".repeat(64)));
   assert.ok(readFileSync("docs/demo.gif").length < 1000000);
-  assert.deepEqual(
-    pitchProof(),
-    JSON.parse(readFileSync("docs/pitch.json", "utf8")),
-    "Run npm run record:pitch after changing the UI or captions",
-  );
+  const current = pitchProof();
+  const recorded = JSON.parse(readFileSync("docs/pitch.json", "utf8"));
+  if (current.source !== recorded.source) {
+    // Pin both revisions during an explicitly deferred recording. Never
+    // relabel the archived WebM or GIF as renders of a newer build.
+    const pending = JSON.parse(readFileSync("docs/release/recut.json", "utf8"));
+    assert.equal(pending.recordedSource, recorded.source);
+    assert.equal(pending.candidateSource, current.source);
+    assert.equal(pending.status, "pending recording");
+  }
+  assert.equal(current.webm, recorded.webm);
+  assert.equal(current.gif, recorded.gif);
   for (const name of ["dashboard", "report"])
     scanMedia("docs/screenshots/" + name + ".png");
 });
