@@ -221,6 +221,10 @@ export function camera({ zooms }: Trace) {
   );
 }
 
+function ffmpeg(dir: string, ...args: string[]) {
+  return execFileSync("ffmpeg", ["-v", "error", "-y", ...args], { cwd: dir });
+}
+
 export function render(dir: string) {
   const trace: Trace = JSON.parse(readFileSync(dir + "/trace.json", "utf8"));
   assert.ok(trace.clicks.length >= 30 && trace.zooms.length >= 12);
@@ -235,9 +239,8 @@ export function render(dir: string) {
     "ass=text.ass",
   ].join(",");
   writeFileSync(dir + "/camera.txt", graph);
-  const run = (...args: string[]) =>
-    execFileSync("ffmpeg", ["-v", "error", "-y", ...args], { cwd: dir });
-  run(
+  ffmpeg(
+    dir,
     "-i",
     "capture.mkv",
     "-t",
@@ -250,19 +253,25 @@ export function render(dir: string) {
     "-row-mt",
     "1",
     "-threads",
-    "8",
+    "4",
     "-deadline",
     "realtime",
     "-cpu-used",
-    "7",
+    "8",
+    "-tune-content",
+    "screen",
     "-crf",
-    "31",
+    "34",
     "-b:v",
-    "0",
+    "1200k",
     "-pix_fmt",
     "yuv420p",
     "demo.webm",
   );
+  checkExport(dir);
+}
+
+export function checkExport(dir: string) {
   const probe = JSON.parse(
     execFileSync(
       "ffprobe",
@@ -293,7 +302,8 @@ export function render(dir: string) {
   );
   console.log("Verified", video.nb_read_packets, "VP9 frames at", fps, "fps");
   // Check motion in the app itself. Exclude the captions and progress line.
-  const frames = run(
+  const frames = ffmpeg(
+    dir,
     "-ss",
     "13.5",
     "-t",
@@ -313,7 +323,8 @@ export function render(dir: string) {
   assert.ok(new Set(frames).size >= 30, "RSVP movement missing");
   console.log(new Set(frames).size, "distinct RSVP frames in two seconds");
   // One continuous excerpt of the actual check-in. No jump between shots.
-  run(
+  ffmpeg(
+    dir,
     "-ss",
     "36.7",
     "-t",

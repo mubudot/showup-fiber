@@ -1,8 +1,26 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { curve, seconds, fps, type Trace } from "./pitch-driver.ts";
+import { curve, seconds, fps, zone, type Trace } from "./pitch-driver.ts";
 import { camera, captions, pointer } from "./pitch-render.ts";
 import { shots, checkFrame } from "./pitch-proof.ts";
+import { Engine } from "../engine.ts";
+import { simulator } from "./simulator.ts";
+import { workshops } from "./workshops.ts";
+
+test("both seeded recording workshops use the explicit venue zone", async (t) => {
+  const dir = mkdtempSync(tmpdir() + "/showup-pitch-test-");
+  const engine = new Engine(dir, simulator(0));
+  t.after(() => {
+    engine.db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const { id, minimum } = await workshops(engine);
+  assert.equal(zone, "Asia/Taipei");
+  for (const key of [id, minimum.id])
+    assert.equal(engine.event(key).time_zone, zone);
+});
 const motion = {
   start: 1,
   end: 2,

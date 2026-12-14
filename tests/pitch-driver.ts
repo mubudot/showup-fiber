@@ -281,22 +281,22 @@ export async function perform(page: Page, start: number, rehearsal = false) {
   await click(75.9, go);
   await click(77.2, step("verify"));
   await observe(78.6, page.locator(".checks[data-paid]"), 2.5);
-  await click(81.6, button("Event report"), true);
+  await click(81.1, button("Event report"), true);
   await page.locator(".report time").filter({ hasText: zone }).waitFor();
-  await observe(83.3, page.locator(".report dl"));
-  await click(85.1, button("Back to dashboard"), true);
-  await click(86.6, role("Verify a ledger"), true);
-  await click(88, button("Load public mock example"));
+  await observe(82.85, page.locator(".report dl"));
+  await click(84.5, button("Back to dashboard"), true);
+  await click(85.9, role("Verify a ledger"), true);
+  await click(87.4, button("Load public mock example"));
   await page.getByText(/Matches CKB testnet/).waitFor();
-  await observe(89.1, page.locator(".verify .card"));
-  await click(91.3, page.getByText(/Try changing/));
-  await observe(92.6, page.locator('[data-result="fail"]'));
-  await click(94.8, role("Minimum dashboard"), true);
+  await observe(88.9, page.locator(".verify .card"));
+  await click(90.3, page.getByText(/Try changing/));
+  await observe(91.6, page.locator('[data-result="fail"]'));
+  await click(94.2, role("Minimum dashboard"), true);
   await observe(96.7, page.locator(".metrics"));
   await click(99, step("advance"));
   await observe(101.6, page.getByText(/Quorum releases 2/), 3.3);
-  await click(105.95, role("Testnet replay"), true);
-  await click(106.8, button("Via Bottle"), true);
+  await click(105.3, role("Testnet replay"), true);
+  await click(106.4, button("Via Bottle"), true);
   const play = async (at: number, title: string) => {
     await click(
       at,
@@ -309,12 +309,12 @@ export async function perform(page: Page, start: number, rehearsal = false) {
     await observe(at + 1.4, page.locator(".playback article"), 3.1);
   };
   await play(108.3, "Door refund");
-  await play(113.2, "Bob locked via Bottle");
-  await play(119, "Bob forfeited at close");
-  await click(123.9, button("Direct payout"), true);
-  await play(125.8, "Check-in released the hold");
-  await play(131.1, "No-show settled");
-  await play(137, "Manual payout recorded");
+  await play(112.25, "Bob locked via Bottle");
+  await play(118.2, "Bob forfeited at close");
+  await click(123.25, button("Direct payout"), true);
+  await play(125.05, "Check-in released the hold");
+  await play(130.25, "No-show settled");
+  await play(136.3, "Manual payout recorded");
   await observe(142.6, page.locator(".archive-anchor"), 2.6);
   await click(145.55, role("Dashboard"), true);
   await observe(148.5, page.locator(".metrics"), 3.3);

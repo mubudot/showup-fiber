@@ -47,6 +47,7 @@ export async function workshops(engine: Engine) {
   }
   const minimum = engine.create({
     title: "Minimum of three",
+    timeZone: "Asia/Taipei",
     venue: "Studio 3, Taipei",
     fund: "Workshop fund",
     start,

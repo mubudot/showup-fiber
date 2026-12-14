@@ -45,6 +45,10 @@ export function pitchProof() {
       .sort()
       .map((n) => "web/" + n),
     "tests/pitch.ts",
+    "tests/pitch-driver.ts",
+    "tests/pitch-render.ts",
+    "tests/pitch-capture.ts",
+    "tests/pitch-proof.ts",
     "tests/workshops.ts",
     "tests/simulator.ts",
     "engine.ts",
