@@ -109,7 +109,7 @@ A second faucet-funded transaction, 0xd74611e20e9e27fc25fc09c48b85bc48f7c4185153
 
 In the current full local build, open #verify and choose Load public mock example. Change the deposit by one to see the signature fail. Try your own v3 files with an independent signer pin. The browser checks the bundled record offline. To query CKB testnet for any v3 checkpoint, run npm run verify -- snapshot.json --ckb-tx <hash> with optional --ckb-rpc <url>. This trusts the RPC and reports the matching output and block.
 
-A closed dashboard offers Event report (docs/screenshots/report.png). Print one A4 sheet with attendance, outcomes, amounts in CKB and shannons, fund payout and checkpoint. Download the same verified snapshot and run the command printed on the sheet. The title and aggregate payer fees are unsigned. Keep the dashboard URL out of print headers.
+A closed dashboard offers Event report (docs/screenshots/report.png). Print one A4 sheet with attendance, outcomes, amounts in CKB and shannons, fund payout and checkpoint. Download the same verified snapshot and run the command printed on the sheet. The local report shows the close time in the event zone (UTC fallback), the percentage of invoiced guests checked in and the deposits released to them. Compare the commitment with an independently published copy. The title, display time zone and aggregate payer fees are unsigned. Keep the dashboard URL out of print headers.
 
 ## Limitations
 

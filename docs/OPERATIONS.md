@@ -74,7 +74,9 @@ These screens use simulated funds. Regenerate all eight with `npm run screenshot
 
 ### Event report
 
-On a closed dashboard choose **Event report** beside **Verify ledger signature**. Check pending counts before sharing. Reopen after settlement or payout to take a new reading. **Print / PDF** uses one A4 sheet. Disable browser headers and footers to avoid printing the private dashboard URL. **Download signed snapshot** saves the exact checkpoint used by the sheet. Run its printed command in the repository with the download alongside it. The fee for the manual payout is signed. Guest routing fees and the event title come from the dashboard and are unsigned.
+On a closed dashboard choose **Event report** beside **Verify ledger signature**. Check pending counts before sharing. Reopen after settlement or payout to take a new reading. **Print / PDF** uses one A4 sheet. Disable browser headers and footers to avoid printing the private dashboard URL. **Download signed snapshot** saves the exact checkpoint used by the sheet. Run its printed command in the repository with the download alongside it. The fee for the manual payout is signed. Compare the commitment against an independently published copy. Guest routing fees, time zone and title come from the dashboard and are unsigned.
+
+The report uses the time zone shown on the creation form and retains the ISO close time. Events created before the zone was stored, or through the API without `timeZone`, use UTC. Attendance is checked-in invoices divided by all invoices, including expired or withdrawn ones. A dash means no invoices. Attendee returns count checked-in refunds only. The overall released amount also includes cancellations without a check-in.
 
 ![Simulated organiser report](screenshots/report.png)
 

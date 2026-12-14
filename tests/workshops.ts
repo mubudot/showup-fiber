@@ -19,6 +19,7 @@ export async function workshops(engine: Engine) {
   const start = Date.now() + 12 * hour;
   const { id, door, owner } = engine.create({
     title: "Fiber Builders Night",
+    timeZone: "Asia/Taipei",
     venue: "Studio 3, Taipei",
     fund: "Workshop fund",
     start,

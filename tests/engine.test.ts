@@ -1464,3 +1464,17 @@ test("door rejects Fiber invoices across all network prefixes", (t) => {
       /Payment invoice/,
     );
 });
+
+test("event time zone survives restart and legacy events retain a UTC fallback", (t) => {
+  const { engine, input, id, restart } = setup(t);
+  engine.db.exec("ALTER TABLE events DROP COLUMN time_zone");
+  const reopened = restart();
+  assert.equal(reopened.event(id).time_zone, null);
+  for (const timeZone of ["Invalid/Zone", false, ""])
+    assert.throws(
+      () => reopened.create({ ...input, timeZone }),
+      /Invalid event time zone/,
+    );
+  const local = reopened.create({ ...input, timeZone: "Asia/Taipei" });
+  assert.equal(restart().event(local.id).time_zone, "Asia/Taipei");
+});

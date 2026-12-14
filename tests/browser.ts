@@ -539,6 +539,7 @@ try {
     const start = Date.now() + 3600000;
     const full = engine.create({
       title: "Full workshop",
+      timeZone: "Asia/Taipei",
       venue: "Studio",
       fund: "Workshop fund",
       start,

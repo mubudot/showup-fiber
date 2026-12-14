@@ -78,6 +78,7 @@ export type EventData = {
   id: string;
   title: string;
   venue: string;
+  time_zone: string | null;
   start: number;
   end: number;
   capacity: number;
@@ -255,6 +256,7 @@ export class Engine {
     try {
       const eventColumns = this.db.prepare("PRAGMA table_info(events)").all();
       for (const [name, spec] of [
+        ["time_zone", "TEXT"],
         ["auto_close", "INTEGER"],
         ["door_epoch", "INTEGER NOT NULL DEFAULT 0"],
         ["quorum", "INTEGER NOT NULL DEFAULT 0"],
@@ -372,11 +374,26 @@ export class Engine {
         "Demo limit is 5 CKB and 24 hours to event end.",
         400,
       );
+    let timeZone: string | null = null;
+    if (input.timeZone !== undefined) {
+      requireThat(
+        typeof input.timeZone === "string" && input.timeZone.length <= 80,
+        "Invalid event time zone.",
+        400,
+      );
+      try {
+        timeZone = new Intl.DateTimeFormat("en", {
+          timeZone: input.timeZone,
+        }).resolvedOptions().timeZone;
+      } catch {
+        requireThat(false, "Invalid event time zone.", 400);
+      }
+    }
     const id = token(),
       owner = token();
     this.db
       .prepare(
-        "INSERT INTO events(id,owner,title,venue,start,end,capacity,deposit,fund,window,auto_close,quorum) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO events(id,owner,title,venue,start,end,capacity,deposit,fund,window,auto_close,quorum,time_zone) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
       )
       .run(
         id,
@@ -391,6 +408,7 @@ export class Engine {
         window,
         autoClose ? end + hour : null,
         quorum,
+        timeZone,
       );
     return { id, owner, door: this.doorToken(id) };
   }

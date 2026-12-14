@@ -50,9 +50,29 @@ export async function checkReport(page: Page, seats: number, fees: number) {
     "Recorded",
   ])
     assert.ok(text.toLowerCase().includes(value.toLowerCase()), value);
+  const closed = new Date(snapshot.payload.closed!);
+  assert.equal(
+    await report.locator("time").textContent(),
+    closed.toLocaleString("en-US", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "Asia/Taipei",
+    }) + " · Asia/Taipei",
+  );
+  assert.ok(text.includes(closed.toISOString()));
+  const rate = (
+    (rows.filter((r) => r.checked).length * 100) /
+    seats
+  ).toLocaleString("en-US", { maximumFractionDigits: 1 });
+  assert.ok(text.includes("Attendance rate · " + rate + "%"));
+  assert.ok(text.includes("Deposits returned to attendees"));
+  assert.ok(text.includes("100,000,000 shannons"));
   const amounts = [
     deposit * 1e8,
     releases * deposit * 1e8,
+    rows.filter((r) => r.checked && r.status === "Refunded").length *
+      deposit *
+      1e8,
     forfeits * deposit * 1e8,
     fees,
     payout!.amount,
@@ -62,10 +82,10 @@ export async function checkReport(page: Page, seats: number, fees: number) {
     await report.locator("dd").allTextContents(),
     amounts.map(
       (n, i) =>
-        (i === 4 ? "Recorded · " : "") +
+        (i === 5 ? "Recorded · " : "") +
         formatCKB(n) +
         " CKB · " +
-        n +
+        n.toLocaleString("en-US") +
         " shannons",
     ),
   );
@@ -74,10 +94,7 @@ export async function checkReport(page: Page, seats: number, fees: number) {
     /#(?:door|ticket|manage)\/|"(?:qr|owner|name|door|secret)"|Alice|Bob/,
   );
   const cmd = (await report.locator(".verify-command").innerText()).trim();
-  assert.equal(
-    cmd,
-    "npm run verify -- showup-ledger.json --anchor " + commitment,
-  );
+  assert.equal(cmd, "npm run verify -- showup-ledger.json");
   const dir = mkdtempSync(tmpdir() + "/showup-sheet-");
   try {
     const verify = () =>

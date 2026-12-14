@@ -65,6 +65,7 @@ function Create() {
   });
   const event = {
     ...draft,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     start: Date.parse(draft.start),
     end: Date.parse(draft.end),
     deposit: Number(draft.deposit),

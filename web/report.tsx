@@ -7,7 +7,9 @@ import { formatCKB } from "./format.ts";
 import { api, network, useAction, type Roster } from "./ui.tsx";
 
 function amount(n: number | null) {
-  return n === null ? "Unknown" : formatCKB(n) + " CKB · " + n + " shannons";
+  return n === null
+    ? "Unknown"
+    : formatCKB(n) + " CKB · " + n.toLocaleString("en-US") + " shannons";
 }
 
 // Freeze a single verified response for the sheet, download and command.
@@ -32,6 +34,8 @@ async function prepare({
   )
     throw Error("Ledger changed. Refresh the dashboard and try again.");
   return {
+    title: event.title,
+    timeZone: event.time_zone ?? "UTC",
     snapshot,
     receipts,
     head: await headHash(snapshot),
@@ -85,6 +89,16 @@ export function EventReport(
   const pending =
     rows.length - refunded - forfeited - count("Expired") - count("Withdrawn");
   const unit = deposit * 100000000;
+  const checked = rows.filter((r) => r.checked).length;
+  const returned = rows.filter(
+    (r) => r.checked && r.status === "Refunded",
+  ).length;
+  const rate = rows.length
+    ? ((100 * checked) / rows.length).toLocaleString("en-US", {
+        maximumFractionDigits: 1,
+      }) + "%"
+    : "—";
+  const closeDate = new Date(closed!);
   return createPortal(
     <article className="report" aria-label="Event report">
       <div className="report-tools">
@@ -115,14 +129,28 @@ export function EventReport(
         <b>ShowUp / Event report</b>
         <b>{simulated ? "Simulated Fiber" : "Fiber testnet"}</b>
       </div>
-      <h1>{props.event.title}</h1>
+      <h1>{sheet.title}</h1>
       <p>
-        Closed {new Date(closed!).toISOString()} · {event}
+        Closed{" "}
+        <time dateTime={closeDate.toISOString()}>
+          {closeDate.toLocaleString("en-US", {
+            dateStyle: "medium",
+            timeStyle: "short",
+            timeZone: sheet.timeZone,
+          })}{" "}
+          · {sheet.timeZone}
+        </time>
       </p>
+      <small>
+        {closeDate.toISOString()} · Event ID {event}
+      </small>
       <h2>Attendance & outcomes</h2>
       <p>
-        {rows.length} invoices · {rows.filter((r) => r.checked).length} checked
-        in · {refunded} released · {forfeited} forfeited
+        <b>Attendance rate · {rate}</b> of {rows.length} invoices · {checked}{" "}
+        checked in
+      </p>
+      <p>
+        {refunded} released · {forfeited} forfeited
       </p>
       <p>
         {count("Expired")} expired · {count("Withdrawn")} withdrawn · {pending}{" "}
@@ -135,7 +163,8 @@ export function EventReport(
       <dl>
         {[
           ["Deposit per seat", amount(unit)],
-          ["Released", amount(refunded * unit)],
+          ["Released across all invoices", amount(refunded * unit)],
+          ["Deposits returned to attendees", amount(returned * unit)],
           ["Forfeited to hub", amount(forfeited * unit)],
           ["Payer fees on forfeits¹", amount(payerFees)],
           [
@@ -171,13 +200,13 @@ export function EventReport(
         showup:anchor:v1 commitment <code>{commitment}</code>
       </p>
       <code className="verify-command">
-        npm run verify -- showup-ledger.json --anchor {commitment}
+        npm run verify -- showup-ledger.json
       </code>
       <small>
-        ¹ Title and payer fees come from the dashboard and are unsigned. Totals
-        cover invoiced seats. Confirm the signer independently. A signature
-        cannot establish attendance or the beneficiary. The command compares
-        this report’s commitment offline.
+        ¹ Title, time zone and payer fees are unsigned. Attendee returns count
+        only checked-in refunds. Confirm the signer and compare the commitment
+        with any copy you published independently. A signature cannot establish
+        attendance or the beneficiary.
       </small>
     </article>,
     document.body,

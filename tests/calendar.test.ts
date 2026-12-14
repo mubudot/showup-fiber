@@ -7,6 +7,7 @@ test("calendar folds Unicode, escapes injected lines and alarms at confirmation 
   const ics = calendar(
     {
       id: "event",
+      time_zone: null,
       start,
       end: start + 3600000,
       window: 24,

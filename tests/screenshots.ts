@@ -53,6 +53,7 @@ try {
     end = start + 2 * hour;
   const { id, owner, door } = engine.create({
     title: "Fiber Builders Night",
+    timeZone: "Asia/Taipei",
     venue: "Studio 3, Taipei",
     capacity: 12,
     deposit: 1,
