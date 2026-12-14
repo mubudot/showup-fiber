@@ -86,6 +86,18 @@ test("judge path stays short and carries custody warnings before the demo", () =
     readme,
     /Testnet only.*operator controls the preimages[\s\S]*npm ci && npm run demo:sandbox/,
   );
+  const top = readme.split("\n").slice(0, 15).join("\n");
+  for (const value of [
+    "cancel_invoice",
+    "settle_invoice",
+    "docs/STORY.md",
+    "docs/LIVE.md",
+    "docs/showup.html",
+  ])
+    assert.ok(top.includes(value), value);
+  assert.ok(
+    readme.indexOf("### Guest cost") < readme.indexOf("### Fiber RPC map"),
+  );
   assert.ok(!readme.includes("fnn-cli payment send_payment"));
   for (const name of ["live", "demo"])
     for (const ext of ["gif", "webm"]) {
@@ -124,7 +136,7 @@ test("RPC map links point at calls and every outcome links to evidence", () => {
   }
   const rows = doc
     .split("### Guest cost")[1]
-    .split("## Why")[0]
+    .split("### Fiber RPC map")[0]
     .split("\n")
     .filter((l) => l.startsWith("|"))
     .slice(2);
@@ -132,7 +144,7 @@ test("RPC map links point at calls and every outcome links to evidence", () => {
   for (const row of rows)
     assert.match(
       row,
-      /\((?:docs\/)?(?:E2E|QUORUM_E2E|SPIKE_RESULTS|FAILSAFE)\.md\)/,
+      /\((?:docs\/)?(?:E2E|QUORUM_E2E|SPIKE_RESULTS|FAILSAFE|STORY)\.md\)/,
     );
   for (const name of ["dashboard", "door", "pass"])
     assert.ok(doc.includes("docs/screenshots/" + name + ".png"));

@@ -1,6 +1,12 @@
 # ShowUp · Refundable RSVPs on Fiber
 
-A free RSVP shows interest. A Fiber hold reserves a seat and a door scan releases the deposit without a second payment.
+Free RSVPs leave organisers guessing how many guests will show up. A Fiber hold reserves a seat.
+
+**At the door**, `cancel_invoice` releases the deposit. **At close**, `settle_invoice` collects a no-show’s deposit for manual payout.
+
+**Live proof** · [Two tickets through payout](docs/STORY.md) · [Door refund](docs/LIVE.md) · [Missed minimum](docs/QUORUM_E2E.md) · [Stopped engine](docs/FAILSAFE.md)
+
+**[Try the offline tour](docs/showup.html)** · Download the HTML file and open it in a browser. Simulated Fiber, no install. Reload to reset.
 
 | [Live testnet · fnn 0.10.1](docs/LIVE.md) · simulated camera | Simulated Fiber · full walkthrough |
 | --- | --- |
@@ -8,19 +14,15 @@ A free RSVP shows interest. A Fiber hold reserves a seat and a door scan release
 
 [<img src="docs/screenshots/pass.png" height="154" alt="Simulated pass"> <img src="docs/screenshots/door.png" height="154" alt="Simulated door"> <img src="docs/screenshots/dashboard.png" height="154" alt="Simulated dashboard">](docs/OPERATIONS.md#from-rsvp-to-close)
 
-## Try it in two minutes
+## Try it in a minute
 
-**Testnet only. The operator controls the preimages.** This local sandbox simulates all funds. Use Node 24 with `SHOWUP_ORIGIN` unset.
+1. In **Door**, check Alice in by alias. Open **Alice** to see the release. Leave Bob unscanned.
+2. In **Dashboard**, choose **Advance to event end**, **Close event**, then **Record payout**.
+3. **Verify ledger signature** checks a real signature on simulated receipts. Try **Minimum** to release both holds.
 
-```sh
-npm ci && npm run demo:sandbox
-```
+**Testnet only. The operator controls the preimages.** Staff can refuse scans. Guests risk the deposit plus fees. [Trust and recovery](THREAT_MODEL.md)
 
-- Open the printed **Alice** ticket and **Door** links. Check Alice in by alias and watch her ticket update.
-- Leave Bob unscanned. On **Dashboard**, inspect Fiber activity, choose **Advance to event end**, then **Close event**.
-- Choose **Record payout** for a simulated receipt. On **RSVP**, verify the ledger signature, payout and forfeiture. Press Ctrl+C to discard the sandbox.
-
-[Live CLI quorum test](docs/QUORUM_E2E.md) · [Three-node HTTP results](E2E.md) · [Early timeout recovery](docs/FAILSAFE.md)
+For the full local simulation with Node 24, unset `SHOWUP_ORIGIN` and run `npm ci && npm run demo:sandbox`. [Full disk build and operations](docs/OPERATIONS.md)
 
 ## How a seat works
 
@@ -45,6 +47,19 @@ sequenceDiagram
 
 Set a minimum to run a workshop. If too few seats are locked when it starts, ShowUp cancels all holds. Try **Advance to event end** in the sandbox’s **Minimum dashboard** with two of three required seats locked.
 
+### Guest cost per 1 CKB deposit
+
+| Outcome | Net deposit / fee | Evidence on fnn 0.10.1 |
+| --- | --- | --- |
+| Door scan | 0 / 0 | [Direct HTTP check-in](E2E.md), restored within 121 ms |
+| Withdrawal before start | 0 / 0 expected | [Cancellation tested](docs/SPIKE_RESULTS.md), withdrawal UI simulated |
+| Missed minimum | 0 / 0 | [Direct and Bottle CLI payments](docs/QUORUM_E2E.md) |
+| Direct no-show | 1 / 0 | [Direct UI settlement](docs/STORY.md) |
+| No-show via Bottle | 1 / 0.001 | [Routed HTTP settlement](E2E.md) |
+| Engine stopped | 0 / 0 in one test | [Early ExpiryTooSoon](docs/FAILSAFE.md), 499 CKB restored while hub still read Received |
+
+The [live payout](docs/STORY.md) moved 1 CKB from the hub to Alice as the stand-in fund at zero fee. The app recorded the external payment.
+
 ### Fiber RPC map
 
 | Node | RPC and purpose |
@@ -56,24 +71,8 @@ Set a minimum to run a workshop. If too few seats are locked when it starts, Sho
 | Both | [list_channels](engine.ts#L1268) checks TLCs and expiry, plus [hub liquidity](engine.ts#L800) |
 | All | [node_info](fiber.ts#L42) verifies chain and version · [list_peers](tests/walkthrough.ts#L37) checks connectivity |
 
-### Guest cost per 1 CKB deposit
-
-| Outcome | Net deposit / fee | Evidence on fnn 0.10.1 |
-| --- | --- | --- |
-| Door scan | 0 / 0 | [Direct HTTP check-in](E2E.md), restored within 121 ms |
-| Withdrawal before start | 0 / 0 expected | [Cancellation tested](docs/SPIKE_RESULTS.md), withdrawal UI simulated |
-| Missed minimum | 0 / 0 | [Direct and Bottle CLI payments](docs/QUORUM_E2E.md) |
-| Direct no-show | 1 / 0 | [Direct settlement probe](docs/SPIKE_RESULTS.md) |
-| No-show via Bottle | 1 / 0.001 | [Routed HTTP settlement](E2E.md) |
-| Engine stopped | 0 / 0 in one test | [Early ExpiryTooSoon](docs/FAILSAFE.md), 499 CKB restored while hub still read Received |
-
 ## Why holds?
 
 Fifty captured $10 card payments can cost $29.50 even after refunds at the illustrative US rate. A card authorisation is another option. [Compare costs and pilot assumptions](docs/PITCH.md).
-
-> **Before locking funds**
-> Staff can refuse a scan. Missing check-in can cost the deposit plus fees.
-> The hub collects forfeits and pays the fund manually. Recovery can require on-chain fees.
-> Read the [trust model](THREAT_MODEL.md) and [recovery steps](docs/FAILSAFE.md).
 
 [Full video](docs/demo.webm) · [Setup, payment commands, screenshots and verification](docs/OPERATIONS.md) · [Status](STATUS.md) · [Hosting](DEPLOY.md)

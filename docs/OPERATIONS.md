@@ -6,7 +6,11 @@
 
 ## Try it in two minutes
 
-With Node 24, run these commands in the repository root.
+**No installation.** Save the [guided simulation](showup.html) and open it locally in a current browser. Use a browser that runs JavaScript on local files. Some phone file previews display only text. This small model supports one new alias, two seeded workshops, alias check-in, closing, simulated payout and downloadable v3 snapshots. It uses the shared verifier and a fresh Web Crypto Ed25519 signer. Reloading resets both events.
+
+**Full disk sandbox.** With Node 24 and dependencies installed, run `npm run build:disk` once and open or copy `dist/showup.html`. The resulting file needs no server or installation. It bundles the React UI, the same Engine, SQLite in memory, the simulated RPCs, the local workshop fixtures and vendor notices. Use the role bar within one tab. Private links expire on reload. Use a current browser with WebAssembly, gzip DecompressionStream and Web Crypto Ed25519. The two disk versions send no network requests. No simulated invoice is payable on a real node.
+
+**Local server.** With Node 24, run these commands in the repository root.
 
 ```sh
 npm ci
@@ -108,6 +112,8 @@ These are upper bounds for direct and Bottle-like routes. They do not select a p
 
 ## Record a manual payout
 
+The [live event report](STORY.md) traces one payment back to a controlled node acting as beneficiary.
+
 After closing, wait for every invoice to resolve. The local dashboard offers **Record payout** for a positive forfeited total. In the sandbox this creates a synthetic receipt only. On testnet ask the fund for a signed fixed-amount SHA-256 CKB invoice covering the total or more. Pay it separately from the hub. Confirm receipt independently, then paste the original paid invoice and confirm publication. ShowUp reads the invoice and successful hub session and never sends this payment. The payout hash, preimage, amount and fee become public. The amount comes from the invoice because the observed session has no amount field. See [trust limits](../THREAT_MODEL.md).
 
 ## Check a receipt
@@ -134,15 +140,22 @@ The [direct probe and recovery procedure](FAILSAFE.md) document an early ExpiryT
 
 ## Reading the dashboard
 
+Use **My events → Save in this tab** on a trusted organiser device to bookmark the current dashboard. The creation page links to the list. Open it to refresh attendance and amounts across saved events. **Forget** removes a bookmark. Use **Staff access** on the dashboard to rotate a door link.
+
+Payer fees appear only on matching terminal payment sessions. The dashboard shows an unknown fee total if any forfeited payment lacks a verified fee. A hub settlement and a manual beneficiary payout are separate operations.
+
 The organiser sees recent Fiber calls for this event, with the last sample for each hash, node, method and outcome. Calls are ordered newest first and highlighted on cancellation or settlement. Simulated calls show “sim”. Live latency measures one RPC, while the door refund timer includes the watcher and hub acknowledgement. The temporary log keeps about 2,048 calls across events and resets on restart. Only the organiser sees the feed. Door staff see cancellation latency on the scan result.
 
 Hub liquidity estimates available inbound CKB across ready channels, subtracting pending incoming amounts. It refreshes every ten seconds independently of the watcher. An amber warning means the total falls short of the remaining seats at the advertised deposit. Passing this check cannot guarantee a route or reserve capacity. The local creation form also shows the estimate. Hosted mode requires an organiser link.
 
 ## Verification and operations
 
+- Run `npm run browser:tour` and `npm run browser:disk` for the two offline paths. Rebuild the guided file with `npm run build:tour` after editing the tour or verifier.
+- Expand **Checkpoint commitment** after verifying a signature. Check an independently obtained value for that event and sequence, or use `npm run verify -- snapshot.json --anchor <hex>`. No publication happens automatically. For a gap exceeding 256 sequences, compare consecutive signed downloads in order with the CLI. The browser retains its old checkpoint.
+
 - Regenerate the simulated walkthrough with `npm run record` using installed Chrome and FFmpeg.
 - `npm run check` checks TypeScript. `npm test` runs isolated engine, RPC and HTTP regressions.
 - `npm run browser` uses installed Chrome, a simulated camera and a live 1 test CKB direct refund. Set SHOWUP_MOCK_FIBER=1 for an isolated browser run.
 - `npm run e2e` updates [E2E.md](../E2E.md) with real HTTP, channel and ledger checks. **Bob spends 1 test CKB plus fees.** Keep other channel balances stable. Bottle must be the only common router. The default identity check uses the tested Bottle fingerprint. Set BOTTLE_PUBKEY to pin another verified Bottle identity.
 - The watcher runs every 600 ms when idle. Run one process per database. Preserve the private data directory across restarts. SHOWUP_DATA defaults to `data`. Keep separate backups of the database and engine key. The engine refuses to replace a missing key.
-- Default mode is localhost only and assumes trusted users. See [the capped demo guide](../DEPLOY.md) before considering a hosted instance. [Round two results](../IMPROVE2.md) and [current status](../STATUS.md) describe coverage and limitations.
+- Default mode is localhost only and assumes trusted users. See [the capped demo guide](../DEPLOY.md) before considering a hosted instance. [Current status](../STATUS.md) describes coverage and limitations.
