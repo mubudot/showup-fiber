@@ -25,7 +25,9 @@
     "browser:tour": "node tests/tour.ts",
     "scan:disk": "node tests/privacy.ts",
     "verify:anchor": "node tests/anchor.ts",
-    "record:pitch": "npm run build:disk && npm run scan:disk && xvfb-run -a -s \"-screen 0 1920x1440x24\" node tests/pitch.ts"
+    "record:pitch": "npm run build:disk && npm run scan:disk && xvfb-run -a -s \"-screen 0 1920x1440x24\" node tests/pitch.ts",
+    "release:check": "npm run build:disk && node tests/release.ts",
+    "release:stage": "npm run build:disk && npm run scan:disk && node tests/release.ts --stage"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "5.3.1",
