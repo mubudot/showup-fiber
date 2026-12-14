@@ -182,6 +182,17 @@ test("offline and browser checks reject signed forks, rollback, dropped and rewr
     simulated: true,
     payout: null,
   };
+  const stepA = { at: 1, outcome: "Received" };
+  for (const malformed of [
+    { ...row.timeline, extra: true },
+    { ...row.timeline, steps: [{ ...stepA, extra: true }] },
+    { ...row.timeline, steps: [stepA, stepA] },
+  ]) {
+    await assert.rejects(
+      verifyLedger(signer.head(id, [{ ...row, timeline: malformed }], meta)),
+      /timeline/,
+    );
+  }
   const first = signer.head(id, [row], meta);
   const step = { ...meta, seq: 2, prev: await headHash(first) };
   const second = signer.head(id, [row], step);

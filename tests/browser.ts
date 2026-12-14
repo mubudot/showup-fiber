@@ -402,6 +402,23 @@ try {
       prev: await headHash(current),
     };
     const key = "showup:head:" + id;
+    const distant = signer.head(id, meta.rows, {
+      ...successor,
+      seq: meta.seq + 257,
+    });
+    await ledger.route(
+      "**/ledger.json",
+      (route) => route.fulfill({ json: distant }),
+      { times: 1 },
+    );
+    await ledger.getByText("Verify ledger signature").click();
+    await ledger
+      .getByText(/Continuity unchecked .*256 checkpoints.*Saved head unchanged/)
+      .waitFor();
+    assert.deepEqual(
+      await ledger.evaluate((k) => JSON.parse(localStorage.getItem(k)!), key),
+      current,
+    );
     for (const [bad, warning] of [
       [middle, "Ledger rollback"],
       [

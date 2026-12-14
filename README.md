@@ -49,11 +49,11 @@ Set a minimum to run a workshop. If too few seats are locked when it starts, Sho
 
 | Node | RPC and purpose |
 | --- | --- |
-| Hub | [new_invoice](engine.ts#L1357) with hash only · [get_invoice](engine.ts#L1345) observes admission and outcome |
-| Hub | [cancel_invoice](engine.ts#L1398) releases a hold · [settle_invoice](engine.ts#L1407) collects a no-show |
-| Demo payer | [send_payment](engine.ts#L1074) locks the deposit · [get_payment](engine.ts#L674) checks fee and receipt |
+| Hub | [new_invoice](engine.ts#L1362) with hash only · [get_invoice](engine.ts#L1350) observes admission and outcome |
+| Hub | [cancel_invoice](engine.ts#L1404) releases a hold · [settle_invoice](engine.ts#L1413) collects a no-show |
+| Demo payer | [send_payment](engine.ts#L1079) locks the deposit · [get_payment](engine.ts#L679) checks fee and receipt |
 | Hub | [parse_invoice](engine.ts#L503) and [get_payment](engine.ts#L537) check a separately paid beneficiary invoice |
-| Both | [list_channels](engine.ts#L1301) checks TLCs and expiry, plus [hub liquidity](engine.ts#L813) |
+| Both | [list_channels](engine.ts#L1306) checks TLCs and expiry, plus [hub liquidity](engine.ts#L813) |
 | All | [node_info](fiber.ts#L42) verifies chain and version · [list_peers](tests/walkthrough.ts#L37) checks connectivity |
 
 ### Guest cost per 1 CKB deposit

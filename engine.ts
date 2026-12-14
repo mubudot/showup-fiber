@@ -579,7 +579,12 @@ export class Engine {
       requireThat(record, "Snapshot not found.", 404);
       return JSON.parse(String(record.snapshot));
     }
-    this.db.exec("BEGIN IMMEDIATE");
+    // Compare a consistent read snapshot without taking the writer lock.
+    // If changed, re-read both state and head under the write transaction.
+    return this.checkpoint(id, false) ?? this.checkpoint(id, true)!;
+  }
+  private checkpoint(id: string, write: boolean) {
+    this.db.exec(write ? "BEGIN IMMEDIATE" : "BEGIN");
     try {
       const { closed, deposit, fund, payout } = this.event(id);
       const rows = this.ledger(id);
@@ -599,7 +604,7 @@ export class Engine {
       const prior: Head | undefined = last && JSON.parse(String(last.snapshot));
       let head;
       if (prior && last?.state === state) head = prior;
-      else {
+      else if (write) {
         const seq = (prior?.payload.seq ?? 0) + 1;
         head = this.signer.head(id, rows, {
           ...view,
@@ -1381,6 +1386,7 @@ export class Engine {
     if (
       r.status === "Refunding" ||
       now >= e.cutoff ||
+      // Received can outlive the TLC. Never dispatch past the safety margin.
       now + settleMargin >= r.deadline! ||
       (!r.locked && (now >= e.start || e.quorum_count !== null)) ||
       // Unpaid invoices cannot reserve seats. Recount after the RPC and

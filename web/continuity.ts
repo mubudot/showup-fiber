@@ -1,5 +1,9 @@
 import type { Snapshot } from "../ledger.ts";
-import { ContinuityError, verifyExtension } from "../verify-ledger.ts";
+import {
+  ContinuityError,
+  HistoryGap,
+  verifyExtension,
+} from "../verify-ledger.ts";
 
 // Call after checking the candidate's signature, signer and event. Never
 // overwrite a saved checkpoint on a failed comparison or a legacy download.
@@ -21,6 +25,10 @@ export async function rememberHead(
       try {
         message = await verifyExtension(JSON.parse(saved), snapshot, load);
       } catch (error) {
+        if (error instanceof HistoryGap)
+          return (
+            "Continuity unchecked · " + error.message + " Saved head unchanged."
+          );
         if (error instanceof ContinuityError) throw error;
         throw new ContinuityError(
           "Saved head or intermediate history could not be verified.",

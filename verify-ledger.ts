@@ -106,11 +106,14 @@ export async function verifyLedger(
       const t = row.timeline;
       if (
         !t ||
+        Object.keys(t).join(",") !== "steps,expiry,side" ||
         !["Payer", "Hub"].includes(t.side) ||
         (t.expiry !== null && !timestamp(t.expiry)) ||
         !Array.isArray(t.steps) ||
         t.steps.some(
           (step) =>
+            !step ||
+            Object.keys(step).join(",") !== "at,outcome" ||
             !timestamp(step.at) ||
             ![
               "Invoice issued",
@@ -124,7 +127,8 @@ export async function verifyLedger(
               "Success",
               "Failed",
             ].includes(step.outcome),
-        )
+        ) ||
+        new Set(t.steps.map((step) => step.outcome)).size !== t.steps.length
       )
         throw Error("Invalid timeline.");
     }
@@ -188,6 +192,7 @@ export async function verifyLedger(
 }
 
 export class ContinuityError extends Error {}
+export class HistoryGap extends ContinuityError {}
 
 export async function headHash({ payload, publicKey, signature }: Snapshot) {
   return sha256(
@@ -220,7 +225,9 @@ export async function verifyExtension(
     return "Same verified head · seq " + end.seq;
   }
   if (end.seq - start.seq > 256)
-    throw new ContinuityError("Check intermediate snapshots first.");
+    throw new HistoryGap(
+      "More than 256 checkpoints behind. Download and compare consecutive snapshots with npm run verify.",
+    );
   let previous = old;
   for (let seq = start.seq + 1; seq <= end.seq; seq++) {
     const next = seq === end.seq ? current : await load?.(seq);

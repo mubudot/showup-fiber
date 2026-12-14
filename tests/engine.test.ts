@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { clocks, Engine, hour } from "../engine.ts";
+import { clocks, Engine, hour, settleMargin } from "../engine.ts";
 import { MissingInvoice, type Rpc } from "../fiber.ts";
 
 function setup(t: TestContext) {
@@ -1327,7 +1327,14 @@ test("local payout requires final forfeits, a native invoice and a successful ma
     { data: { ...invoice.data, payment_hash: e.ledger(id)[0].payment_hash } },
   ]) {
     parsed = { ...invoice, ...invalid };
-    await assert.rejects(record());
+    await assert.rejects(
+      record(),
+      "amount" in invalid
+        ? /cover all forfeits/
+        : invalid.data?.payment_hash === e.ledger(id)[0].payment_hash
+          ? /ticket invoice/
+          : /signed SHA-256/,
+    );
   }
   parsed = invoice;
   for (const invalid of [
@@ -1338,7 +1345,12 @@ test("local payout requires final forfeits, a native invoice and a successful ma
     { payment_preimage: payment_hash },
   ]) {
     payment = { ...result, ...invalid };
-    await assert.rejects(record());
+    await assert.rejects(
+      record(),
+      "payment_preimage" in invalid
+        ? /Invalid payout preimage/
+        : /matching successful hub payment/,
+    );
   }
   payment = result;
   const race = await Promise.allSettled([record(), record()]);
@@ -1415,4 +1427,30 @@ test("one beneficiary receipt cannot cover two different events", async (t) => {
     /already/,
   );
   assert.equal(e.event(second.id).payout, null);
+});
+
+test("unchanged ledger reads coexist with a reserved SQLite writer", async (t) => {
+  const { engine: e, id } = setup(t);
+  const saved = e.signedLedger(id);
+  const { DatabaseSync } = await import("node:sqlite");
+  const writer = new DatabaseSync(e.db.location()!);
+  try {
+    writer.exec("BEGIN IMMEDIATE");
+    assert.deepEqual(e.signedLedger(id), saved);
+  } finally {
+    writer.close();
+  }
+});
+
+test("stale Received cannot trigger dispatch at the exact settlement margin", async (t) => {
+  const { engine: e, id, owner, lock, advance, ticket, calls } = setup(t);
+  await lock();
+  advance(2);
+  e.close(id, owner);
+  assert.equal(e.ticket(ticket).status, "Settling");
+  // Isolate the invoice guard from the independent event cutoff.
+  e.db.prepare("UPDATE tickets SET deadline=?").run(e.now() + settleMargin);
+  await e.sweep();
+  assert.ok(!calls.includes("settle_invoice"));
+  assert.equal(e.ticket(ticket).status, "Refunded");
 });
