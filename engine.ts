@@ -1,0 +1,486 @@
+import { DatabaseSync } from "node:sqlite";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  randomBytes,
+} from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  ckb,
+  hex,
+  MissingInvoice,
+  rpc,
+  type Rpc,
+  type Wallet,
+} from "./fiber.ts";
+
+export const hour = 3600000;
+export const clocks = (end: number, now: number) => {
+  const seconds = Math.max(160 * 60, Math.ceil((end + 2 * hour - now) / 1000));
+  return {
+    expiry: hex(seconds),
+    final_expiry_delta: hex(seconds * 1000),
+    deadline: now + seconds * 1000,
+  };
+};
+export class Problem extends Error {
+  code: number;
+  constructor(message: string, code = 409) {
+    super(message);
+    this.code = code;
+  }
+}
+function requireThat(
+  value: unknown,
+  message: string,
+  code = 409,
+): asserts value {
+  if (!value) throw new Problem(message, code);
+}
+function label(value: unknown, max: number) {
+  requireThat(
+    typeof value === "string" && value.trim() && value.trim().length <= max,
+    "Enter a short, non-empty label.",
+    400,
+  );
+  return value.trim();
+}
+const token = () => randomBytes(24).toString("base64url");
+const digest = (value: Buffer | string) =>
+  createHash("sha256").update(value).digest("hex");
+export type EventData = {
+  id: string;
+  title: string;
+  venue: string;
+  start: number;
+  end: number;
+  capacity: number;
+  deposit: number;
+  fund: string;
+  window: number;
+  closed: number | null;
+};
+export type Status =
+  | "Registered"
+  | "Issuing"
+  | "Open"
+  | "Locked"
+  | "Refunding"
+  | "Settling"
+  | "Refunded"
+  | "Forfeited"
+  | "Withdrawn"
+  | "Expired";
+type Row = {
+  id: string;
+  event: string;
+  name: string;
+  qr: string;
+  status: Status;
+  payment_hash: string | null;
+  secret: Buffer | null;
+  invoice: string | null;
+  deadline: number | null;
+  checked: number | null;
+  locked: number | null;
+  finished: number | null;
+  wallet: Wallet | null;
+  failed: number;
+};
+const terminal = ["Refunded", "Forfeited", "Withdrawn", "Expired"];
+export class Engine {
+  db: DatabaseSync;
+  key: Buffer;
+  rpc: Rpc;
+  now: () => number;
+  jobs = new Map<string, Promise<void>>();
+  constructor(dir = "data", call: Rpc = rpc, now = Date.now) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const keyfile = dir + "/engine.key";
+    if (!existsSync(keyfile)) {
+      if (existsSync(dir + "/events.sqlite"))
+        throw new Error("Restore the original engine key before restarting");
+      writeFileSync(keyfile, randomBytes(32), { mode: 0o600, flag: "wx" });
+    }
+    this.key = readFileSync(keyfile);
+    this.rpc = call;
+    this.now = now;
+    this.db = new DatabaseSync(dir + "/events.sqlite");
+    this.db.exec(`
+   PRAGMA journal_mode=WAL;
+   PRAGMA synchronous=FULL;
+   CREATE TABLE IF NOT EXISTS events(
+    id TEXT PRIMARY KEY,owner TEXT NOT NULL,title TEXT,venue TEXT,start INTEGER,end INTEGER,
+    capacity INTEGER,deposit INTEGER,fund TEXT,window INTEGER,closed INTEGER);
+   CREATE TABLE IF NOT EXISTS tickets(
+    id TEXT PRIMARY KEY,event TEXT REFERENCES events(id),name TEXT,qr TEXT UNIQUE,status TEXT,
+    payment_hash TEXT UNIQUE,secret BLOB,invoice TEXT,deadline INTEGER,checked INTEGER,
+    locked INTEGER,finished INTEGER,wallet TEXT,failed INTEGER DEFAULT 0);
+   CREATE INDEX IF NOT EXISTS roster ON tickets(event);
+  `);
+    for (const row of this.db
+      .prepare(
+        "SELECT secret,payment_hash FROM tickets WHERE secret IS NOT NULL",
+      )
+      .all())
+      this.reveal(row as Row);
+  }
+  create(input: Record<string, unknown>) {
+    const { start, end, capacity, deposit, window = 24 } = input;
+    requireThat(
+      typeof start === "number" &&
+        typeof end === "number" &&
+        Number.isSafeInteger(start) &&
+        Number.isSafeInteger(end) &&
+        start > this.now() &&
+        end > start &&
+        end < 8.64e15,
+      "Choose a future start and a later end.",
+      400,
+    );
+    requireThat(
+      typeof window === "number" &&
+        Number.isInteger(window) &&
+        window >= 1 &&
+        window <= 72,
+      "Choose a window of 1–72 hours.",
+      400,
+    );
+    requireThat(
+      end - start + (window + 2) * hour < 14 * 24 * hour,
+      "Shorten the event or confirmation window for Fiber.",
+      400,
+    );
+    requireThat(
+      typeof deposit === "number" &&
+        Number.isSafeInteger(deposit) &&
+        deposit > 0 &&
+        Number.isSafeInteger(deposit * ckb),
+      "Enter a positive whole CKB deposit.",
+      400,
+    );
+    requireThat(
+      typeof capacity === "number" &&
+        Number.isSafeInteger(capacity) &&
+        capacity > 0,
+      "Enter a positive seat count.",
+      400,
+    );
+    const id = token(),
+      owner = token();
+    this.db
+      .prepare("INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,NULL)")
+      .run(
+        id,
+        digest(owner),
+        label(input.title, 80),
+        label(input.venue, 100),
+        start,
+        end,
+        capacity,
+        deposit,
+        label(input.fund, 80),
+        window,
+      );
+    return { id, owner };
+  }
+  event(id: string, owner?: string) {
+    const e = this.db.prepare("SELECT * FROM events WHERE id=?").get(id) as
+      (EventData & { owner: string }) | undefined;
+    requireThat(e, "Event not found.", 404);
+    const { owner: hash, ...data } = e;
+    if (owner !== undefined)
+      requireThat(
+        hash === digest(owner),
+        "Use your private organiser link.",
+        403,
+      );
+    const { count } = this.db
+      .prepare(
+        "SELECT COUNT(*) count FROM tickets WHERE event=? AND status NOT IN ('Withdrawn','Expired')",
+      )
+      .get(id)!;
+    return { ...data, count: Number(count) };
+  }
+  ledger(id: string) {
+    this.event(id);
+    return this.db
+      .prepare(
+        "SELECT payment_hash,status,checked FROM tickets WHERE event=? AND payment_hash IS NOT NULL ORDER BY rowid",
+      )
+      .all(id) as Pick<Row, "payment_hash" | "status" | "checked">[];
+  }
+  roster(id: string, owner: string) {
+    const event = this.event(id, owner);
+    const guests = this.db
+      .prepare(
+        "SELECT name,qr,status,checked,locked,finished FROM tickets WHERE event=? ORDER BY rowid",
+      )
+      .all(id) as Pick<
+      Row,
+      "name" | "qr" | "status" | "checked" | "locked" | "finished"
+    >[];
+    return { event, guests, ledger: this.ledger(id) };
+  }
+  register(event: string, name: unknown) {
+    const e = this.event(event);
+    requireThat(!e.closed && this.now() < e.start, "Registration has ended.");
+    requireThat(e.count < e.capacity, "All seats are reserved.");
+    const ticket = token();
+    this.db
+      .prepare(
+        "INSERT INTO tickets(id,event,name,qr,status) VALUES (?,?,?,?,'Registered')",
+      )
+      .run(digest(ticket), event, label(name, 48), token());
+    return { ticket };
+  }
+  row(id: string) {
+    const row = this.db.prepare("SELECT * FROM tickets WHERE id=?").get(id) as
+      Row | undefined;
+    requireThat(row, "Ticket not found.", 404);
+    return row;
+  }
+  ticket(ticket: string) {
+    const { id, secret, qr, invoice, ...row } = this.row(digest(ticket));
+    const event = this.event(row.event);
+    return {
+      ...row,
+      event,
+      qr: row.status === "Locked" ? qr : null,
+      invoice:
+        row.status === "Open" && this.now() < event.start ? invoice : null,
+    };
+  }
+  reveal(row: Row) {
+    const data = Buffer.from(row.secret!);
+    const cipher = createDecipheriv(
+      "aes-256-gcm",
+      this.key,
+      data.subarray(0, 12),
+    );
+    cipher.setAAD(Buffer.from(row.payment_hash!));
+    cipher.setAuthTag(data.subarray(12, 28));
+    return (
+      "0x" +
+      Buffer.concat([
+        cipher.update(data.subarray(28)),
+        cipher.final(),
+      ]).toString("hex")
+    );
+  }
+  async confirm(ticket: string) {
+    const id = digest(ticket),
+      row = this.row(id),
+      e = this.event(row.event);
+    if (row.status === "Registered") {
+      const now = this.now();
+      requireThat(
+        now >= e.start - e.window * hour && now < e.start && !e.closed,
+        "Confirmation is outside the event window.",
+      );
+      const secret = randomBytes(32),
+        hash = "0x" + digest(secret),
+        iv = randomBytes(12);
+      const cipher = createCipheriv("aes-256-gcm", this.key, iv);
+      cipher.setAAD(Buffer.from(hash));
+      const body = Buffer.concat([cipher.update(secret), cipher.final()]);
+      const sealed = Buffer.concat([iv, cipher.getAuthTag(), body]);
+      // Save the hash before the RPC. A lost response can be recovered by hash.
+      this.db
+        .prepare(
+          "UPDATE tickets SET status='Issuing',payment_hash=?,secret=?,deadline=? WHERE id=?",
+        )
+        .run(hash, sealed, clocks(e.end, now).deadline, id);
+    }
+    await this.sync(id);
+    return this.ticket(ticket);
+  }
+  async pay(ticket: string, wallet: unknown) {
+    const id = digest(ticket),
+      row = this.row(id);
+    requireThat(
+      wallet === "alice" || wallet === "bob",
+      "Unknown demo wallet.",
+      400,
+    );
+    if (row.wallet || row.locked) return this.ticket(ticket);
+    requireThat(
+      row.status === "Open" && this.now() < this.event(row.event).start,
+      "Invoice unavailable.",
+    );
+    // Persist before send. Never auto-replay a possibly accepted payment.
+    this.db.prepare("UPDATE tickets SET wallet=? WHERE id=?").run(wallet, id);
+    try {
+      await this.rpc(wallet, "send_payment", { invoice: row.invoice });
+    } catch {
+      this.db.prepare("UPDATE tickets SET failed=1 WHERE id=?").run(id);
+    }
+    return this.ticket(ticket);
+  }
+  withdraw(ticket: string) {
+    const id = digest(ticket),
+      r = this.row(id);
+    if (terminal.includes(r.status) || r.status === "Refunding")
+      return this.ticket(ticket);
+    requireThat(
+      this.now() < this.event(r.event).start,
+      "Withdrawal closed at event start.",
+    );
+    this.db
+      .prepare("UPDATE tickets SET status=? WHERE id=?")
+      .run(r.payment_hash ? "Refunding" : "Withdrawn", id);
+    return this.ticket(ticket);
+  }
+  check(id: string, owner: string, qr: unknown) {
+    const e = this.event(id, owner);
+    requireThat(typeof qr === "string", "Scan a ShowUp ticket.", 400);
+    const r = this.db
+      .prepare("SELECT * FROM tickets WHERE event=? AND qr=?")
+      .get(id, qr) as Row | undefined;
+    requireThat(r, "Ticket does not match this event.", 404);
+    if (r.checked) return { checked: r.checked, duplicate: true };
+    requireThat(
+      !e.closed && r.status === "Locked" && this.now() < r.deadline!,
+      "No active hold for this ticket.",
+    );
+    const checked = this.now();
+    this.db
+      .prepare("UPDATE tickets SET checked=?,status='Refunding' WHERE id=?")
+      .run(checked, r.id);
+    return { checked, duplicate: false };
+  }
+  close(id: string, owner: string) {
+    const e = this.event(id, owner);
+    if (e.closed) return e;
+    requireThat(this.now() >= e.end, "Wait until the scheduled end to close.");
+    // Only previously confirmed holds qualify. Unknown or late payments fail back.
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      this.db
+        .prepare("UPDATE events SET closed=? WHERE id=?")
+        .run(this.now(), id);
+      this.db
+        .prepare(
+          `UPDATE tickets SET status=CASE
+    WHEN status='Registered' THEN 'Expired'
+    WHEN status='Locked' AND checked IS NULL AND deadline>? THEN 'Settling'
+    ELSE 'Refunding' END WHERE event=? AND status IN ('Registered','Issuing','Open','Locked')`,
+        )
+        .run(this.now(), id);
+      this.db.exec("COMMIT");
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
+    return this.event(id);
+  }
+  sync(id: string) {
+    const running = this.jobs.get(id);
+    if (running) return running;
+    const job = this.reconcile(id).finally(() => this.jobs.delete(id));
+    this.jobs.set(id, job);
+    return job;
+  }
+  async sweep() {
+    const rows = this.db
+      .prepare(
+        "SELECT id FROM tickets WHERE status IN ('Registered','Issuing','Open','Locked','Refunding','Settling')",
+      )
+      .all();
+    // Bound concurrent RPC calls even if the node is offline.
+    const worker = async () => {
+      for (let r = rows.pop(); r; r = rows.pop()) {
+        try {
+          await this.sync(String(r.id));
+        } catch {
+          console.warn("Ticket reconciliation deferred. Check local nodes.");
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(6, rows.length) }, worker));
+  }
+  finish(id: string, status: Status) {
+    this.db
+      .prepare("UPDATE tickets SET status=?,finished=?,secret=NULL WHERE id=?")
+      .run(status, this.now(), id);
+  }
+  async reconcile(id: string) {
+    let r = this.row(id);
+    if (terminal.includes(r.status)) return;
+    const e = this.event(r.event);
+    if (r.status === "Registered") {
+      if (this.now() >= e.start) this.finish(id, "Expired");
+      return;
+    }
+    const params = { payment_hash: r.payment_hash };
+    let invoice;
+    try {
+      invoice = await this.rpc("hub", "get_invoice", params);
+    } catch (err) {
+      if (!(err instanceof MissingInvoice) || r.invoice) throw err;
+      r = this.row(id);
+      if (r.status !== "Issuing" || this.now() >= e.start) {
+        this.finish(id, r.status === "Refunding" ? "Withdrawn" : "Expired");
+        return;
+      }
+      const { deadline, ...timing } = clocks(e.end, this.now());
+      this.db
+        .prepare("UPDATE tickets SET deadline=? WHERE id=?")
+        .run(deadline, id);
+      invoice = await this.rpc("hub", "new_invoice", {
+        ...params,
+        ...timing,
+        amount: hex(e.deposit * ckb),
+        currency: "Fibt",
+        hash_algorithm: "sha256",
+      });
+      invoice.status = "Open";
+    }
+    // A scan, withdrawal or close can commit while the RPC is in flight.
+    r = this.row(id);
+    const status = invoice.status;
+    if (status === "Paid") return this.finish(id, "Forfeited");
+    if (status === "Cancelled")
+      return this.finish(id, r.locked ? "Refunded" : "Withdrawn");
+    if (status === "Expired") return this.finish(id, "Expired");
+    if (status !== "Received" && status !== "Open") return;
+    if (!r.invoice)
+      this.db
+        .prepare("UPDATE tickets SET invoice=? WHERE id=?")
+        .run(invoice.invoice_address, id);
+    if (status === "Received" && !r.locked)
+      this.db
+        .prepare("UPDATE tickets SET locked=? WHERE id=?")
+        .run(this.now(), id);
+    if (
+      r.status === "Refunding" ||
+      this.now() >= r.deadline! ||
+      (status === "Open" && (this.now() >= e.start || r.locked))
+    ) {
+      this.db
+        .prepare("UPDATE tickets SET status='Refunding' WHERE id=?")
+        .run(id);
+      await this.rpc("hub", "cancel_invoice", params);
+    } else if (r.status === "Settling" && status === "Received") {
+      await this.rpc("hub", "settle_invoice", {
+        ...params,
+        payment_preimage: this.reveal(r),
+      });
+    } else {
+      this.db
+        .prepare("UPDATE tickets SET status=? WHERE id=?")
+        .run(status === "Received" ? "Locked" : "Open", id);
+      if (status === "Open" && r.wallet && !r.failed) {
+        const result = await this.rpc(r.wallet, "get_payment", params);
+        if (result.status === "Failed")
+          this.db.prepare("UPDATE tickets SET failed=1 WHERE id=?").run(id);
+      }
+      return;
+    }
+    const final = await this.rpc("hub", "get_invoice", params);
+    if (final.status === "Paid") this.finish(id, "Forfeited");
+    if (final.status === "Cancelled")
+      this.finish(id, this.row(id).locked ? "Refunded" : "Withdrawn");
+  }
+}

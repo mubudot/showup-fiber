@@ -1,0 +1,33 @@
+{
+  "name": "showup",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "esbuild web/main.tsx --bundle --minify --outdir=dist --loader:.woff2=file --jsx=automatic --target=es2022",
+    "start": "npm run build && node server.ts",
+    "check": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "e2e": "node tests/e2e.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "5.3.1",
+    "@fontsource-variable/space-grotesk": "5.3.1",
+    "jsqr": "1.4.0",
+    "lucide-react": "1.91.0",
+    "qrcode.react": "4.2.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.0",
+    "prettier": "3.10.3",
+    "typescript": "7.0.2"
+  }
+}

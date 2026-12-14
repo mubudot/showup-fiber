@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "module": "NodeNext",
+    "target": "ES2023",
+    "allowImportingTsExtensions": true,
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "jsx": "react-jsx",
+    "types": ["node", "react", "react-dom"],
+    "erasableSyntaxOnly": true
+  },
+  "include": ["*.ts", "web/*", "tests/*"]
+}
