@@ -261,7 +261,7 @@ export function Ledger({ rows }: { rows: Roster["ledger"] }) {
   return (
     <section className="card">
       <h2>Public ledger</h2>
-      <p>Check your payment hash against the hub’s record. Times are local.</p>
+      <p>Check your payment hash against the hub’s record.</p>
       {!rows.length ? (
         <p>No invoices yet.</p>
       ) : (
@@ -269,7 +269,7 @@ export function Ledger({ rows }: { rows: Roster["ledger"] }) {
           <div className="entry" key={r.payment_hash}>
             <div className="line">
               <b>{r.status}</b>
-              {r.checked && <small>Checked in {when(r.checked)}</small>}
+              {r.checked && <small>Checked in</small>}
             </div>
             <code>{r.payment_hash}</code>
           </div>

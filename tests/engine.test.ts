@@ -103,7 +103,8 @@ test("free RSVP, capacity, confirmation boundary and withdrawal", async (t) => {
     capacity: 1,
   });
   const { ticket } = e.register(id, "guest");
-  assert.throws(() => e.register(id, "extra"));
+  e.register(id, "extra");
+  assert.equal(e.event(id).count, 0);
   await assert.rejects(e.confirm(ticket));
   assert.deepEqual(calls, []);
   advance(1);
@@ -219,9 +220,9 @@ test("withdrawal of a locked ticket frees capacity and a private link cannot be 
   e.register(id, "second");
   e.withdraw(ticket);
   await e.sweep();
-  assert.equal(e.event(id).count, 1);
+  assert.equal(e.event(id).count, 0);
   const next = e.register(id, "replacement");
-  assert.equal(e.event(id).count, 2);
+  assert.equal(e.event(id).interested, 2);
   assert.throws(() => e.check(id, owner, next.ticket));
 });
 test("a concurrent send is never replayed or marked failed by an early poll", async (t) => {
@@ -347,4 +348,61 @@ test("the last 15 minutes are protected at close and at dispatch", async (t) => 
     assert.equal(e.ticket(ticket).status, "Refunded");
     assert.ok(!calls.includes("settle_invoice"));
   }
+});
+
+test("free interest and unpaid invoices cannot squat a seat or oversell simultaneous receipts", async (t) => {
+  const { engine: e, input, states, owner } = setup(t);
+  const { id, owner: host } = e.create({ ...input, capacity: 1 });
+  for (let n = 0; n < 10; n++) e.register(id, "free");
+  const contenders = [
+    e.register(id, "a"),
+    e.register(id, "b"),
+    e.register(id, "c"),
+  ];
+  for (const { ticket } of contenders) await e.confirm(ticket);
+  assert.equal(e.event(id).count, 0);
+  assert.equal(e.event(id).interested, 13);
+  for (const { ticket } of contenders.slice(1))
+    states.set(e.ticket(ticket).payment_hash!, "Received");
+  await e.sweep();
+  const guests = contenders.map((c) => e.ticket(c.ticket));
+  assert.deepEqual(guests.map((g) => g.status).sort(), [
+    "Locked",
+    "Open",
+    "Refunded",
+  ]);
+  const { ticket } = e.register(id, "waitlist");
+  await assert.rejects(e.confirm(ticket), /taken/);
+  assert.equal(e.event(id).count, 1);
+  e.check(id, host, guests.find((g) => g.qr)!.qr);
+  await e.sweep();
+  assert.equal(e.event(id).count, 1);
+});
+
+test("ledger hides chronology and distinguishes unpaid cancellation, withdrawal and paid release", async (t) => {
+  const { engine: e, id, lock, ticket, advance, owner } = setup(t);
+  const unpaid = e.register(id, "unpaid").ticket;
+  await e.confirm(unpaid);
+  const withdrawn = e.register(id, "withdrawn").ticket;
+  await e.confirm(withdrawn);
+  e.withdraw(withdrawn);
+  e.check(id, owner, await lock());
+  advance(1);
+  await e.sweep();
+  const ledger = e.ledger(id);
+  const hashes = [ticket, withdrawn, unpaid].map(
+    (key) => e.ticket(key).payment_hash!,
+  );
+  assert.deepEqual(
+    ledger.map((r) => r.payment_hash),
+    [...hashes].sort(),
+  );
+  assert.deepEqual(
+    hashes.map((h) => ledger.find((r) => r.payment_hash === h)!.status),
+    ["Refunded", "Withdrawn", "Expired"],
+  );
+  assert.deepEqual(
+    ledger.map((r) => r.checked),
+    ledger.map((r) => r.status === "Refunded"),
+  );
 });

@@ -23,10 +23,18 @@ export function Dashboard({
 }: Props) {
   const { run, error } = useAction();
   const stats = {
-    Registered: e.count,
+    Tickets: guests.length,
+    Interested: e.interested,
     Locked: guests.filter((g) => g.status === "Locked").length,
     "Checked in": guests.filter((g) => g.checked).length,
-    Refunded: guests.filter((g) => g.status === "Refunded").length,
+    "Door refunds": guests.filter((g) => g.status === "Refunded" && g.checked)
+      .length,
+    Withdrawn: guests.filter((g) => g.status === "Withdrawn" || g.withdrawn)
+      .length,
+    "Other refunds": guests.filter(
+      (g) => g.status === "Refunded" && !g.checked && !g.withdrawn,
+    ).length,
+    Expired: guests.filter((g) => g.status === "Expired").length,
     Forfeited: guests.filter((g) => g.status === "Forfeited").length,
   };
   const url = link("event/" + e.id);

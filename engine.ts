@@ -224,37 +224,45 @@ export class Engine {
         "Use your private organiser link.",
         403,
       );
-    const { count } = this.db
+    const totals = this.db
       .prepare(
-        "SELECT COUNT(*) count FROM tickets WHERE event=? AND status NOT IN ('Withdrawn','Expired') AND NOT (status='Refunded' AND checked IS NULL)",
+        `SELECT
+      COUNT(*) FILTER (WHERE status IN ('Locked','Settling','Forfeited') OR checked IS NOT NULL) seats,
+      COUNT(*) FILTER (WHERE status IN ('Registered','Issuing','Open')) interested
+      FROM tickets WHERE event=?`,
       )
       .get(id)!;
-    return { ...data, count: Number(count) };
+    return {
+      ...data,
+      count: Number(totals.seats),
+      interested: Number(totals.interested),
+    };
   }
   ledger(id: string) {
     this.event(id);
-    return this.db
+    const rows = this.db
       .prepare(
-        "SELECT payment_hash,status,checked FROM tickets WHERE event=? AND payment_hash IS NOT NULL ORDER BY rowid",
+        "SELECT payment_hash,status,checked IS NOT NULL AS checked FROM tickets WHERE event=? AND payment_hash IS NOT NULL ORDER BY payment_hash",
       )
-      .all(id) as Pick<Row, "payment_hash" | "status" | "checked">[];
+      .all(id) as { payment_hash: string; status: Status; checked: number }[];
+    return rows.map((r) => ({ ...r, checked: Boolean(r.checked) }));
   }
   roster(id: string, owner: string) {
     const event = this.event(id, owner);
     const guests = this.db
       .prepare(
-        "SELECT name,qr,status,checked,locked,finished FROM tickets WHERE event=? ORDER BY rowid",
+        "SELECT name,qr,status,checked,locked,finished,withdrawn FROM tickets WHERE event=? ORDER BY rowid",
       )
       .all(id) as Pick<
       Row,
-      "name" | "qr" | "status" | "checked" | "locked" | "finished"
+      "name" | "qr" | "status" | "checked" | "locked" | "finished" | "withdrawn"
     >[];
     return { event, guests, ledger: this.ledger(id) };
   }
   register(event: string, name: unknown) {
     const e = this.event(event);
     requireThat(!e.closed && this.now() < e.start, "Registration has ended.");
-    requireThat(e.count < e.capacity, "All seats are reserved.");
+
     const ticket = token();
     this.db
       .prepare(
@@ -306,6 +314,10 @@ export class Engine {
       requireThat(
         now >= e.start - e.window * hour && now < e.start && !e.closed,
         "Confirmation is outside the event window.",
+      );
+      requireThat(
+        e.count < e.capacity,
+        "All seats are taken. Try again if a guest withdraws.",
       );
       const secret = randomBytes(32),
         hash = "0x" + digest(secret),
@@ -514,6 +526,11 @@ export class Engine {
       r.status === "Refunding" ||
       now + settleMargin >= r.deadline! ||
       (!r.locked && now >= e.start) ||
+      // Unpaid invoices cannot reserve seats. Recount after the RPC and
+      // commit admission without yielding, including concurrent last-seat races.
+      (status === "Received" &&
+        !r.locked &&
+        this.event(r.event).count >= e.capacity) ||
       (status === "Open" && r.locked)
     ) {
       this.db

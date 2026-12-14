@@ -74,8 +74,11 @@ export function RSVP({ e }: { e: Event }) {
               · {when(e.start)}
             </p>
           </Heading>
+          <p>
+            {e.count} confirmed · {e.interested} interested
+          </p>
           <Terms e={e} />
-          {!ended && e.count < e.capacity && (
+          {!ended && (
             <form
               className="card stack"
               onSubmit={(ev) => {
@@ -99,7 +102,9 @@ export function RSVP({ e }: { e: Event }) {
                 />
               </label>
               <small>
-                Reserve for free.{" "}
+                {e.count >= e.capacity
+                  ? "Join the waitlist. All seats are taken."
+                  : "Free RSVP records interest only. The first confirmed deposits get seats."}{" "}
                 {Date.now() < open
                   ? "Come back to lock your deposit from " + when(open)
                   : "Lock your deposit before the start to confirm."}
@@ -310,14 +315,26 @@ export function Pass({
             )}
           </div>
         )}
-        {t.status === "Registered" && now >= opens && now < e.start && (
-          <button disabled={busy} onClick={() => act("confirm")}>
-            Get deposit invoice <ArrowRight />
-          </button>
-        )}
-        {t.invoice && (
-          <Payment t={t} busy={busy} pay={(wallet) => act("pay", { wallet })} />
-        )}
+        {t.status === "Registered" &&
+          now >= opens &&
+          now < e.start &&
+          (e.count >= e.capacity ? (
+            <p>Waitlisted · Check back for a seat before the start.</p>
+          ) : (
+            <button disabled={busy} onClick={() => act("confirm")}>
+              Get deposit invoice <ArrowRight />
+            </button>
+          ))}
+        {t.invoice &&
+          (e.count >= e.capacity ? (
+            <p>All seats taken. Wait for an opening before paying.</p>
+          ) : (
+            <Payment
+              t={t}
+              busy={busy}
+              pay={(wallet) => act("pay", { wallet })}
+            />
+          ))}
         {error}
         <div className="buttons">
           <CopyButton text={location.href} label="Save private link" />

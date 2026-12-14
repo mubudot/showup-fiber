@@ -177,11 +177,13 @@ try {
   await sleep(Math.max(0, end - Date.now() + 50));
   const routed = await resolve(b, true);
   const ledger = await api(path + "/ledger");
-  assert.deepEqual(
-    ledger.map((r: any) => r.status),
-    ["Refunded", "Forfeited"],
+  assert.deepEqual(ledger.map((r: any) => r.status).sort(), [
+    "Forfeited",
+    "Refunded",
+  ]);
+  assert.ok(
+    ledger.every((r: any) => r.checked === (r.payment_hash === a.payment_hash)),
   );
-  assert.ok(ledger[0].checked && !ledger[1].checked);
   const report = `# ShowUp · three-node testnet run
 
 ${new Date().toISOString()} · fnn v0.10.1 · 1 test CKB each
