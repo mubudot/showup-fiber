@@ -2,7 +2,7 @@
 
 ## Verified
 
-- TypeScript, build and isolated tests passed. Regressions cover late payment, capacity races, immediate secret removal, settlement dispatch and margin, wallet retry, migration, ledger counts and privacy, scoped credentials, deadline handling, RPC verification and HTTP limits.
+- TypeScript, build and 80 isolated tests passed. Regressions cover late payment, capacity races, immediate secret removal, settlement dispatch and margin, wallet retry, migration, ledger counts and privacy, scoped credentials, deadline handling, RPC verification and HTTP limits.
 - Chrome ran both offline files at 390 and 1280 px with zero subrequests. Each demonstrated simulated payments with real signature verification.
 - Chrome at 390 px completed the simulated mobile flow, including QR enlargement, a scan and duplicate, shared and external payer receipts, revocation, minimum-seat cancellation and signer pinning. The [live browser refund](docs/LIVE.md) used a simulated camera and real testnet nodes. The [same event](docs/STORY.md) also exercised a live direct no-show, external hub payout to Alice as the fund and manual recording.
 - [Live HTTP results](E2E.md) verify Alice’s direct return and Bob’s settlement via Bottle. Both tickets matched incoming and outgoing TLC expiry timestamps. The first routed attempt failed when Bottle was disconnected despite ChannelReady. Reconnecting the existing peer restored the route.
