@@ -1,3 +1,4 @@
+import { EventReport } from "./report.tsx";
 import { fingerprint, useDoor, type Outcome } from "./door.ts";
 import { SaveEvent } from "./events.tsx";
 import { quorumTime, formatCKB } from "./format.ts";
@@ -480,7 +481,15 @@ export function Dashboard({
       {error}
       {!disk && <SaveEvent id={e.id} owner={auth} />}
       <GuestList guests={guests} />
-      <Ledger event={e} rows={ledger} />
+      <Ledger
+        event={e}
+        rows={ledger}
+        actions={
+          e.closed ? (
+            <EventReport event={e} ledger={ledger} payerFees={payerFees} />
+          ) : null
+        }
+      />
     </>
   );
 }

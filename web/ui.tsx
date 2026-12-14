@@ -504,9 +504,11 @@ function Commitment({ value, seq }: { value: string; seq: number }) {
 }
 
 export function Ledger({
+  actions,
   rows,
   event,
 }: {
+  actions?: ReactNode;
   rows: Roster["ledger"];
   event: Event;
 }) {
@@ -705,6 +707,7 @@ export function Ledger({
       >
         Verify ledger signature
       </button>
+      {actions}
       {error}
       {failure && (
         <ul className="checks" role="alert">

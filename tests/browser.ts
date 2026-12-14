@@ -536,6 +536,36 @@ try {
   await host.getByText("cancel_invoice", { exact: true }).first().waitFor();
   await fits(host);
   if (mock) {
+    const start = Date.now() + 3600000;
+    const full = engine.create({
+      title: "Full workshop",
+      venue: "Studio",
+      fund: "Workshop fund",
+      start,
+      end: start + 3600000,
+      capacity: 12,
+      deposit: 1,
+    });
+    for (let i = 0; i < 12; i++) {
+      const { ticket } = engine.register(full.id, "Seat " + i);
+      await engine.confirm(ticket);
+      await engine.pay(ticket, i % 2 ? "bob" : "alice");
+      await engine.sweep();
+      if (i % 2 === 0)
+        engine.check(full.id, full.door, engine.ticket(ticket).qr);
+    }
+    const { advanceEvent } = await import("./workshops.ts");
+    advanceEvent(engine, full.id, full.owner);
+    engine.close(full.id, full.owner);
+    await engine.sweep();
+    await engine.collectReceipts();
+    await engine.recordPayout(
+      full.id,
+      full.owner,
+      "simulated-payout-" + full.id + "-6",
+    );
+    await host.goto(origin + "/#manage/" + full.id + "/" + full.owner);
+    await (await import("./report-browser.ts")).checkReport(host, 12, 600000);
     await (await import("./door-browser.ts")).offlineDoor(browser);
     const { sandbox } = await import("./sandbox.ts");
     const demo = await sandbox(0, 0);

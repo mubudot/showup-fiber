@@ -1456,3 +1456,89 @@ main:has(.replay) {
     scroll-padding-top: 235px;
   }
 }
+
+body:has(> .report) > :not(.report) {
+  display: none;
+}
+.report {
+  max-width: 810px;
+  padding: clamp(18px, 4vw, 44px);
+  margin: 0 auto;
+  background: white;
+  line-height: 1.45;
+}
+.report h1 {
+  font-size: clamp(26px, 5vw, 38px);
+  margin: 12px 0 4px;
+}
+.report h2 {
+  font-size: 20px;
+  margin: 20px 0 6px;
+}
+.report .mono {
+  border-bottom: 3px solid var(--ink);
+  padding-bottom: 10px;
+}
+.report dl {
+  margin: 6px 0 14px;
+}
+.report dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding: 5px 0;
+}
+.report dd {
+  text-align: right;
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.report code {
+  display: block;
+  font-size: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  margin: 3px 0 8px;
+}
+.report small {
+  display: block;
+  margin: 10px 0 16px;
+}
+.report .verify-command {
+  border-left: 4px solid #679326;
+  background: #eff9e7;
+  padding: 10px;
+}
+.report-tools {
+  margin-bottom: 28px;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 0;
+  }
+  body:has(> .report) {
+    background: white;
+  }
+  .report-tools {
+    display: none;
+  }
+  .report {
+    width: 100%;
+    max-width: none;
+    padding: 14mm 16mm;
+    font-size: 10.5pt;
+  }
+  .report h1 {
+    font-size: 20pt;
+  }
+  .report h2 {
+    font-size: 13pt;
+  }
+  .report code,
+  .report small {
+    font-size: 9pt;
+  }
+}

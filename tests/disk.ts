@@ -1,3 +1,4 @@
+import { checkReport } from "./report-browser.ts";
 import archive from "../docs/anchor.json" with { type: "json" };
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -116,6 +117,7 @@ try {
       );
     }
     await anchored(archive.mock);
+    await checkReport(page, 3, 100000);
     await guide.getByRole("link").click();
     await anchored(archive);
     await page.locator(".replay").waitFor();

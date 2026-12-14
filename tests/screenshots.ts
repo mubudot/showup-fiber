@@ -122,13 +122,29 @@ try {
   assert.equal(await page.locator(".danger:visible").count(), 0);
   await shot("dashboard");
   await page.getByText("SHA-256 matches").waitFor();
+  await page.getByRole("button", { name: "Record payout" }).click();
+  await page
+    .getByRole("dialog")
+    .getByText("Record payout", { exact: true })
+    .click();
+  await page
+    .getByText(/Payout recorded/)
+    .first()
+    .waitFor();
+  await page.getByRole("button", { name: "Event report" }).click();
+  await page
+    .locator(".report")
+    .getByText(/payout preimage verified/)
+    .waitFor();
+  await page.locator(".report").screenshot({ path: out + "/report.png" });
+  await page.getByText("Back to dashboard").click();
   await page.goto(base + "ticket/" + ticket);
   await page.locator(".timeline").getByText("Payer · Success").waitFor();
   assert.ok(engine.ticket(ticket).payer_expiry! > end);
   await page.setViewportSize({ ...desktop, height: 1110 });
   await shot("timeline");
   assert.deepEqual(errors, []);
-  console.log("Captured seven simulated screens in " + out);
+  console.log("Captured eight simulated screens in " + out);
 } finally {
   await browser.close();
   server.close();
