@@ -11,7 +11,7 @@ async function start() {
     Uint8Array.from(atob(embeddedSQLite), (c) => c.charCodeAt(0)).buffer,
   );
   const engine = new Engine("", simulator(65));
-  const { paths, id } = await workshops(engine);
+  const { paths, id, stable } = await workshops(engine);
   await engine.collectReceipts();
   // A reload starts an unrelated event and invalidates all old role links.
   if (!["#replay", "#verify"].includes(location.hash.split(/[/?]/)[0]))
@@ -41,7 +41,14 @@ async function start() {
         paths.Door = "door/" + id + "/" + data.door;
         refreshRoles();
       }
-      if (path.endsWith("/rsvp")) paths["My ticket"] = "ticket/" + data.ticket;
+      if (path === "events/" + stable.id + "/door/rotate") {
+        paths["tUSD Door"] = "door/" + stable.id + "/" + data.door;
+        refreshRoles();
+      }
+      if (path.endsWith("/rsvp"))
+        paths[
+          path === "events/" + stable.id + "/rsvp" ? "tUSD ticket" : "My ticket"
+        ] = "ticket/" + data.ticket;
       if (path === "events")
         paths["My event"] = "manage/" + data.id + "/" + data.owner;
     }

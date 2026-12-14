@@ -12,9 +12,11 @@ const steps = [
 
 export function Guide({
   roles,
+  stable,
   route,
 }: {
   roles: Record<string, string>;
+  stable: boolean;
   route: string;
 }) {
   const [, id, auth] = roles.Dashboard.split("/");
@@ -67,7 +69,9 @@ export function Guide({
         return (
           <section className="guide" aria-label="Guided demo">
             <div>
-              <small>1 minute · 5 steps</small>
+              <small>
+                {stable ? "tUSD · simulated" : "1 minute · 5 steps"}
+              </small>
               <ol>
                 {steps.map(([name], i) => (
                   <li
@@ -85,7 +89,11 @@ export function Guide({
             {blocked ? (
               <b>Restart the workshop to follow this path.</b>
             ) : index < 0 ? (
-              <a href="#replay">See it on testnet → Replay</a>
+              stable ? (
+                <a href="#verify">Verify a saved ledger</a>
+              ) : (
+                <a href="#replay">See it on testnet → Replay</a>
+              )
             ) : (
               <>
                 <b aria-live="polite">{steps[index][0]}</b>

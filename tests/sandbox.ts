@@ -18,6 +18,11 @@ export async function sandbox(port: number, latency = 100) {
     (id, auth) => advanceEvent(engine, id, auth),
     () => ({
       ...seeded.paths,
+      "tUSD Door":
+        "door/" +
+        seeded.stable.id +
+        "/" +
+        engine.roster(seeded.stable.id, seeded.stable.owner, true).door,
       Door:
         "door/" +
         seeded.id +

@@ -578,7 +578,13 @@ try {
       const roles = host.getByRole("navigation", { name: "Demo roles" });
       await roles.getByRole("link", { name: "Door", exact: true }).click();
       await host.getByText("Checked in 1 / 3").waitFor();
-      assert.equal(await roles.getByRole("link").count(), 10);
+      assert.equal(await roles.getByRole("link").count(), 11);
+      await roles.getByText("tUSD demo", { exact: true }).click();
+      await host
+        .getByText("Stable deposit (simulated)", { exact: true })
+        .waitFor();
+      await host.getByText(/Simulated tUSD · 6 decimals/).waitFor();
+      await fits(host);
       await roles.getByRole("link", { name: "Verify a ledger" }).click();
       await host.getByText("Load public mock example").click();
       await host.getByText(/Matches CKB testnet output 0/).waitFor();

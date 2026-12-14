@@ -9,16 +9,16 @@ import { Engine } from "../engine.ts";
 import { simulator } from "./simulator.ts";
 import { workshops } from "./workshops.ts";
 
-test("both seeded recording workshops use the explicit venue zone", async (t) => {
+test("all seeded recording workshops use the explicit venue zone", async (t) => {
   const dir = mkdtempSync(tmpdir() + "/showup-pitch-test-");
   const engine = new Engine(dir, simulator(0));
   t.after(() => {
     engine.db.close();
     rmSync(dir, { recursive: true, force: true });
   });
-  const { id, minimum } = await workshops(engine);
+  const { id, minimum, stable, stableMinimum } = await workshops(engine);
   assert.equal(zone, "Asia/Taipei");
-  for (const key of [id, minimum.id])
+  for (const key of [id, minimum.id, stable.id, stableMinimum.id])
     assert.equal(engine.event(key).time_zone, zone);
 });
 const motion = {

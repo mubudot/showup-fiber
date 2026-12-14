@@ -287,6 +287,11 @@ function Page({ route }: { route: string }) {
 }
 function App({ roles }: { roles?: Record<string, string> }) {
   const [route, set] = useState(location.hash.slice(1));
+  const stable =
+    roles &&
+    Object.keys(roles).some(
+      (k) => k.startsWith("tUSD ") && roles[k] === route.split("?")[0],
+    );
   const verifying = route.split(/[/?]/)[0] === "verify";
   const replay = roles && route.split("?")[0].split("/")[0] === "replay";
   useEffect(() => {
@@ -342,18 +347,32 @@ function App({ roles }: { roles?: Record<string, string> }) {
             <a href="#verify" aria-current={verifying ? "page" : undefined}>
               Verify a ledger
             </a>
-            {[
-              "Dashboard",
-              "Door",
-              "Alice",
-              "Bob",
-              "Nova",
-              "RSVP",
-              "Nodes",
-              "Minimum dashboard",
-              "My ticket",
-              "My event",
-            ].map(
+            {(stable
+              ? [
+                  "Dashboard",
+                  "tUSD demo",
+                  "tUSD Door",
+                  "tUSD Alice",
+                  "tUSD Bob",
+                  "tUSD RSVP",
+                  "tUSD minimum",
+                  "tUSD ticket",
+                  "Nodes",
+                ]
+              : [
+                  "Dashboard",
+                  "tUSD demo",
+                  "Door",
+                  "Alice",
+                  "Bob",
+                  "Nova",
+                  "RSVP",
+                  "Nodes",
+                  "Minimum dashboard",
+                  "My ticket",
+                  "My event",
+                ]
+            ).map(
               (name) =>
                 roles[name] && (
                   <a
@@ -372,7 +391,16 @@ function App({ roles }: { roles?: Record<string, string> }) {
           !replay &&
           !verifying &&
           network === "Simulated Fiber" && (
-            <Guide roles={roles} route={route} />
+            <Guide
+              key={stable ? "stable" : "native"}
+              roles={
+                stable
+                  ? { Dashboard: roles["tUSD demo"], Door: roles["tUSD Door"] }
+                  : roles
+              }
+              stable={!!stable}
+              route={route}
+            />
           )}
       </header>
       <main tabIndex={-1}>
@@ -413,10 +441,11 @@ if (!disk) {
     const render = mount(paths);
     window.addEventListener("sandbox-rotation", (event) => {
       const { id, door } = (event as CustomEvent).detail;
-      if (paths.Door?.startsWith("door/" + id + "/")) {
-        paths.Door = "door/" + id + "/" + door;
-        render();
-      }
+      for (const role of ["Door", "tUSD Door"])
+        if (paths[role]?.startsWith("door/" + id + "/")) {
+          paths[role] = "door/" + id + "/" + door;
+          render();
+        }
     });
   } else mount();
 }

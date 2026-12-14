@@ -1,3 +1,4 @@
+import { stableFlow } from "./stable-browser.ts";
 import { checkReport } from "./report-browser.ts";
 import archive from "../docs/anchor.json" with { type: "json" };
 import assert from "node:assert/strict";
@@ -262,6 +263,8 @@ try {
     await panel.getByText(/Try changing/).click();
     const failure = panel.locator('[data-result="fail"]');
     await failure.getByText("✗ Signature").waitFor();
+    assert.equal(await panel.locator("a").count(), 0);
+    assert.doesNotMatch(await panel.innerText(), /Matches CKB testnet/);
     const picker = panel.locator("input[type=file]");
     const changed = JSON.parse(
       readFileSync("docs/story/anchored.json", "utf8"),
@@ -286,6 +289,7 @@ try {
     await picker.setInputFiles("docs/story/anchored.json");
     await failure.getByText("✗ Signer pin").waitFor();
     assert.equal(await panel.locator("a").count(), 0);
+    await stableFlow(page);
     await page.close();
     assert.deepEqual(errors, []);
     console.log("Disk sandbox passed at " + width + " px, zero subrequests.");

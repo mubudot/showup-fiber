@@ -68,5 +68,36 @@ export async function workshops(engine: Engine) {
   paths["Minimum dashboard"] = "manage/" + minimum.id + "/" + minimum.owner;
   paths["Minimum door"] = "door/" + minimum.id + "/" + minimum.door;
   paths["Minimum RSVP"] = "event/" + minimum.id;
-  return { paths, id, owner, door, minimum };
+  async function stableWorkshop(quorum: number) {
+    const event = engine.create({
+      title: quorum
+        ? "Stable minimum (simulated)"
+        : "Stable deposit (simulated)",
+      asset: "tUSD",
+      deposit: 5,
+      timeZone: "Asia/Taipei",
+      venue: "Studio 3, Taipei",
+      fund: "Workshop fund",
+      capacity: 6,
+      quorum,
+      start,
+      end: start + hour,
+    });
+    for (const wallet of ["alice", "bob"] as const) {
+      const alias = wallet === "alice" ? "Alice" : "Bob";
+      const { ticket } = engine.register(event.id, alias);
+      if (!quorum) paths["tUSD " + alias] = "ticket/" + ticket;
+      await engine.confirm(ticket);
+      await engine.pay(ticket, wallet);
+      await engine.sweep();
+    }
+    paths[quorum ? "tUSD minimum" : "tUSD demo"] =
+      "manage/" + event.id + "/" + event.owner;
+    return event;
+  }
+  const stable = await stableWorkshop(0);
+  paths["tUSD Door"] = "door/" + stable.id + "/" + stable.door;
+  paths["tUSD RSVP"] = "event/" + stable.id;
+  const stableMinimum = await stableWorkshop(3);
+  return { paths, id, owner, door, minimum, stable, stableMinimum };
 }
