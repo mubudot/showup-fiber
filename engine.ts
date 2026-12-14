@@ -16,6 +16,8 @@ import {
 } from "./fiber.ts";
 
 export const hour = 3600000;
+export const settleMargin = 15 * 60_000;
+
 export const clocks = (end: number, now: number) => {
   const seconds = Math.max(160 * 60, Math.ceil((end + 2 * hour - now) / 1000));
   return {
@@ -87,6 +89,9 @@ type Row = {
   finished: number | null;
   wallet: Wallet | null;
   failed: number;
+  sent: number;
+  received: number | null;
+  withdrawn: number;
 };
 const terminal = ["Refunded", "Forfeited", "Withdrawn", "Expired"];
 export class Engine {
@@ -120,6 +125,28 @@ export class Engine {
     locked INTEGER,finished INTEGER,wallet TEXT,failed INTEGER DEFAULT 0);
    CREATE INDEX IF NOT EXISTS roster ON tickets(event);
   `);
+    const columns = this.db.prepare("PRAGMA table_info(tickets)").all();
+    const addColumn = (name: string, spec: string) => {
+      if (!columns.some((c) => c.name === name))
+        this.db.exec(`ALTER TABLE tickets ADD COLUMN ${name} ${spec}`);
+    };
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      // Legacy Settling rows may already have released their preimages.
+      if (!columns.some((c) => c.name === "sent")) {
+        addColumn("sent", "INTEGER DEFAULT 0");
+        this.db.exec("UPDATE tickets SET sent=1 WHERE status='Settling'");
+      }
+      addColumn("received", "INTEGER");
+      addColumn("withdrawn", "INTEGER DEFAULT 0");
+      this.db.exec(
+        "UPDATE tickets SET secret=NULL WHERE status='Refunding' AND secret IS NOT NULL",
+      );
+      this.db.exec("COMMIT");
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
     for (const row of this.db
       .prepare(
         "SELECT secret,payment_hash FROM tickets WHERE secret IS NOT NULL",
@@ -243,7 +270,7 @@ export class Engine {
     return row;
   }
   ticket(ticket: string) {
-    const { id, secret, qr, invoice, ...row } = this.row(digest(ticket));
+    const { id, secret, sent, qr, invoice, ...row } = this.row(digest(ticket));
     const event = this.event(row.event);
     return {
       ...row,
@@ -331,9 +358,13 @@ export class Engine {
       this.now() < this.event(r.event).start,
       "Withdrawal closed at event start.",
     );
-    this.db
-      .prepare("UPDATE tickets SET status=? WHERE id=?")
-      .run(r.payment_hash ? "Refunding" : "Withdrawn", id);
+    if (r.payment_hash) {
+      this.db
+        .prepare(
+          "UPDATE tickets SET status='Refunding',withdrawn=1,secret=NULL WHERE id=?",
+        )
+        .run(id);
+    } else this.finish(id, "Withdrawn");
     return this.ticket(ticket);
   }
   check(id: string, owner: string, qr: unknown) {
@@ -350,7 +381,9 @@ export class Engine {
     );
     const checked = this.now();
     this.db
-      .prepare("UPDATE tickets SET checked=?,status='Refunding' WHERE id=?")
+      .prepare(
+        "UPDATE tickets SET checked=?,status='Refunding',secret=NULL WHERE id=?",
+      )
       .run(checked, r.id);
     return { checked, duplicate: false };
   }
@@ -370,6 +403,16 @@ export class Engine {
     WHEN status='Registered' THEN 'Expired'
     WHEN status='Locked' AND checked IS NULL AND deadline>? THEN 'Settling'
     ELSE 'Refunding' END WHERE event=? AND status IN ('Registered','Issuing','Open','Locked')`,
+        )
+        .run(this.now() + settleMargin, id);
+      this.db
+        .prepare(
+          "UPDATE tickets SET secret=NULL WHERE event=? AND status='Refunding'",
+        )
+        .run(id);
+      this.db
+        .prepare(
+          "UPDATE tickets SET finished=? WHERE event=? AND status='Expired' AND finished IS NULL",
         )
         .run(this.now(), id);
       this.db.exec("COMMIT");
@@ -409,6 +452,20 @@ export class Engine {
       .prepare("UPDATE tickets SET status=?,finished=?,secret=NULL WHERE id=?")
       .run(status, this.now(), id);
   }
+  private finalStatus(r: Row, status: string) {
+    if (status === "Paid") this.finish(r.id, "Forfeited");
+    else if (status === "Cancelled" || status === "Expired")
+      this.finish(
+        r.id,
+        r.locked || r.received
+          ? "Refunded"
+          : r.withdrawn
+            ? "Withdrawn"
+            : "Expired",
+      );
+    else return false;
+    return true;
+  }
   async reconcile(id: string) {
     let r = this.row(id);
     if (terminal.includes(r.status)) return;
@@ -425,7 +482,7 @@ export class Engine {
       if (!(err instanceof MissingInvoice) || r.invoice) throw err;
       r = this.row(id);
       if (r.status !== "Issuing" || this.now() >= e.start) {
-        this.finish(id, r.status === "Refunding" ? "Withdrawn" : "Expired");
+        this.finish(id, r.withdrawn ? "Withdrawn" : "Expired");
         return;
       }
       const { deadline, ...timing } = clocks(e.end, this.now());
@@ -444,37 +501,41 @@ export class Engine {
     // A scan, withdrawal or close can commit while the RPC is in flight.
     r = this.row(id);
     const status = invoice.status;
-    if (status === "Paid") return this.finish(id, "Forfeited");
-    if (status === "Cancelled")
-      return this.finish(id, r.locked ? "Refunded" : "Withdrawn");
-    if (status === "Expired") return this.finish(id, "Expired");
+    if (this.finalStatus(r, status) || r.sent) return;
     if (status !== "Received" && status !== "Open") return;
     if (!r.invoice)
       this.db
         .prepare("UPDATE tickets SET invoice=? WHERE id=?")
         .run(invoice.invoice_address, id);
-    if (status === "Received" && !r.locked)
-      this.db
-        .prepare("UPDATE tickets SET locked=? WHERE id=?")
-        .run(this.now(), id);
+    const now = this.now();
+    if (status === "Received" && !r.received)
+      this.db.prepare("UPDATE tickets SET received=? WHERE id=?").run(now, id);
     if (
       r.status === "Refunding" ||
-      this.now() >= r.deadline! ||
-      (status === "Open" && (this.now() >= e.start || r.locked))
+      now + settleMargin >= r.deadline! ||
+      (!r.locked && now >= e.start) ||
+      (status === "Open" && r.locked)
     ) {
       this.db
-        .prepare("UPDATE tickets SET status='Refunding' WHERE id=?")
+        .prepare("UPDATE tickets SET status='Refunding',secret=NULL WHERE id=?")
         .run(id);
       await this.rpc("hub", "cancel_invoice", params);
     } else if (r.status === "Settling" && status === "Received") {
-      await this.rpc("hub", "settle_invoice", {
-        ...params,
-        payment_preimage: this.reveal(r),
-      });
-    } else {
+      // Acknowledgement can precede Paid, or be lost. After dispatch only observe.
+      const payment_preimage = this.reveal(r);
       this.db
-        .prepare("UPDATE tickets SET status=? WHERE id=?")
-        .run(status === "Received" ? "Locked" : "Open", id);
+        .prepare("UPDATE tickets SET sent=1,secret=NULL WHERE id=?")
+        .run(id);
+      await this.rpc("hub", "settle_invoice", { ...params, payment_preimage });
+    } else if (status === "Received") {
+      this.db
+        .prepare(
+          "UPDATE tickets SET status='Locked',locked=COALESCE(locked,?) WHERE id=?",
+        )
+        .run(now, id);
+      return;
+    } else {
+      this.db.prepare("UPDATE tickets SET status=? WHERE id=?").run("Open", id);
       if (status === "Open" && r.wallet && !r.failed && !this.sending.has(id)) {
         const result = await this.rpc(r.wallet, "get_payment", params);
         if (result.status === "Failed" || result.status === "Unknown")
@@ -483,8 +544,6 @@ export class Engine {
       return;
     }
     const final = await this.rpc("hub", "get_invoice", params);
-    if (final.status === "Paid") this.finish(id, "Forfeited");
-    if (final.status === "Cancelled")
-      this.finish(id, this.row(id).locked ? "Refunded" : "Withdrawn");
+    this.finalStatus(this.row(id), final.status);
   }
 }

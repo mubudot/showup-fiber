@@ -209,7 +209,7 @@ test("expired, unpaid and free reservations cannot be forfeited", async (t) => {
   e.close(id, owner);
   await e.sweep();
   assert.equal(e.ticket(ticket).status, "Refunded");
-  assert.equal(e.ticket(b.ticket).status, "Withdrawn");
+  assert.equal(e.ticket(b.ticket).status, "Expired");
   assert.ok(!calls.includes("settle_invoice"));
 });
 
@@ -240,4 +240,111 @@ test("a late close never releases a preimage after expiry", async (t) => {
   await e.sweep();
   assert.equal(e.ticket(ticket).status, "Refunded");
   assert.ok(!calls.includes("settle_invoice"));
+});
+
+test("first receipt at start or after end is cancelled without admission, even after downtime", async (t) => {
+  for (const delay of [1, 2, 3]) {
+    const { engine, ticket, states, restart, advance, calls, id, owner } =
+      setup(t);
+    const invoice = await engine.confirm(ticket);
+    advance(delay);
+    states.set(invoice.payment_hash!, "Received");
+    const e = restart();
+    if (delay === 3) e.close(id, owner);
+    await e.sweep();
+    const result = e.ticket(ticket);
+    assert.equal(result.locked, null);
+    assert.equal(result.status, "Refunded");
+    advance(2);
+    e.close(id, owner);
+    await e.sweep();
+    assert.ok(calls.includes("cancel_invoice"));
+    assert.ok(!calls.includes("settle_invoice"));
+  }
+});
+
+test("cancellation erases sealed secrets before an offline hub can acknowledge", async (t) => {
+  for (const action of ["check", "withdraw", "expire"]) {
+    const { engine: e, ticket, lock, id, owner, advance, restart } = setup(t);
+    if (action === "check") e.check(id, owner, await lock());
+    if (action === "withdraw") {
+      await lock();
+      e.withdraw(ticket);
+    }
+    if (action === "expire") {
+      await e.confirm(ticket);
+      advance(1);
+    }
+    const rpc = e.rpc;
+    e.rpc = async (node, method, args) => {
+      if (method === "cancel_invoice") throw Error("offline");
+      return rpc(node, method, args);
+    };
+    const row = () => e.db.prepare("SELECT id,secret FROM tickets").get()!;
+    if (action !== "expire") assert.equal(row().secret, null);
+    await assert.rejects(e.sync(String(row().id)), /offline/);
+    assert.equal(row().secret, null);
+    const next = restart();
+    await next.sweep();
+    assert.equal(
+      next.ticket(ticket).status,
+      action === "expire" ? "Expired" : "Refunded",
+    );
+  }
+});
+
+test("dispatch survives Received, restart and deadline without cancellation or replay", async (t) => {
+  const {
+    engine: e,
+    lock,
+    id,
+    owner,
+    advance,
+    ticket,
+    restart,
+    calls,
+    states,
+  } = setup(t);
+  await lock();
+  advance(2);
+  e.close(id, owner);
+  const rpc = e.rpc;
+  let attempts = 0;
+  e.rpc = async (node, method, args) => {
+    if (method === "settle_invoice") {
+      attempts++;
+      return {};
+    }
+    return rpc(node, method, args);
+  };
+  await e.sweep();
+  assert.equal(attempts, 1);
+  const next = restart();
+  await next.sweep();
+  advance(3);
+  await next.sweep();
+  assert.equal(next.ticket(ticket).status, "Settling");
+  assert.ok(
+    !calls.includes("cancel_invoice") && !calls.includes("settle_invoice"),
+  );
+  states.set(next.ticket(ticket).payment_hash!, "Paid");
+  await next.sweep();
+  assert.equal(next.ticket(ticket).status, "Forfeited");
+});
+
+test("the last 15 minutes are protected at close and at dispatch", async (t) => {
+  for (const closeAt of [2, 3.75]) {
+    const { engine: e, lock, id, owner, advance, ticket, calls } = setup(t);
+    await lock();
+    advance(closeAt);
+    e.close(id, owner);
+    assert.equal(
+      e.ticket(ticket).status,
+      closeAt === 2 ? "Settling" : "Refunding",
+    );
+    advance(3.75 - closeAt);
+    await e.sweep();
+    assert.equal(e.ticket(ticket).status, "Refunded");
+    assert.ok(!calls.includes("settle_invoice"));
+  }
 });
