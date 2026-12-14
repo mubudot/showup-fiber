@@ -158,7 +158,15 @@ test("RPC map links point at calls and every outcome links to evidence", () => {
   );
   const status = readFileSync("STATUS.md", "utf8").split("\n");
   assert.ok(status.slice(0, 5).includes("## Verified"));
-  assert.ok(status.indexOf("## Round history") > status.indexOf("## Verified"));
+  assert.match(status[0], /^# ShowUp status /);
+  assert.ok(!status.includes("## Round history"));
+  for (const text of [
+    ...status,
+    doc,
+    readFileSync("THREAT_MODEL.md", "utf8"),
+    readFileSync("docs/release/SUBMISSION.md", "utf8"),
+  ])
+    assert.doesNotMatch(text, /mcp[:]|Codex thread/i);
   for (const row of rows)
     assert.match(
       row,
