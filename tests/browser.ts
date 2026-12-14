@@ -54,7 +54,7 @@ try {
   const host = await page();
   await host.goto(origin);
   await host.getByLabel("Event name").fill("Fiber Builders Night");
-  assert.equal(await host.locator(".roles").count(), 0);
+  assert.equal(await host.locator(".roles, .guide").count(), 0);
   await host.getByLabel("Venue or meeting place").fill("Studio");
   await host.getByLabel("Deposit per guest").fill("");
   await host.getByText("Enter a whole CKB amount").waitFor();
@@ -303,6 +303,7 @@ try {
     await guest.screenshot({ path: dir + "/receipt.png" });
   }
   await host.getByText("Guest list · 0 / 1").waitFor();
+  await host.getByRole("button", { name: /Show all \d+/ }).click();
   await host
     .locator(".call")
     .getByText(/cancel_invoice/)

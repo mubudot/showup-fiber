@@ -156,6 +156,7 @@ export function Dashboard({
   const { run, error, busy } = useAction();
   const now = Date.now(),
     until = e.auto_close ?? e.cutoff;
+  const [all, showAll] = useState(false);
   const [invoice, setInvoice] = useState("");
   const simulated = network === "Simulated Fiber";
   const scanner = link("door/" + e.id + "/" + door);
@@ -224,18 +225,20 @@ export function Dashboard({
         </div>
       </div>
       <section className="card diagnostics">
-        <Liquidity
-          seats={e.closed || now >= e.start ? 0 : e.capacity - e.count}
-          deposit={e.deposit}
-          id={e.id}
-          auth={auth}
-        />
+        {!e.closed && (
+          <Liquidity
+            seats={now >= e.start ? 0 : e.capacity - e.count}
+            deposit={e.deposit}
+            id={e.id}
+            auth={auth}
+          />
+        )}
         <details open>
           <summary>Fiber activity</summary>
           <small>Recent calls since restart · newest first</small>
           <div className="calls">
             {!activity?.length && <p>Waiting for a ticket request.</p>}
-            {activity?.map((a) => (
+            {activity?.slice(0, all ? undefined : 5).map((a) => (
               <div
                 key={a.seq}
                 className={
@@ -271,6 +274,15 @@ export function Dashboard({
               </div>
             ))}
           </div>
+          {activity && activity.length > 5 && (
+            <button
+              className="sub"
+              aria-expanded={all}
+              onClick={() => showAll(!all)}
+            >
+              {all ? "Show latest five" : "Show all " + activity.length}
+            </button>
+          )}
         </details>
       </section>
       <div className="buttons">
@@ -382,6 +394,7 @@ export function Dashboard({
                       </>
                     )}
                     <Confirm
+                      step="payout"
                       label="Record payout"
                       destructive={false}
                       disabled={busy || (!simulated && !invoice.trim())}
@@ -422,6 +435,7 @@ export function Dashboard({
           now < e.end && (
             <button
               className="sub"
+              data-step="advance"
               disabled={busy}
               onClick={() =>
                 run(async () => {
@@ -435,6 +449,7 @@ export function Dashboard({
           )}
         {!e.closed && now < until && (
           <Confirm
+            step="close"
             label="Close event"
             disabled={busy || now < e.end}
             detail={
@@ -879,6 +894,7 @@ export function Door({ id, auth }: { id: string; auth: string }) {
               (!e.quorum || e.quorum_count !== null) && (
                 <Confirm
                   disabled={blocked}
+                  step={g.name === "Alice" ? "alice" : undefined}
                   label="Check in"
                   detail={
                     "Check in " +

@@ -206,6 +206,7 @@ try {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(base + "manage/" + id + "/" + owner);
   await page.getByText("Advance to event end").waitFor();
+  await page.getByRole("button", { name: /Show all \d+/ }).click();
   await page
     .locator(".call")
     .getByText(/cancel_invoice/)
@@ -220,7 +221,10 @@ try {
     const stats = await page.locator(".stats").boundingBox();
     const activity = await page.locator(".diagnostics").boundingBox();
     assert.ok(
-      stats && stats.y >= 105 && activity && activity.y + activity.height <= 800,
+      stats &&
+        stats.y >= 105 &&
+        activity &&
+        activity.y + activity.height <= 800,
     );
   }
   await page.getByText(/1 remaining × 1 CKB/).waitFor();

@@ -50,7 +50,7 @@ function Player({ run }: { run: (typeof recordings)[number] }) {
     setIndex(i);
   }
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || run.steps.length < 2) return;
     const timer = setTimeout(() => {
       if (index + 1 === run.steps.length - 1) setPlaying(false);
       setIndex(index + 1);
@@ -91,6 +91,7 @@ function Player({ run }: { run: (typeof recordings)[number] }) {
             <ChevronLeft />
           </button>
           <button
+            disabled={run.steps.length < 2}
             onClick={() => {
               if (last) setIndex(0);
               setPlaying(!playing);

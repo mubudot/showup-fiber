@@ -107,11 +107,12 @@ try {
   await page.goto(base + "manage/" + id + "/" + owner);
   await page.getByText("Closed", { exact: true }).waitFor();
   await engine.collectReceipts();
+  await page.getByRole("button", { name: /Show all \d+/ }).click();
   await page
     .locator(".call")
     .getByText(/settle_invoice/)
     .waitFor();
-  await page.getByText(/Hub liquidity · ≈/).waitFor();
+  assert.equal(await page.locator(".liquidity").count(), 0);
   await page
     .locator(".call")
     .getByText(/0.001 CKB payer fee/)

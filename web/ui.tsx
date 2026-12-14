@@ -194,6 +194,7 @@ export function CopyButton({
   );
 }
 export function Confirm({
+  step,
   label,
   detail,
   accept,
@@ -202,6 +203,7 @@ export function Confirm({
 }: {
   disabled?: boolean;
   destructive?: boolean;
+  step?: string;
   label: string;
   detail: string;
   accept: () => void;
@@ -210,6 +212,7 @@ export function Confirm({
   return (
     <>
       <button
+        data-step={step}
         className={destructive ? "danger" : "primary"}
         disabled={disabled}
         onClick={() => ref.current?.showModal()}
@@ -530,6 +533,10 @@ export function Ledger({
   useEffect(() => {
     if (initial) section.current?.scrollIntoView({ block: "center" });
   }, [initial]);
+  const checklist = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (verified) checklist.current?.scrollIntoView({ block: "center" });
+  }, [verified]);
   async function verify() {
     report(undefined);
     setFailure("");
@@ -689,7 +696,12 @@ export function Ledger({
           </>
         )}
       </details>
-      <button className="sub" disabled={busy} onClick={() => run(verify)}>
+      <button
+        data-step="verify"
+        className="sub"
+        disabled={busy}
+        onClick={() => run(verify)}
+      >
         Verify ledger signature
       </button>
       {error}
@@ -702,7 +714,13 @@ export function Ledger({
         (matches ? (
           <>
             <div role="status">
-              <ul className="checks">
+              <ul
+                className="checks"
+                data-paid={
+                  payout && verified.receipts === forfeits ? "" : undefined
+                }
+                ref={checklist}
+              >
                 <li>✓ Signature valid · {network}</li>
                 <li>
                   {pin.trim() ? "✓" : "–"} {verified.signer}

@@ -1346,3 +1346,113 @@ main:has(.replay) {
     gap: 6px;
   }
 }
+
+.guide {
+  width: min(1080px, 94%);
+  margin: 0 auto 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: white;
+  padding: 8px 12px;
+}
+.guide small {
+  color: var(--lime);
+  font-weight: 700;
+}
+.guide > div,
+.guide ol {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.guide ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  gap: 4px;
+}
+.guide li {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  background: #474740;
+}
+.guide li[aria-current] {
+  outline: 1px solid var(--lime);
+}
+.guide .done,
+.guide button {
+  background: var(--lime);
+  color: var(--ink);
+}
+.guide li svg {
+  width: 15px;
+}
+.guide b,
+.guide a {
+  flex: 1;
+  font-size: 16px;
+}
+.guide a {
+  color: var(--lime);
+}
+.guide button {
+  min-height: 38px;
+  padding: 0 15px;
+}
+.guide .dismiss {
+  background: transparent;
+  color: white;
+  padding: 0 4px;
+}
+[data-step]:focus {
+  outline: 4px solid var(--hot);
+  outline-offset: 4px;
+}
+.checks:not([role="alert"]) {
+  background: #eff9e7;
+  color: #265425;
+  border-radius: 10px;
+}
+@media (max-width: 700px) {
+  .guide {
+    gap: 8px;
+    padding: 6px 8px;
+  }
+  .guide > div {
+    display: grid;
+    gap: 3px;
+  }
+  .guide small,
+  .guide li {
+    font-size: 11px;
+  }
+  .guide li {
+    width: 17px;
+    height: 17px;
+  }
+  .guide b,
+  .guide a {
+    font-size: 14px;
+    line-height: 1.15;
+  }
+  .guide button {
+    padding: 0 10px;
+  }
+  header:has(.roles) nav small {
+    max-width: none;
+    white-space: nowrap;
+  }
+  header:has(.roles) nav {
+    flex-wrap: wrap;
+  }
+  html:has(.guide) {
+    scroll-padding-top: 235px;
+  }
+}

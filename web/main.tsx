@@ -26,6 +26,7 @@ import {
   type Event,
   type Ticket as GuestTicket,
 } from "./ui.tsx";
+import { Guide } from "./guide.tsx";
 import { Replay } from "./replay.tsx";
 import { Events } from "./events.tsx";
 import { RSVP, Pass } from "./guest.tsx";
@@ -265,7 +266,7 @@ function Page({ route }: { route: string }) {
 }
 function App({ roles }: { roles?: Record<string, string> }) {
   const [route, set] = useState(location.hash.slice(1));
-  const replay = roles && route === "replay";
+  const replay = roles && route.split("?")[0].split("/")[0] === "replay";
   useEffect(() => {
     const update = () => {
       set(location.hash.slice(1));
@@ -301,7 +302,7 @@ function App({ roles }: { roles?: Record<string, string> }) {
               Node panel
             </a>
           )}
-          {disk && <small>Resets on reload</small>}
+          {disk && <small>Reload to reset</small>}
         </nav>
         {roles && (
           <div className="roles" aria-label="Demo roles" role="navigation">
@@ -337,6 +338,12 @@ function App({ roles }: { roles?: Record<string, string> }) {
             )}
           </div>
         )}
+        {roles?.Dashboard &&
+          roles.Door &&
+          !replay &&
+          network === "Simulated Fiber" && (
+            <Guide roles={roles} route={route} />
+          )}
       </header>
       <main tabIndex={-1}>
         {replay ? <Replay /> : <Page route={route} key={route} />}

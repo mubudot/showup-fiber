@@ -62,7 +62,54 @@ try {
         .waitFor();
     }
     await page.goto(url);
-    await page.getByText("Resets on reload").waitFor();
+    await page.getByText("Reload to reset").waitFor();
+    const guide = page.locator(".guide");
+    const jump = async (step: string) => {
+      await guide.locator('[aria-current="step"]').waitFor();
+      await guide.getByText("Go", { exact: true }).click();
+      await page.locator('[data-step="' + step + '"]:focus').waitFor();
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      await page.keyboard.press("Enter");
+    };
+    await page.locator(".call").first().waitFor();
+    assert.equal(await page.locator(".call").count(), 5);
+    await page.getByRole("button", { name: /Show all \d+/ }).click();
+    assert.ok((await page.locator(".call").count()) > 5);
+    for (const [i, step] of [
+      "alice",
+      "advance",
+      "close",
+      "payout",
+      "verify",
+    ].entries()) {
+      await page.waitForFunction(
+        (n) => document.querySelectorAll(".guide .done").length === n,
+        i,
+      );
+      await jump(step);
+      if (["alice", "close", "payout"].includes(step))
+        await page.getByRole("dialog").locator("button[value=yes]").click();
+    }
+    await guide.locator(".done").nth(4).waitFor();
+    await page
+      .locator(".checks")
+      .getByText(/Manual payout preimage verified/)
+      .waitFor();
+    assert.equal(await page.locator(".liquidity").count(), 0);
+    await guide.getByRole("link").click();
+    await page.locator(".replay").waitFor();
+    for (const hash of ["#replay/", "#replay?ref=test"]) {
+      await page.goto(url + hash);
+      await page.reload();
+      await page.locator(".replay").waitFor();
+    }
+    await role("Dashboard");
+    await guide.getByLabel("Dismiss guide").click();
+    assert.equal(await guide.count(), 0);
     await page.getByText("Verify ledger signature").click();
     await page.getByText(/First verified head/).waitFor();
     const initial = await snapshot();

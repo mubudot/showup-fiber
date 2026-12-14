@@ -128,7 +128,7 @@ export const recordings: {
         title: "Bob forfeited at close",
         observed: "1043 ms to balance",
         detail:
-          "The hub reported Paid and gained 1 CKB. Bob’s payment succeeded. The 0.001 CKB routing fee was already held, so his spendable balance stayed flat.",
+          "No spendable change · Hub +1 CKB. Bob’s payment succeeded. The 0.001 CKB fee was held at lock.",
         wallet: "Bob",
         before: 496.997,
         after: 496.997,
