@@ -18,6 +18,8 @@ const features = [
   "Attendance rate",
   "Deposits returned to attendees",
   "Asia/Taipei",
+  "Stable deposit (simulated)",
+  "tUSD demo",
 ];
 
 export function describe(bytes: Buffer) {
@@ -92,6 +94,12 @@ async function main() {
     return;
   }
   const { hosted, missing, match } = await compare(local);
+  // Keep the latest successful observation outside the deploy directory.
+  // Offline docs tests use it only for the matching local candidate.
+  writeFileSync(
+    "dist/parity.json",
+    JSON.stringify({ local: local.sha256, hosted: hosted.sha256 }) + "\n",
+  );
   console.log("Hosted", hosted);
   if (!match) {
     console.error(

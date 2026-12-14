@@ -351,3 +351,33 @@ test("the narrated local copy leads the submission and the status counts registe
     ),
   );
 });
+
+test("release notes pin the candidate and hosted notices follow the last parity check", () => {
+  const read = (path: string) => readFileSync(path, "utf8");
+  const current = JSON.parse(read("docs/release/current.json"));
+  const note = read("docs/release/SHIP3.md");
+  assert.ok(note.includes(current.bytes.toLocaleString("en-US")));
+  assert.ok(note.includes(current.sha256));
+  assert.ok(current.features.includes("tUSD demo"));
+  const observation = existsSync("dist/parity.json")
+    ? JSON.parse(read("dist/parity.json"))
+    : undefined;
+  const published =
+    observation?.local === current.sha256
+      ? observation.hosted
+      : note.match(
+          /parity check returned [\d,]+ bytes, SHA-256 `([a-f0-9]{64})`/,
+        )?.[1];
+  assert.match(published, /^[a-f0-9]{64}$/);
+  for (const file of [
+    "README.md",
+    "docs/release/SUBMISSION.md",
+    "docs/DEMO_VIDEO.md",
+  ]) {
+    assert.equal(
+      /hosted [^\n]*predates the local/i.test(read(file)),
+      published !== current.sha256,
+      file,
+    );
+  }
+});

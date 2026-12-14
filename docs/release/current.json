@@ -1,11 +1,13 @@
 {
-  "bytes": 937687,
-  "sha256": "5250ce4d09ba966a4e8bd2a9901e646e5e1573713c815d71a88be8e281aa3a4e",
+  "bytes": 940087,
+  "sha256": "11ec8278127ec6ca978eb3a346c2543c0e9d07572c7a3e57e80aa0bbfbaaf46f",
   "features": [
     "Verify a ledger",
     "Load public mock example",
     "Attendance rate",
     "Deposits returned to attendees",
-    "Asia/Taipei"
+    "Asia/Taipei",
+    "Stable deposit (simulated)",
+    "tUSD demo"
   ]
 }
