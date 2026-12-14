@@ -23,7 +23,7 @@ test("published documentation links and embedded media resolve locally", () => {
 
 test("both CLI examples match the ticket at the minimum final delta", async () => {
   const { paymentCommand } = await import("../payment.ts");
-  const commands = readFileSync("README.md", "utf8")
+  const commands = readFileSync("docs/OPERATIONS.md", "utf8")
     .split("\n")
     .filter((line) => line.startsWith("fnn-cli payment send_payment"));
   assert.deepEqual(
@@ -54,4 +54,16 @@ test("guest timeout guidance reflects the last direct observation", () => {
     readFileSync("web/guest.tsx", "utf8"),
     /automatic return is unverified/,
   );
+});
+
+test("judge path stays short and carries custody warnings before the demo", () => {
+  const readme = readFileSync("README.md", "utf8");
+  assert.ok(
+    Buffer.byteLength(readme) <= 6000 && readme.trim().split("\n").length <= 80,
+  );
+  assert.match(
+    readme,
+    /Testnet only.*operator controls the preimages[\s\S]*npm ci && npm run demo:sandbox/,
+  );
+  assert.ok(!readme.includes("fnn-cli payment send_payment"));
 });

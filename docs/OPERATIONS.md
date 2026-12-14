@@ -1,0 +1,135 @@
+# ShowUp operations and evidence
+
+## Before locking funds
+
+**Testnet only.** A no-show can lose the deposit plus routing fees. Staff can refuse a scan. The hub receives forfeits and pays the named fund manually. The engine operator controls the preimages. Read [the trust model](../THREAT_MODEL.md) before locking funds.
+
+## Try it in two minutes
+
+With Node 24, run these commands in the repository root.
+
+```sh
+npm ci
+npm run demo:mock
+```
+
+Open the printed organiser, door, RSVP, ticket and node links. Watch Alice check in automatically after 30 seconds. Leave Bob unscanned to see his routed hold settle at close. The final table compares spendable balances before, during and after both holds. Add `-- --keep` to keep exploring after the table prints.
+
+- **Explore at your own pace.** Run `npm run demo:sandbox` instead for a local simulation on port 4173 (override with `PORT`). Registration stays open for 12 hours. Comet already checked in. Scan Alice or use the door list, leave Bob as a no-show, lock Nova’s free RSVP or register yourself. On the dashboard, **Advance to event end** ends registration immediately in this sandbox. Choose **Close event** to resolve the remaining holds. Ctrl+C discards everything.
+- **No nodes required.** This command explicitly enables `SHOWUP_MOCK_FIBER=1`. The amber **Simulated Fiber** badge marks an in-memory simulation. Use the demo wallets. Simulated invoices cannot be paid externally. Unset `SHOWUP_ORIGIN` first.
+- **Real testnet.** With the [three nodes configured](#run-locally), run `npm run demo`. **Bob spends 1 test CKB plus routing fees.** Preflight checks the chain, version, live peers, Bottle identity, ready channels and liquidity. Keep balances stable. The demo uses a temporary database. Only the RSVP link is public.
+
+## Why Fiber hold invoices?
+
+Start with CKB meetups and hackathons where guests already have funded channels. A host can distinguish interest from commitment before ordering meals or booking another room. Whether deposits actually reduce empty seats is a pilot question.
+
+| Deposit method | When the guest attends | Cost and constraints |
+| --- | --- | --- |
+| ShowUp on Fiber | Cancel the original hold at the door | Zero net debit in [both tested routes](SPIKE_RESULTS.md). Holds tie up liquidity. The operator controls settlement. |
+| Card charge and refund | Return the captured charge | [Stripe’s standard US pricing](https://stripe.com/pricing) retains the original processing fee. |
+| Card authorisation | Release an uncaptured hold | [Manual capture](https://docs.stripe.com/payments/place-a-hold-on-a-payment-method) is a close alternative for card users. The organiser must respect the authorisation deadline. |
+| L1 contract escrow | Spend the escrowed output under the contract rules | On-chain funding and release need confirmation and transaction fees. Batching can spread costs. Attendance still needs a trusted signal. |
+
+**Illustrative event.** Fifty $10 US domestic online card charges cost $29.50 at 2.9% + $0.30 each, even if all are refunded. That calculation applies to captured charges only. At our measured testnet rates, 45 cancellations and five routed forfeits of 1 CKB each would put 5 CKB on the hub and cost those five payers a combined 0.005 CKB in routing fees. This compares workflows, without assigning a dollar value to test CKB. [Pilot economics and wallet roadmap](PITCH.md)
+
+### Minimum seats to run
+
+Set a minimum from 1 to capacity, or leave it at zero for ordinary events. For a workshop that needs eight confirmed guests, seven locked deposits and twenty free RSVPs mean cancellation. Only seats locked before start and still active at the decision count. Check-in waits for that decision. If the minimum is missed, ShowUp closes the event, clears outstanding settlement secrets from the live database and cancels the holds. Guests pay no routing fee in the tested cancellation paths. Release can remain pending while a node is unavailable. The dashboard separates quorum releases from door check-ins and withdrawals.
+
+## What happened on testnet
+
+[The three-node HTTP run](../E2E.md) matched both payment hashes and TLC expiries on fnn 0.10.1. Each seat cost 1 test CKB to lock. Times include polling and are observation bounds for this run.
+
+| Route | Outcome | Pay to lock | Action to ledger | Action to payer balance | Spendable CKB before → held → after |
+| --- | --- | ---: | ---: | ---: | --- |
+| Alice direct | Refunded | 642 ms | 109 ms | 121 ms | 498 → 497 → 498 |
+| Bob via Bottle | Forfeited | 1,777 ms | 625 ms | 1,043 ms | 497.998 → 496.997 → 496.997 |
+
+The hub received 1 CKB. Bob paid another 0.001 CKB for routing. A [separate direct and routed probe](SPIKE_RESULTS.md) observed zero net debit on both cancellations.
+
+## From RSVP to close
+
+These screens use simulated funds. Regenerate all five with `npm run screenshots` and installed Chrome.
+
+| Register interest | Lock the deposit |
+| --- | --- |
+| ![Public RSVP and deposit terms](screenshots/rsvp.png) | ![Private guest payment options](screenshots/lock.png) |
+
+<p>
+  <img src="screenshots/pass.png" width="205" alt="Locked mobile ticket with the door QR">
+  <img src="screenshots/door.png" width="205" alt="Staff see the guest alias and refund after admission">
+</p>
+
+![Organiser dashboard after close](screenshots/dashboard.png)
+
+## Run locally
+
+Use Node 24 and three funded fnn 0.10.x testnet nodes. The tested version is 0.10.1. Default local RPC ports are 18227 for the hub, 28227 for Alice and 38227 for Bob. Override them with FIBER_HUB_URL, FIBER_ALICE_URL and FIBER_BOB_URL as needed. Use private, trusted endpoints. Give Alice a direct channel to the hub and Bob a route through Bottle. Check live peer connections as well as channel state.
+
+```sh
+npm ci
+npm start
+```
+
+Open http://localhost:4173. Save the private dashboard link. Share the RSVP link with guests and the separate door link with trusted staff. Guests should save their private ticket links. There is no account recovery.
+
+1. Create an event. Confirmation opens 24 hours before start by default, configurable from 1 to 72 hours. Free RSVPs and unpaid invoices never take a seat.
+2. Get an invoice and pay **once**. The first payments the watcher sees as Received before start get seats. Pay early enough for routing and polling. Late or excess payments are cancelled, even after downtime. Guests can withdraw before start.
+3. Scan the door QR or check the guest in by alias. A check-in commits the refund and clears the sealed preimage immediately. The scanner stays on until stopped. A repeated ticket shows an amber warning.
+4. Close from the scheduled end. New events auto-close an hour later unless the organiser selects manual close. At end plus 1 hour 45 minutes the settlement window ends. A missed window releases unclaimed holds. A settlement already dispatched is never reversed by the watcher.
+
+## Pay and verify
+
+| Path | What it does |
+| --- | --- |
+| Demo wallet | Shared custodial test CKB with a 0.01 CKB fee limit per send. Alice pays directly and Bob routes through Bottle. A failed attempt can be retried once the payer reports Failed or no session and the hub still shows Open. |
+| Fiber node | Copy the invoice, scan it with a compatible wallet or run the ticket's fnn-cli command on your funded node. Use the correct RPC URL. Choose the direct or single-router budget below. |
+| Browser (experimental) | Requires a custom injected `window.fiber.sendPayment` adapter. No wallet is bundled. |
+| Public ledger | `GET /api/events/{id}/ledger` lists hashes in hash order, status and a check-in flag. It omits names and arrival times. Live changes can still reveal timing. |
+
+The **Verify yourself** command queries the sending node. A released payment normally appears as Failed. Check the spendable balance too. Shared-wallet users need the operator to run this command. A public ledger entry is an assertion by the operator.
+
+### Pay from your own fnn node
+
+On your private ticket choose **Fiber node → Check before paying**. This checks the hub invoice and available space at that instant. Only your sending node knows its route. Select the correct testnet RPC endpoint and append `--dry-run true` to preview routing and fees. If you already attempted a payment, check its status before sending anything else.
+
+Copy **one** command from the ticket. These fnn 0.10.1 examples use the minimum 9,600,000 ms final delta. The ticket calculates the actual limit and substitutes the invoice. The cap is 1,000,000 shannons (0.01 CKB).
+
+```sh
+# Direct channel to hub (+4 h)
+fnn-cli payment send_payment --invoice <invoice> --tlc-expiry-limit 24000000 --max-fee-amount 1000000
+# Via one router (+8 h)
+fnn-cli payment send_payment --invoice <invoice> --tlc-expiry-limit 38400000 --max-fee-amount 1000000
+```
+
+These are upper bounds for direct and Bottle-like routes. They do not select a path. Other hop policies or additional routers can exceed the budget.
+
+## Check a receipt
+
+Open **Public ledger** on a ticket to find its hash, or paste at least six hex digits into the RSVP ledger, with or without `0x`. A prefix may match several rows. Compare the full hash and status with `fnn-cli payment get_payment --payment-hash <hash>` on the sending node. A cancelled hold usually shows Failed and restores the balance. A settled no-show shows Success. Other failures also show Failed, so inspect the invoice and balance before drawing conclusions.
+
+For a forfeited shared-wallet payment, the ledger can also show the preimage already revealed to the payer. The browser checks its SHA-256 hash. A match confirms that the two values belong together. It cannot establish who received the funds. Receipts are optional and external payers must check their own nodes.
+
+Click **Verify ledger signature** to verify the event, Ed25519 signature and every supplied receipt against the displayed rows. The short fingerprint identifies the supplied public key. This cannot establish freshness or the operator’s identity. For an independent check, download the signed snapshot or request `GET /api/events/{id}/ledger.json`. Check the event ID and run `npm run verify -- showup-ledger.json`. The public signing key is available at `GET /api/ledger-key`. Set `SHOWUP_LEDGER_KEY` to an independently trusted base64 public key to require a specific signer. Without a pin, verification only checks consistency with the key in the file. See [the trust model](../THREAT_MODEL.md) for what this establishes.
+
+## What happens if the engine stops?
+
+Automatic return after engine exit has not been verified. The invoice deadline is a settlement policy boundary. A Received payment has a separate channel expiry. The ticket shows observed incoming and demo payer TLC expiries when available. External payers should check their own outgoing channel. Offline recovery may require a force-close, fees and additional time.
+
+Invoice expiry in seconds and the minimum final delta in milliseconds cover event end plus two hours, with a 160-minute floor. The delta starts at payment. Fiber adds privacy padding and forwarding time. ShowUp reserves two days below the 14-day protocol ceiling and limits demo sends to the requested delta plus 4 hours direct or 8 hours via Bottle. Other routes may need more time. The watcher stops new settlements at least 15 minutes before the invoice deadline.
+
+The [direct probe and recovery procedure](FAILSAFE.md) document an **unresolved timeout**. On 2026-12-14 the engine exited at 05:00:34 UTC. At 08:43:36 UTC the channel was ready, the invoice Received and the payer Inflight with 498 of 499 CKB spendable. The hold survived the 07:40:34 invoice deadline. The archive ends before the 11:40:34 TLC expiry. It establishes neither a natural refund nor whether a force-close was needed. The [27-hour and 75-hour Bottle probes](LONG_HOLD.md) tested acceptance followed by immediate cancellation.
+
+## Reading the dashboard
+
+The organiser sees recent Fiber calls for this event, with the last sample for each hash, node, method and outcome. Latency measures one RPC, while the door refund timer includes the watcher and hub acknowledgement. The temporary log keeps about 2,048 calls across events and resets on restart. Only the organiser sees the feed. Door staff see cancellation latency on the scan result.
+
+Hub liquidity estimates available inbound CKB across ready channels, subtracting pending incoming amounts. It refreshes every ten seconds independently of the watcher. An amber warning means the total falls short of the remaining seats at the advertised deposit. Passing this check cannot guarantee a route or reserve capacity. The local creation form also shows the estimate. Hosted mode requires an organiser link.
+
+## Verification and operations
+
+- `npm run check` checks TypeScript. `npm test` runs isolated engine, RPC and HTTP regressions.
+- `npm run browser` uses installed Chrome, a simulated camera and a live 1 test CKB direct refund. Set SHOWUP_MOCK_FIBER=1 for an isolated browser run.
+- `npm run e2e` updates [E2E.md](../E2E.md) with real HTTP, channel and ledger checks. **Bob spends 1 test CKB plus fees.** Keep other channel balances stable. Bottle must be the only common router. The default identity check uses the tested Bottle fingerprint. Set BOTTLE_PUBKEY to pin another verified Bottle identity.
+- The watcher runs every 600 ms when idle. Run one process per database. Preserve the private data directory across restarts. SHOWUP_DATA defaults to `data`. Keep separate backups of the database and engine key. The engine refuses to replace a missing key.
+- Default mode is localhost only and assumes trusted users. See [the capped demo guide](../DEPLOY.md) before considering a hosted instance. [Round two results](../IMPROVE2.md) and [current status](../STATUS.md) describe coverage and limitations.
