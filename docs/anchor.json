@@ -13,5 +13,24 @@
   "event": "hNthA7QpqnklHcNR3ZsHj0pY5Q4xEokQ",
   "sequence": 2,
   "head": "8475763ac091bd0d98695742ceb42fbe6fcb6601be4287891380c80990972391",
-  "commitment": "0x87ad99c079c6a4493cad254f29ba283cbf8a71ce635bb976044f63d64aa63cdd"
+  "commitment": "0x87ad99c079c6a4493cad254f29ba283cbf8a71ce635bb976044f63d64aa63cdd",
+  "fundingIndex": 0,
+  "mock": {
+    "network": "ckb_testnet",
+    "genesis": "0x10639e0895502b5688a6be8cf69460d76541bfa4821629d86d62ba0aae3f9606",
+    "faucetClaim": 709699,
+    "fundingTx": "0x0e13946373fb82ecf1537cba8bfad030b7a90cda95513059e535238d314a9cc3",
+    "fundingIndex": 1,
+    "feeShannons": 1000,
+    "tx": "0xd74611e20e9e27fc25fc09c48b85bc48f7c41851532006569e852f4c31dc1fb8",
+    "outputIndex": 0,
+    "event": "2b1f6690dfb8b2d2942dbc098cec5a84",
+    "sequence": 2,
+    "head": "3f9fe741d7146a340e6dd7d1cdd11ca15013c629ccf16cddaccb40ca1da2bdf1",
+    "commitment": "0xfb36bac6a10ed6fb5b2f47bab5c5b6d2c6499906e9d458eac41347b579a06465",
+    "block": 23384827,
+    "blockTime": "2026-12-14T13:23:53.605Z",
+    "blockHash": "0xd57563f38c88b75cfa87e039cf3f7f779850752eafa71ca2a95dc29c2771e907",
+    "txIndex": 6
+  }
 }

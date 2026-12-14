@@ -1,10 +1,35 @@
 // Read-only check of the archived testnet commitment. Never accepts a wallet.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import record from "../docs/anchor.json" with { type: "json" };
+import { testnet } from "../fiber.ts";
+import {
+  anchor,
+  headHash,
+  verifyLedger,
+  verifyExtension,
+} from "../verify-ledger.ts";
+import type { Head } from "../ledger.ts";
+import { readFileSync } from "node:fs";
+import archive from "../docs/anchor.json" with { type: "json" };
 
 type Read = (method: string, params: string[]) => Promise<any>;
-export async function checkAnchor(read: Read) {
+type Record = typeof archive.mock;
+
+export async function matchRecord(snapshot: Head, record: Record) {
+  await verifyLedger(snapshot);
+  assert.equal(snapshot.payload.simulated, true);
+  assert.equal(record.network, "ckb_testnet");
+  assert.equal(record.genesis, testnet);
+  assert.equal(record.event, snapshot.payload.event);
+  assert.equal(record.sequence, snapshot.payload.seq);
+  assert.equal(record.head, await headHash(snapshot));
+  assert.equal(record.commitment, "0x" + (await anchor(snapshot)));
+  assert.equal(record.outputIndex, 0);
+  assert.match(record.tx, /^0x[a-f0-9]{64}$/);
+}
+export async function checkAnchor(read: Read, record: Record = archive) {
+  assert.equal(record.network, "ckb_testnet");
+  assert.equal(record.genesis, testnet);
   const { event, sequence, head, commitment } = record;
   const hash = createHash("sha256")
     .update(`showup:anchor:v1:${event}:${sequence}:${head}`)
@@ -23,10 +48,16 @@ export async function checkAnchor(read: Read) {
   assert.equal(tx.hash, record.tx);
   assert.equal(tx.inputs.length, 1);
   assert.equal(tx.inputs[0].previous_output.tx_hash, record.fundingTx);
+  assert.equal(
+    tx.inputs[0].previous_output.index,
+    "0x" + record.fundingIndex.toString(16),
+  );
+  assert.equal(record.outputIndex, 0);
+  assert.equal(BigInt(tx.outputs[0].capacity), 10000000000n);
   assert.equal(tx.outputs_data[record.outputIndex], commitment);
 }
 
-if (import.meta.main) {
+export async function online(record: Record) {
   for (const endpoint of [
     "https://testnet.ckbapp.dev/",
     "https://testnet.ckb.dev/",
@@ -43,7 +74,7 @@ if (import.meta.main) {
       const data = await r.json();
       assert.ok(data.result, endpoint + " missing " + method + " result");
       return data.result;
-    });
+    }, record);
     console.log(
       endpoint,
       "· testnet block",
@@ -54,4 +85,25 @@ if (import.meta.main) {
       record.commitment,
     );
   }
+}
+
+if (import.meta.main) {
+  const load = (name: string) =>
+    JSON.parse(
+      readFileSync(
+        new URL("../docs/story/" + name + ".json", import.meta.url),
+        "utf8",
+      ),
+    );
+  const final = load("anchored");
+  console.log(await verifyExtension(load("opening"), final));
+  await matchRecord(final, archive.mock);
+  assert.equal(archive.mock.fundingTx, archive.tx);
+  assert.equal(archive.mock.fundingIndex, 1);
+  console.log("Direct run · private snapshot · commitment only");
+  await online(archive);
+  console.log(
+    "Public simulated story · signatures, receipts, head and commitment verified",
+  );
+  await online(archive.mock);
 }

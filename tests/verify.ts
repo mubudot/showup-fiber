@@ -55,6 +55,13 @@ function matchOutput(path: string, commitment: string) {
 try {
   const args = process.argv.slice(2);
   const expected = takeOption(args, "--anchor")?.replace(/^0x/i, "");
+  const recordFile = takeOption(args, "--anchor-record");
+  const live = args.indexOf("--online");
+  if (live >= 0) {
+    if (!recordFile)
+      throw new ContinuityError("--online requires --anchor-record.");
+    args.splice(live, 1);
+  }
   const txFile = takeOption(args, "--ckb-tx-file");
   if (expected !== undefined && !/^[\da-f]{64}$/i.test(expected))
     throw new ContinuityError(
@@ -74,6 +81,21 @@ try {
   );
   for (let i = 1; i < docs.length; i++)
     console.log(await verifyExtension(docs[i - 1], docs[i]));
+  if (recordFile) {
+    const { matchRecord, online } = await import("./anchor.ts");
+    const { mock } = JSON.parse(readFileSync(recordFile, "utf8"));
+    try {
+      await matchRecord(snapshot, mock);
+    } catch {
+      throw new ContinuityError("Public mock anchor record mismatch.");
+    }
+    console.log(
+      "Mock checkpoint matches record · " +
+        mock.tx +
+        (live < 0 ? " · chain inclusion unchecked" : ""),
+    );
+    if (live >= 0) await online(mock);
+  }
   if (snapshot.payload.version === 3 || expected || txFile) {
     const value = await anchor(snapshot);
     if (expected && expected.toLowerCase() !== value)
