@@ -56,7 +56,13 @@ export function inspect(label: string, text: string) {
   for (const [kind, pattern] of Object.entries(patterns))
     if (pattern.test(text)) throw Error(label + " contains possible " + kind);
   for (const [value] of text.matchAll(/(?<![\w:])[a-f\d:]{2,39}(?![\w:])/gi))
-    if (value.includes(":") && isIPv6(value))
+    // Compressed image streams routinely contain short runs like "::".
+    // Frame text, unlike printable runs in binary media, has no length floor.
+    if (
+      value.includes(":") &&
+      isIPv6(value) &&
+      (label !== "media" || value.length >= 7)
+    )
       throw Error(label + " contains possible address");
   for (const [value] of text.matchAll(/(?<![\da-f])[\da-f]{64}(?![\da-f])/gi))
     if (!curve.has(value) && !(label === "js" && published.has(value)))

@@ -261,3 +261,26 @@ test("release copy distinguishes the hosted guide, private run and public testne
   assert.ok(read("docs/OPERATIONS.md").includes("Regenerate all eight"));
   assert.ok(readFileSync("docs/screenshots/report.png").length > 0);
 });
+
+test("captioned pitch tracks the UI, caption script and scanned media bytes", async () => {
+  const { pitchProof, shots, checkFrame, scanMedia } =
+    await import("./pitch-proof.ts");
+  assert.equal(shots.length, 29);
+  assert.deepEqual(
+    shots
+      .map((s) => s.start)
+      .filter((n) => [0, 12, 34, 54, 73, 96, 108, 125, 147].includes(n)),
+    [0, 12, 34, 54, 73, 96, 108, 125, 147],
+  );
+  for (const { title, caption } of shots) checkFrame(title + "\n" + caption);
+  assert.throws(() => checkFrame("#door/" + "x".repeat(32)));
+  assert.throws(() => checkFrame("0x" + "a".repeat(64)));
+  assert.ok(readFileSync("docs/demo.gif").length < 1000000);
+  assert.deepEqual(
+    pitchProof(),
+    JSON.parse(readFileSync("docs/pitch.json", "utf8")),
+    "Run npm run record:pitch after changing the UI or captions",
+  );
+  for (const name of ["dashboard", "report"])
+    scanMedia("docs/screenshots/" + name + ".png");
+});

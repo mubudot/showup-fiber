@@ -8,11 +8,11 @@ Free RSVPs leave organisers guessing how many guests will show up. A Fiber hold 
 
 **[Try the full app now](https://showup-fiber.pages.dev/)** · Simulated wallets · [Replay three testnet runs](https://showup-fiber.pages.dev/#replay). Offline with Node 24, run `npm ci && npm run build:disk`, then open `dist/showup.html` directly in a browser. Or download the [lite tour](docs/showup.html).
 
-| [Live testnet · fnn 0.10.1](docs/LIVE.md) · simulated camera | Simulated Fiber · full walkthrough |
+| [Live testnet · fnn 0.10.1](docs/LIVE.md) · simulated camera | Simulated Fiber · [2:40 captioned tour](docs/demo.webm) |
 | --- | --- |
-| [<img src="docs/live.gif" width="360" alt="Live node panel, door result and refund">](docs/live.webm) | [<img src="docs/demo.gif" width="360" alt="Simulated Fiber ticket, door scan and refund">](docs/demo.webm) |
+| [<img src="docs/live.gif" width="360" alt="Live node panel, door result and refund">](docs/live.webm) | [<img src="docs/demo.gif" width="360" alt="Guided workshop, payout, report, tamper check and archived replay">](docs/demo.webm) |
 
-**Live** uses testnet funds and a simulated camera. **Simulated Fiber** uses local balances that reset on reload in both disk demos.
+**Live** uses testnet funds and a simulated camera. The [offline pitch](docs/DEMO_VIDEO.md) labels the simulation and archived testnet runs. Rebuild with `npm run record:pitch`.
 
 [<img src="docs/screenshots/pass.png" height="154" alt="Simulated pass"> <img src="docs/screenshots/door.png" height="154" alt="Simulated door"> <img src="docs/screenshots/dashboard.png" height="154" alt="Simulated dashboard">](docs/OPERATIONS.md#from-rsvp-to-close)
 

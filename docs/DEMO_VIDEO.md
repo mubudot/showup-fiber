@@ -1,49 +1,60 @@
 # ShowUp demo video · 2 minutes 40 seconds
 
-Follow one guest from a free RSVP to a released deposit, then follow the money for the guest who never arrived. Use the full offline app for the actions. Cut to two dated testnet records for evidence. All narration below is ready to read aloud.
+[Watch the captioned WebM](demo.webm) · [README cut](demo.gif) · [Try the hosted guide](https://showup-fiber.pages.dev/)
 
-**One-click demo** · [Open the full simulation](https://showup-fiber.pages.dev/). The hosted file passed the [privacy and byte checks](../SHIP1.md). Use this link on the closing card. Keep the local files for an offline take.
+## Reproduce the offline recording
 
-## Screen-recording plan
+Use Node 24, installed Chrome, FFmpeg and the locked dependencies (`npm ci` before going offline). Run `npm run record:pitch` from the repository root. The recorder builds `dist/showup.html`, drives it offline at 1280 × 720 CSS pixels with 1.5× device scale, and composes 1920 × 1080 frames. The captions below set the shot order and timing. The WebM is silent. Use the optional narration below for a live presentation.
 
-**Frame.** Capture the browser content at 1920 × 1080, 30 fps, 16:9. Use a 1280 × 720 CSS viewport at 150% zoom. Crop to the active panel for close-ups. Leave the mode label visible, hold each result for two seconds and place captions clear of the amounts. Hide the address bar, link previews, desktop, notifications and terminal prompt. Keep private links, QR contents, raw invoices, full signer keys and preimages out of frame.
+Browser requests beyond the local document, console errors and page errors fail the recording. QR payloads are masked. Receipts remain collapsed. Only published hashes appear in the replay. The guide uses fresh simulated balances. The verifier uses [a different, public mock checkpoint](story/anchored.json). Its [testnet output](https://pudge.explorer.nervos.org/transaction/0xd74611e20e9e27fc25fc09c48b85bc48f7c41851532006569e852f4c31dc1fb8) can be checked online with `npm run verify:anchor`. The browser compares a bundled record offline.
 
-**Prepare off camera.** Use Node 24 and current Chrome. From the repository root, run `npm ci` if dependencies are missing. Then run these commands in order.
+The [hosted release](../SHIP1.md) predates the local **Verify a ledger** page and report changes. The closing URL offers the five-step guide. The recorder never opens that URL or contacts a node.
 
-```sh
-npm run browser:tour
-npm run browser:disk
-git show HEAD:E2E.md
-git show HEAD:docs/STORY.md | sed '/^## Reproducible simulation/,$d'
-```
+## Captions
 
-The browser checks exercise both files offline. The disk check rebuilds the full app. Prepare the two report excerpts in separate panes with line wrap enabled. The last command stops before the simulated table. Enlarge the matching balance rows and payment hashes. The only terminal commands to show in the edit are the two `git show` lines above.
+| Start | Shot | On-screen caption |
+| --- | --- | --- |
+| 00:00 | How many guests will show up? | A free RSVP shows interest. A Fiber hold reserves a seat. Follow the five steps with Alice and Bob. |
+| 00:06 | Save the opening checkpoint | This signature covers the first ledger. Confirm the signer independently before trusting it. |
+| 00:12 | A free RSVP | Visitor joins the list. No wallet or payment is needed to register. |
+| 00:17 | Interested | To reserve a chair, Visitor asks for a 1 CKB deposit invoice. |
+| 00:22 | Lock a seat | Visitor chooses Alice’s direct demo wallet. The hub receives a payment hash. ShowUp keeps the preimage. |
+| 00:28 | One confirmed seat | The hub reports Received before the start. Visitor now has a private door ticket. |
+| 00:34 | At the door | Staff can search by alias or scan a ticket. They confirm Visitor’s arrival. |
+| 00:39 | Visitor checked in | cancel_invoice releases the hold. No second payment is needed. |
+| 00:44 | The balance returns | Alice’s wallet recovers 1 CKB. The payer can see Failed when cancellation succeeds. |
+| 00:49 | Alice arrives too | Step 1 of 5 is complete. Only Bob still has a deposit at stake. |
+| 00:54 | Advance to the end | Step 2 brings the workshop to its scheduled end. Three guests checked in. Bob did not. |
+| 00:59 | Close the event | Step 3 settles Bob’s hold. The hub collects 1 CKB and still owes the workshop fund. |
+| 01:06 | Bob → Bottle → hub | Bob forfeits 1 CKB and pays a separate routing fee of 0.001 CKB. |
+| 01:13 | Record the payout | Step 4 adds a simulated receipt. On testnet the operator must pay the fund separately. |
+| 01:18 | Verify the ledger | Step 5 checks the signature, history and both receipt hashes. This workshop has no on-chain anchor. |
+| 01:23 | Give the organiser a copy | Print the close report or download the exact signed snapshot behind these totals. |
+| 01:28 | A separate public example | Reproducible mock · CKB testnet block 23,384,827 · output 0 · npm run verify:anchor |
+| 01:32 | Change one number | Adding 1 CKB to the signed deposit breaks the signature. The anchor match disappears. |
+| 01:36 | A second workshop | Only two guests locked deposits. This session requires three. |
+| 01:42 | Nobody forfeits | The minimum was missed. Both holds are cancelled, including the one routed through Bottle. |
+| 01:48 | Via Bottle · 14 Dec 2026 | HTTP run at 05:06 UTC. Alice’s direct hold came back in full. |
+| 01:53 | The routed hold | Bob’s spendable balance drops from 497.998 to 496.997 CKB, including the routing fee. |
+| 01:59 | Follow the payment hash | The same hold settles at close. The hub gains 1 CKB. Bob’s spendable balance stays unchanged. |
+| 02:05 | Direct payout · 14 Dec 2026 | A separate browser run used simulated camera input and real Fiber testnet payments. |
+| 02:11 | The second guest missed check-in | Both guests used the same direct wallet. The hub collected the second deposit. |
+| 02:17 | An operator paid the fund | Alice stood in for the fund. Both balances returned to their starting values. |
+| 02:23 | A private checkpoint | Later CKB testnet anchor · block 23,384,279 · output 0. The direct snapshot stays private. |
+| 02:27 | What a signature cannot prove | The operator controls settlement. Staff can refuse scans. A signature cannot prove attendance or who owns the fund. |
+| 02:33 | showup-fiber.pages.dev | Try the five steps. Check Alice in → Leave Bob unscanned → Verify the ledger → Open Event report. |
 
-**Open the shots.** These shell commands use local file URLs from the same repository root. Open each off camera and switch by tab. Keep the app in one tab for the entire take. Reloading it resets the workshop and signer.
-
-```sh
-google-chrome --new-window "file://$PWD/dist/showup.html"
-google-chrome "file://$PWD/docs/screenshots/live-receipt.png"
-google-chrome "file://$PWD/docs/screenshots/live-story.png"
-```
-
-**Capture order.** First take the interactive sequence through 01:48 in one pass. Start on the seeded Dashboard. Comet has already checked in, Alice and Bob have locked seats and Nova has a free RSVP. Add just one new guest, Visitor. Then capture the report excerpts and stills. Finish with a fresh take of the [full hosted app](https://showup-fiber.pages.dev/) and its five-step guide.
-
-**Replay cutaways** · At 01:48, choose **Testnet replay** in the full disk app, then **Via Bottle** → **Bob locked via Bottle** → **Next step**. At 02:05, choose **Direct payout** and jump to **Manual payout recorded**. Keep the **Archived testnet** badge visible. Cut to the corresponding report or still in each segment. [The hosted replay](https://showup-fiber.pages.dev/#replay) uses the same observations. Four seconds per step is the playback pace. The HTTP times are measured durations.
-
-**Anchor insert** · During the payout still at 02:24, add a caption reading “Later CKB testnet anchor · block 23,384,279 · output 0”. The [transaction record](anchor.json) binds the private direct run’s sequence-2 commitment. During the earlier checklist shot, caption the separate [public mock](story/anchored.json) “Reproducible mock · CKB testnet block 23,384,827 · output 0 · npm run verify:anchor”. Its [transaction](https://pudge.explorer.nervos.org/transaction/0xd74611e20e9e27fc25fc09c48b85bc48f7c41851532006569e852f4c31dc1fb8) covers the fixture alone. The on-screen workshop starts with fresh keys. Keep this distinct from the three off-chain Fiber payment hashes. Show the command as a caption during the offline take. Viewers can run it online to check both commitments, fees and output locks. Only show a verified result if both RPCs confirm it.
-
-## Timed script
+## Optional spoken script
 
 ### 00:00–00:12 · How many seats are taken?
 
-**Screen** · Title over **Fiber Builders Night**. Keep **Simulated Fiber** on screen. Point to the dashboard seat count. Scroll to **Verify ledger signature**, click once and wait for **First verified head**.
+**Screen** · Start on **Fiber Builders Night**. Keep **Simulated Fiber** on screen. Point to the dashboard seat count. Scroll to **Verify ledger signature**, click once and wait for **First verified head**.
 
 **Narration** · “A full signup list can still leave empty chairs. ShowUp lets a workshop host count confirmed seats. We're using simulated Fiber here. I'll save the opening ledger checkpoint for comparison.”
 
 ### 00:12–00:34 · Turn interest into a seat
 
-**Screen** · **RSVP** → enter `Visitor` under **Door alias** → **RSVP for free**. Pause on **Interested**. Click **Get deposit invoice**, then **Alice · direct**. Frame **Locked** and mask the QR. Overlay `preimage → SHA-256 → payment_hash`.
+**Screen** · **RSVP** → enter `Visitor` under **Door alias** → **RSVP for free**. Pause on **Interested**. Click **Get deposit invoice**, then **Alice · direct**. Frame **Locked** and mask the QR. Keep the invoice hidden.
 
 **Narration** · “Visitor can register for free. To reserve a seat, they lock one CKB using the direct demo wallet. ShowUp gives the hub a payment hash and keeps the secret that could settle the invoice. A seat counts once the hub reports Received before the start, with room left.”
 
@@ -61,7 +72,7 @@ google-chrome "file://$PWD/docs/screenshots/live-story.png"
 
 ### 01:13–01:36 · Check what changed
 
-**Screen** · **Dashboard** → **Record payout** → confirm **Record payout**. Use the guide’s last **Go** → **Verify ledger signature** on Dashboard. Pause on **Signature valid**, **Chain extended**, **Receipts verified · 1/1** and **Manual payout preimage verified**. Keep **Unconfirmed signer** visible. Open **Event report** and frame the [print and signed download controls](screenshots/report.png). Choose **Back to dashboard**.
+**Screen** · **Dashboard** → **Record payout** → confirm **Record payout**. Use the guide’s last **Go** → **Verify ledger signature** on Dashboard. Pause on **Signature valid**, **Chain extended**, **Receipts verified · 1/1** and **Manual payout preimage verified**. Keep **Unconfirmed signer** visible. Open **Event report** and frame the [print and signed download controls](screenshots/report.png). Choose **Back to dashboard**. Open **Verify a ledger**, load the public example and try changing the deposit by one.
 
 **Narration** · “Record payout adds a simulated receipt. No money moves here. On testnet, the operator pays the fund separately. Now the browser checks a real signature, links this update to our opening checkpoint and checks both receipt hashes. Print the totals and check the signed download against a trusted signer.”
 
@@ -73,19 +84,19 @@ google-chrome "file://$PWD/docs/screenshots/live-story.png"
 
 ### 01:48–02:05 · Show the routed payment record
 
-**Screen** · Replace the simulation badge with **Archived testnet · HTTP · 14 Dec 2026 · 05:06 UTC**. Show `git show HEAD:E2E.md`. Highlight [Bob via Bottle](../E2E.md), his spendable balance of 497.998 → 496.997 CKB and the full **Forfeited** hash beginning `0x713460f8`. Keep the direct return visible above it.
+**Screen** · Replace the simulation badge with **Archived testnet · HTTP · 14 Dec 2026 · 05:06 UTC**. Choose **Via Bottle** in **Testnet replay**. Highlight [Bob via Bottle](../E2E.md), his spendable balance of 497.998 → 496.997 CKB and the full **Forfeited** hash beginning `0x713460f8`. Show the direct return first.
 
 **Narration** · “Here are the recorded testnet results. Alice's direct hold came back in full. Bob's payment went through Bottle. The hub gained one CKB, and the difference in Bob's balance includes the routing fee. Both channel ends matched the ticket's payment hash.”
 
 ### 02:05–02:27 · Show the direct round trip
 
-**Screen** · Label **Separate testnet event · 10:15–10:18 UTC · simulated camera**. Show the filtered [story log](STORY.md#payment-hashes-and-observations-utc) from the second command. Cut to the [guest receipt](screenshots/live-receipt.png) and [payout verification](screenshots/live-story.png). Highlight the return to 499 CKB and the log's payout acceptance at 10:18:02.526 UTC.
+**Screen** · Label **Separate testnet event · 10:15–10:18 UTC · simulated camera**. Choose **Direct payout**. Step through the [door release, no-show and manual receipt](STORY.md#payment-hashes-and-observations-utc). Highlight the return to 499 CKB and the log's payout acceptance at 10:18:02.526 UTC.
 
 **Narration** · “This separate browser test used one direct wallet for both guests. The camera was simulated. The payments ran on Fiber testnet. After the door release and a no-show settlement, an operator paid Alice as the stand-in fund. The dashboard checked that payment, and both channel balances returned to where they started.”
 
 ### 02:27–02:40 · Give the judge the controls
 
-**Screen** · Open [showup-fiber.pages.dev](https://showup-fiber.pages.dev/) off camera. Show **Simulated Fiber**, **1 minute · 5 steps** and **Go**. End card reads **showup-fiber.pages.dev · Check Alice in → Verify ledger → Event report**.
+**Screen** · Reload the local guide. Invite judges to https://showup-fiber.pages.dev/ for the 5 steps. Show **Simulated Fiber**, **1 minute · 5 steps** and **Go**. End card reads **showup-fiber.pages.dev · Check Alice in → Leave Bob unscanned → Verify the ledger → Open Event report**.
 
 **Narration** · “The operator still controls settlement. A signature can't prove who attended or who owns the fund. Try the five steps yourself. Check in Alice, leave Bob unscanned and verify the result.”
 
@@ -93,18 +104,18 @@ google-chrome "file://$PWD/docs/screenshots/live-story.png"
 
 - **Live node unavailable** · The entire plan works offline once built. Keep the dated [HTTP report](../E2E.md) and [browser report](STORY.md) on screen as archived observations. The [12-second clip](live.webm) contains three stills of the direct check-in with a simulated camera. It can replace the receipt shot. Never present a replay as a fresh payment.
 - **Full disk app unavailable** · Open `file://$PWD/docs/showup.html` as the lite fallback. Use the [one-minute path](../SUBMISSION.md#how-a-judge-can-try-it-in-one-minute) at a slower pace. Follow Alice and Bob only. Use **Minimum** for the second event. Replace the checkpoint narration with “The tour verifies a real signature over simulated payments.” Omit the camera, chain extension, report and full-app checklist shots.
-- **Rehearsal boundary** · Use only the offline commands above. Skip live RPC scripts, evidence regeneration and automatic recording. No node, payment, publication or upload is needed.
+- **Rehearsal boundary** · Use only the offline commands above. Skip live RPC scripts and live evidence regeneration. No node, payment, publication or upload is needed.
 
 ## Shot checklist
 
-- [ ] Simulated Fiber badge, starting seat count and first verified checkpoint
-- [ ] Visitor's free RSVP, invoice request and locked seat
-- [ ] Door confirmation, Visitor's release and Alice checked in
-- [ ] Bob alone forfeits, with hub amount and separate routing fee legible
-- [ ] Simulated payout, signature, history, receipt count and signer status
-- [ ] Report controls and separate public mock anchor caption
-- [ ] Second workshop below minimum with two releases
-- [ ] Archived HTTP route, balances and full payment hash
-- [ ] Separate direct browser event, camera disclosure and manual payout
-- [ ] Trust limits and one-click simulation link on the closing card
-- [ ] Review the final crop for private data and check runtime against 02:40
+- [x] Simulated Fiber badge, starting seat count and first verified checkpoint
+- [x] Visitor's free RSVP, invoice request and locked seat
+- [x] Door confirmation, Visitor's release and Alice checked in
+- [x] Bob alone forfeits, with hub amount and separate routing fee legible
+- [x] Simulated payout, signature, history, receipt count and signer status
+- [x] Report controls and separate public mock anchor caption
+- [x] Second workshop below minimum with two releases
+- [x] Archived HTTP route, balances and full payment hash
+- [x] Separate direct browser event, camera disclosure and manual payout
+- [x] Trust limits and one-click simulation link on the closing card
+- [x] Review the final crop for private data and check runtime against 02:40

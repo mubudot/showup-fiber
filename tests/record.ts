@@ -324,7 +324,7 @@ try {
   ] as const) {
     const bytes = statSync(dir + "/" + name).size;
     assert.ok(bytes > 0 && bytes < limit);
-    copyFileSync(dir + "/" + name, "docs/" + name);
+    copyFileSync(dir + "/" + name, "dist/" + name);
     console.log(name, bytes, "bytes");
   }
 } finally {

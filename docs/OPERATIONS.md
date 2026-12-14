@@ -163,7 +163,7 @@ Hub liquidity estimates available inbound CKB across ready channels, subtracting
 - Run `npm run browser:tour` and `npm run browser:disk` for the two offline paths. Rebuild the guided file with `npm run build:tour` after editing the tour or verifier.
 - Expand **Checkpoint commitment** after verifying a signature. Check an independently obtained value for that event and sequence, or use `npm run verify -- snapshot.json --anchor <hex>`. No publication happens automatically. For a gap exceeding 256 sequences, compare consecutive signed downloads in order with the CLI. The browser retains its old checkpoint.
 
-- Regenerate the simulated walkthrough with `npm run record` using installed Chrome and FFmpeg.
+- Regenerate the [captioned pitch](DEMO_VIDEO.md) with `npm run record:pitch` using installed Chrome and FFmpeg. The older camera rehearsal (`npm run record`) writes to `dist/`.
 - `npm run check` checks TypeScript. `npm test` runs isolated engine, RPC and HTTP regressions.
 - `npm run browser` uses installed Chrome, a simulated camera and a live 1 test CKB direct refund. Set SHOWUP_MOCK_FIBER=1 for an isolated browser run.
 - `npm run e2e` updates [E2E.md](../E2E.md) with real HTTP, channel and ledger checks. **Bob spends 1 test CKB plus fees.** Keep other channel balances stable. Bottle must be the only common router. The default identity check uses the tested Bottle fingerprint. Set BOTTLE_PUBKEY to pin another verified Bottle identity.
