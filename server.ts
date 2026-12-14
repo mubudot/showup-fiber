@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage } from "node:http";
 import { readFile } from "node:fs/promises";
 import { Engine, Problem } from "./engine.ts";
 import { isIP } from "node:net";
-import { panel } from "./fiber.ts";
+import { dispatch, type Advance } from "./dispatch.ts";
 
 async function body(req: IncomingMessage) {
   if (
@@ -22,65 +22,6 @@ async function body(req: IncomingMessage) {
   } catch {}
   throw new Problem("Invalid JSON.", 400);
 }
-type Advance = (id: string, auth: string) => unknown;
-async function api(
-  engine: Engine,
-  req: IncomingMessage,
-  path: string,
-  advance?: Advance,
-) {
-  const auth =
-    req.headers.authorization?.match(/^Bearer ([\w-]{32})$/)?.[1] ?? "";
-  const [, , resource, id, action, extra] = path.split("/");
-  if (
-    req.method === "POST" &&
-    /^\/api\/events\/[\w-]{32}\/door\/rotate$/.test(path)
-  ) {
-    await body(req);
-    return engine.rotateDoor(id, auth);
-  }
-  if (extra !== undefined) throw new Problem("Unknown route.", 404);
-  if (req.method === "GET") {
-    if (path === "/api/inbound") return { inbound: await engine.inbound() };
-    if (path === "/api/nodes") return panel(engine.rpc);
-    if (path === "/api/ledger-key") return { publicKey: engine.ledgerKey };
-    if (resource === "events" && id) {
-      if (!action) return engine.event(id);
-      if (action === "ledger") return engine.ledger(id);
-      if (action === "ledger.json") {
-        const seq = new URLSearchParams(req.url!.split("?")[1]).get("seq");
-        if (seq === null) return engine.signedLedger(id);
-        if (!/^[1-9]\d*$/.test(seq) || !Number.isSafeInteger(Number(seq)))
-          throw new Problem("Invalid sequence.", 400);
-        return engine.signedLedger(id, Number(seq));
-      }
-      if (action === "inbound") {
-        engine.event(id, auth);
-        return { inbound: await engine.inbound() };
-      }
-      if (action === "manage") return engine.roster(id, auth, true);
-      if (action === "roster") return engine.roster(id, auth);
-    }
-    if (path === "/api/ticket") return engine.ticket(auth);
-  } else if (req.method === "POST") {
-    const input = await body(req);
-    if (path === "/api/events") return engine.create(input);
-    if (resource === "events" && id) {
-      if (action === "rsvp") return engine.register(id, input.name);
-      if (action === "check") return engine.check(id, auth, input.qr);
-      if (action === "advance" && advance) return advance(id, auth);
-      if (action === "payout")
-        return engine.recordPayout(id, auth, input.invoice);
-      if (action === "close") return engine.close(id, auth);
-    }
-    if (path === "/api/ticket/confirm") return engine.confirm(auth);
-    if (path === "/api/ticket/preflight") return engine.checkPayment(auth);
-    if (path === "/api/ticket/pay") return engine.pay(auth, input.wallet);
-    if (path === "/api/ticket/withdraw") return engine.withdraw(auth);
-  }
-  throw new Problem("Unknown route.", 404);
-}
-
 function limiter() {
   let minute = -1;
   const counts = new Map<string, number>();
@@ -180,12 +121,22 @@ export function app(
         return;
       }
       if (path.startsWith("/api/")) {
+        if (req.method !== "GET" && req.method !== "POST")
+          throw new Problem("Unknown route.", 404);
         if (hosted) {
           if (path === "/api/nodes" || path === "/api/inbound")
             throw new Problem("Private node panel.", 403);
           limit(req, path);
         }
-        const result = await api(engine, req, path, advance);
+        const auth =
+          req.headers.authorization?.match(/^Bearer ([\w-]{32})$/)?.[1] ?? "";
+        const result = await dispatch(
+          engine,
+          req.url!,
+          auth,
+          req.method === "POST" ? await body(req) : undefined,
+          advance,
+        );
         res.end(JSON.stringify(result));
         if (req.method === "POST") void sweep();
         return;

@@ -93,6 +93,7 @@ for (const hosted of [false, true])
       path: string,
       body?: object,
       headers: Record<string, string> = {},
+      method = body ? "POST" : "GET",
     ) =>
       new Promise<number>((resolve, reject) => {
         const req = request(
@@ -100,7 +101,7 @@ for (const hosted of [false, true])
             hostname: "localhost",
             port: address.port,
             path: "/api/" + path,
-            method: body ? "POST" : "GET",
+            method,
             headers: {
               host,
               "content-type": "application/json; charset=utf-8",
@@ -128,6 +129,7 @@ for (const hosted of [false, true])
     );
     const { id, door, owner } = e.create(input);
     const headers = { authorization: "Bearer " + door };
+    assert.equal(await send("events/" + id, undefined, {}, "PUT"), 404);
     assert.equal(
       await send("events/" + id + "/roster", undefined, headers),
       200,
