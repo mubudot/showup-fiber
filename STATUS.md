@@ -1,4 +1,4 @@
-# ShowUp status · 2026-12-14
+# ShowUp status · 2026-12-15
 
 ## Verified
 

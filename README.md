@@ -8,9 +8,9 @@ RSVP for free. Lock a Fiber deposit to reserve a seat. **At the door**, `cancel_
 
 For the latest full app, use Node 24 and run `npm ci && npm run build:disk`. Open `dist/showup.html` in Chrome. Choose **Verify a ledger** to test a signed example offline.
 
-| [Live testnet · fnn 0.10.1](docs/LIVE.md) · simulated camera | Simulated Fiber · [2:40 captioned tour](docs/demo.webm) |
+| [Live testnet · fnn 0.10.1](docs/LIVE.md) · simulated camera | Simulated Fiber · [2:40 continuous tour](docs/demo.webm) |
 | --- | --- |
-| [<img src="docs/live.gif" width="360" alt="Live node panel, door result and refund">](docs/live.webm) | [<img src="docs/demo.gif" width="360" alt="Guided workshop, payout, report, tamper check and archived replay">](docs/demo.webm) |
+| [<img src="docs/live.gif" width="360" alt="Live node panel, door result and refund">](docs/live.webm) | [<img src="docs/demo.gif" width="360" alt="Staff check Visitor in and release the deposit">](docs/demo.webm) |
 
 **Live** uses testnet funds and a simulated camera. The [offline pitch](docs/DEMO_VIDEO.md) labels the simulation and archived testnet runs. Rebuild with `npm run record:pitch`.
 
@@ -77,4 +77,4 @@ The [live payout](docs/STORY.md) moved 1 CKB from the hub to Alice as the stand-
 
 **Why holds?** Fifty captured $10 card payments can cost $29.50 even after refunds at the illustrative US rate. A card authorisation is another option. [Compare costs and pilot assumptions](docs/PITCH.md).
 
-[Operations](docs/OPERATIONS.md) · [Status](STATUS.md) · [Hosting](DEPLOY.md) · [Submission](docs/release/SUBMISSION.md) · [Release evidence](docs/release/SHIP1.md) · [Round 12](FIXES12.md)
+[Operations](docs/OPERATIONS.md) · [Status](STATUS.md) · [Hosting](DEPLOY.md) · [Submission](docs/release/SUBMISSION.md) · [Release evidence](docs/release/SHIP1.md) · [Round 12](FIXES12.md) · [Round 13](FIXES13.md)

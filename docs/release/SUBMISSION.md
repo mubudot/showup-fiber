@@ -153,7 +153,7 @@ I used AI coding assistants to build ShowUp. Claude and Antigravity reviewed the
 
 **Long**
 
-I used AI coding assistants to build ShowUp. Claude and Antigravity reviewed the code. The review notes in docs/reviews/FIXES.md show how I handled findings on late payments and seat limits, with regression tests for each. Claude also reviewed the submission, and Codex helped revise the answers and demo script (docs/release/FIXES_submission.md) and implemented the guided demo, report and anchor checks (docs/release/FIXES_ship2.md). The local verifier and offline pitch are covered in FIXES12.md.
+I used AI coding assistants to build ShowUp. Claude and Antigravity reviewed the code. The review notes in docs/reviews/FIXES.md show how I handled findings on late payments and seat limits, with regression tests for each. Claude also reviewed the submission, and Codex helped revise the answers and demo script (docs/release/FIXES_submission.md) and implemented the guided demo, report and anchor checks (docs/release/FIXES_ship2.md). FIXES12.md covers the local verifier. FIXES13.md documents the continuous offline recording.
 
 ## How a judge can try it in one minute
 
@@ -163,7 +163,7 @@ Open https://showup-fiber.pages.dev/ and follow Go through five steps. Check Ali
 
 **Long**
 
-Watch the 2:40 captioned walkthrough in docs/demo.webm. Rebuild it offline with npm run record:pitch (docs/DEMO_VIDEO.md). The hosted guide predates the local file verifier and report updates.
+Watch the 2:40 captioned screen recording in docs/demo.webm (1080p, 30 fps). Rebuild it offline with npm run record:pitch (docs/DEMO_VIDEO.md). The hosted guide predates the local file verifier and report updates.
 
 Open https://showup-fiber.pages.dev/ for the full simulated app (deployment checks in docs/release/SHIP1.md). For the shorter offline tour, download docs/showup.html and open it locally in Chrome. No installation, wallet or node is needed. Keep the same tab open.
 
