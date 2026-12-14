@@ -579,3 +579,19 @@ test("migration releases legacy late locks and treats old settlement attempts as
     ["cancel_invoice"],
   );
 });
+
+test("host counts separate a paid withdrawal from attendance and unpaid withdrawal", async (t) => {
+  const { engine: e, id, owner, ticket, lock } = setup(t);
+  await lock();
+  e.withdraw(ticket);
+  e.withdraw(e.register(id, "unpaid").ticket);
+  await e.sweep();
+  const { event, stats } = e.roster(id, owner, true);
+  assert.equal(event.count, 0);
+  assert.equal(stats.Tickets, 2);
+  assert.equal(stats.Withdrawn, 1);
+  assert.equal(stats["Withdrawal refunds"], 1);
+  assert.equal(stats["Checked in"], 0);
+  assert.equal(stats["Door refunds"], 0);
+  assert.equal(stats["Other refunds"], 0);
+});

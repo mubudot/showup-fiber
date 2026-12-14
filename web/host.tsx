@@ -23,28 +23,13 @@ import {
 
 type Props = { data: Roster; auth: string; refresh: () => void };
 export function Dashboard({
-  data: { event: e, guests, ledger, door },
+  data: { event: e, guests, ledger, door, stats },
   auth,
   refresh,
 }: Props) {
   const { run, error, busy } = useAction();
   const now = Date.now(),
     until = e.auto_close ?? e.cutoff;
-  const stats = {
-    Tickets: guests.length,
-    Interested: e.interested,
-    Locked: guests.filter((g) => g.status === "Locked").length,
-    "Checked in": guests.filter((g) => g.checked).length,
-    "Door refunds": guests.filter((g) => g.status === "Refunded" && g.checked)
-      .length,
-    Withdrawn: guests.filter((g) => g.status === "Withdrawn" || g.withdrawn)
-      .length,
-    "Other refunds": guests.filter(
-      (g) => g.status === "Refunded" && !g.checked && !g.withdrawn,
-    ).length,
-    Expired: guests.filter((g) => g.status === "Expired").length,
-    Forfeited: guests.filter((g) => g.status === "Forfeited").length,
-  };
   const scanner = link("door/" + e.id + "/" + door);
   const url = link("event/" + e.id);
   return (
@@ -127,6 +112,18 @@ export function Dashboard({
         )}
       </section>
       {error}
+      <details className="card">
+        <summary>Guest list · {guests.length} tickets</summary>
+        {guests.map((g) => (
+          <div className="line entry" key={g.qr}>
+            <b>{g.name}</b>
+            <small>
+              {g.status}
+              {g.checked ? " · Checked in" : g.withdrawn ? " · Withdrawal" : ""}
+            </small>
+          </div>
+        ))}
+      </details>
       <Ledger rows={ledger} />
     </>
   );
@@ -349,7 +346,8 @@ export function Nodes() {
                       <small>
                         Local {c.local} · Remote {c.remote}
                         <br />
-                        Incoming holds {c.incoming} CKB
+                        Incoming holds {c.incoming} CKB · Outgoing holds{" "}
+                        {c.outgoing} CKB
                       </small>
                     </div>
                   ))}

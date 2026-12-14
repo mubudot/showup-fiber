@@ -52,8 +52,9 @@ function Terms({ e, t }: { e: Event; t?: Ticket }) {
         <p>
           {t?.delta && (
             <>
-              Invoice requests at least {Math.ceil(t.delta / 60000)} minutes
-              from payment.{" "}
+              Requested final delta from payment is{" "}
+              {Math.floor(t.delta / 60000)} min {(t.delta % 60000) / 1000}{" "}
+              s.{" "}
             </>
           )}
           {t?.incoming_expiry && (
@@ -175,6 +176,7 @@ function Payment({
         {["Demo wallet", "Fiber node", "Browser (experimental)"].map((name) => (
           <button
             key={name}
+            disabled={browser.busy || busy || submitted}
             aria-pressed={name === mode}
             onClick={() => set(name)}
           >
@@ -294,6 +296,12 @@ export function Pass({
     });
   const verify = "fnn-cli payment get_payment --payment-hash " + t.payment_hash;
   const active = ["Registered", "Issuing", "Open", "Locked"].includes(t.status);
+  const labels: Partial<Record<Ticket["status"], string>> = {
+    Registered: "Interested",
+    Open: "Awaiting deposit",
+    Issuing: "Preparing",
+    Refunding: "Releasing",
+  };
   const notes: Record<Ticket["status"], string> = {
     Registered:
       now < opens
@@ -316,7 +324,14 @@ export function Pass({
       <section className="stack">
         <Heading tag={t.name + " / Private ticket"} title={e.title} />
         <div className="line">
-          <b className="pill">{t.status}</b>
+          <b className="pill">{labels[t.status] ?? t.status}</b>
+          {t.status === "Locked" && (
+            <span className="mono">
+              {now < e.end
+                ? countdown(e.end - now) + " TO EVENT END"
+                : "Check in before close"}
+            </span>
+          )}
           {active && !t.locked && (
             <span className="mono">{countdown(e.start - now)} TO CONFIRM</span>
           )}

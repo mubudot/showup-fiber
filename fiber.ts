@@ -22,6 +22,8 @@ export class FiberError extends Error {}
 // Only expose known diagnostics. RPC errors can embed node addresses or invoices.
 export function paymentError(value: unknown) {
   const message = String(value);
+  if (/0\.10\.x testnet/.test(message))
+    return "Expected a Fiber 0.10.x testnet node.";
   if (/no path|no route|route not found|pathfind/i.test(message))
     return "No path found.";
   if (/insufficient|not enough|balance|liquidity/i.test(message))
@@ -69,9 +71,16 @@ async function call(
   if (!response.ok) throw new FiberError("Fiber node offline.");
   const { result, error } = await response.json();
   if (error) {
-    if (method === "get_invoice" && error.message === "invoice not found")
+    // v0.10.1 uses the same generic server code for both missing records
+    // and other rejections. Never infer absence from the code alone.
+    if (
+      error.code === -32000 &&
+      method === "get_invoice" &&
+      error.message === "invoice not found"
+    )
       throw new MissingInvoice();
     if (
+      error.code === -32000 &&
       method === "get_payment" &&
       typeof error.message === "string" &&
       error.message.includes("Payment session not found")
@@ -137,6 +146,7 @@ export async function panel() {
               spendable:
                 (Number(c.local_balance) - Number(c.offered_tlc_balance)) / ckb,
               incoming: Number(c.received_tlc_balance) / ckb,
+              outgoing: Number(c.offered_tlc_balance) / ckb,
             })),
         };
       } catch {

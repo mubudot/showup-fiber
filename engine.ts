@@ -360,8 +360,23 @@ export class Engine {
       Row,
       "name" | "qr" | "status" | "checked" | "locked" | "finished" | "withdrawn"
     >[];
+    const refunds = guests.filter((g) => g.status === "Refunded");
+    const stats = {
+      Tickets: guests.length,
+      Interested: event.interested,
+      Locked: guests.filter((g) => g.status === "Locked").length,
+      "Checked in": guests.filter((g) => g.checked !== null).length,
+      "Door refunds": refunds.filter((g) => g.checked !== null).length,
+      "Withdrawal refunds": refunds.filter((g) => g.withdrawn).length,
+      "Other refunds": refunds.filter((g) => g.checked === null && !g.withdrawn)
+        .length,
+      Withdrawn: guests.filter((g) => g.status === "Withdrawn").length,
+      Expired: guests.filter((g) => g.status === "Expired").length,
+      Forfeited: guests.filter((g) => g.status === "Forfeited").length,
+    };
     return {
       event,
+      stats,
       guests,
       ledger: this.ledger(id),
       door: manage ? this.doorToken(id) : undefined,
@@ -761,19 +776,20 @@ export class Engine {
       return;
     } else {
       this.db.prepare("UPDATE tickets SET status=? WHERE id=?").run("Open", id);
-      if (status === "Open" && r.wallet && !r.failed && !this.sending.has(id)) {
+      if (r.wallet && !r.failed && !this.sending.has(id)) {
         const result = await this.rpc(r.wallet, "get_payment", params);
         if (result.status === "Failed" || result.status === "Unknown")
           this.db
             .prepare(
-              "UPDATE tickets SET failed=1,fail_reason=COALESCE(fail_reason,?) WHERE id=? AND status='Open' AND wallet=?",
+              "UPDATE tickets SET failed=1,fail_reason=? WHERE id=? AND status='Open' AND wallet=?",
             )
             .run(
               result.failed_error
                 ? paymentError(result.failed_error)
-                : result.status === "Unknown"
-                  ? "No payment session found."
-                  : "Payment failed.",
+                : (r.fail_reason ??
+                    (result.status === "Unknown"
+                      ? "No payment session found."
+                      : "Payment failed.")),
               id,
               r.wallet,
             );
