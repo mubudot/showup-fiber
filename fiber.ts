@@ -18,13 +18,44 @@ export const history: {
 const testnet =
   "0x10639e0895502b5688a6be8cf69460d76541bfa4821629d86d62ba0aae3f9606";
 export class MissingInvoice extends Error {}
+export class FiberError extends Error {}
+// Only expose known diagnostics. RPC errors can embed node addresses or invoices.
+export function paymentError(value: unknown) {
+  const message = String(value);
+  if (/no path|no route|route not found|pathfind/i.test(message))
+    return "No path found.";
+  if (/insufficient|not enough|balance|liquidity/i.test(message))
+    return "Insufficient channel balance.";
+  if (/tlc_expiry_limit|expir(y|ed)/i.test(message))
+    return "Payment exceeds the route expiry limit or has expired.";
+  if (/offline|fetch failed|connect|timeout|timed out/i.test(message))
+    return "Node unavailable or timed out.";
+  if (/fee/i.test(message)) return "Routing fee limit exceeded.";
+  return "Fiber rejected the payment.";
+}
+const cache = new Map<NodeName, { until: number; info: Promise<any> }>();
+function verified(node: NodeName) {
+  const cached = cache.get(node);
+  if (cached && cached.until > Date.now()) return cached.info;
+  const info = call(node, "node_info").then((info) => {
+    if (!/^0\.10\.\d+$/.test(info?.version) || info.chain_hash !== testnet)
+      throw new FiberError("Expected a Fiber 0.10.x testnet node.");
+    return info;
+  });
+  cache.set(node, { until: Date.now() + 30_000, info });
+  return info;
+}
 
 async function call(
   node: NodeName,
   method: string,
   params?: Record<string, unknown>,
 ) {
-  const response = await fetch("http://localhost:" + ports[node], {
+  const endpoint =
+    process.env["FIBER_" + node.toUpperCase() + "_URL"] ??
+    "http://localhost:" + ports[node];
+  const response = await fetch(endpoint, {
+    redirect: "error",
     method: "POST",
     headers: { "Content-Type": "application/json" },
     signal: AbortSignal.timeout(5000),
@@ -35,31 +66,39 @@ async function call(
       params: params ? [params] : [],
     }),
   });
+  if (!response.ok) throw new FiberError("Fiber node offline.");
   const { result, error } = await response.json();
   if (error) {
     if (method === "get_invoice" && error.message === "invoice not found")
       throw new MissingInvoice();
     if (
       method === "get_payment" &&
+      typeof error.message === "string" &&
       error.message.includes("Payment session not found")
     )
       return { status: "Unknown" };
-    throw new Error("Fiber rejected " + method);
+    throw new FiberError(
+      method === "send_payment"
+        ? paymentError(error.message)
+        : "Fiber rejected " + method,
+    );
   }
   return result;
 }
 
 export const rpc: Rpc = async (node, method, params) => {
-  const start = Date.now();
+  let start = Date.now();
   let ok = false;
   try {
-    const info = await call(node, "node_info");
-    if (info.version !== "0.10.1" || info.chain_hash !== testnet)
-      throw new Error("Check testnet node version");
+    const info = await verified(node);
+    start = Date.now();
     const result =
       method === "node_info" ? info : await call(node, method, params);
     ok = true;
     return result;
+  } catch (err) {
+    if (!(err instanceof MissingInvoice)) cache.delete(node);
+    throw err;
   } finally {
     if (
       !["node_info", "list_channels", "get_invoice", "get_payment"].includes(
