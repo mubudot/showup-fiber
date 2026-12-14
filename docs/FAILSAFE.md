@@ -22,10 +22,18 @@ From 05:05 to 05:07 UTC, separate HTTP checks briefly held one additional CKB on
 - 2026-12-14T05:53:38.974Z · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
 - 2026-12-14T06:08:41.024Z · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
 - 2026-12-14T06:23:43.054Z · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
+- 2026-12-14T06:38:45.104Z · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
+- 2026-12-14T06:53:47.009Z · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
+- 2026-12-14T07:08:48.904Z · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
+- 2026-12-14T07:23:50.797Z · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
+- 2026-12-14T07:38:52.645Z · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
+- 2026-12-14T07:40:37.855Z · Invoice deadline passed · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
+- 2026-12-14T07:53:54.515Z · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
+- 2026-12-14T08:08:56.353Z · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
 
 ## Archive outcome and recovery
 
-**Inconclusive as of 06:23:43 UTC on 2026-12-14.** The direct channel was still ChannelReady. The outgoing TLC remained committed. There is no sample here at the invoice deadline or the later channel expiry. We did not observe a terminal payer status, a return to 499 CKB for this hash, a recovery time or whether the channel survived expiry. The earlier manual cancellation is a separate payment. No routed or offline-peer timeout was tested.
+**Inconclusive as of 08:08:56 UTC on 2026-12-14.** The direct channel was still ChannelReady. The outgoing TLC remained committed. The invoice deadline passed at about 07:40:34 UTC. The sample at 07:40:37 still showed Received / Inflight. This archive ends before the 11:40:34 channel expiry. We did not observe a terminal payer status, a return to 499 CKB for this hash, a recovery time or whether the channel survived expiry. The earlier manual cancellation is a separate payment. No routed or offline-peer timeout was tested.
 
 For an interrupted event, preserve the payment hash, before/after balances and UTC timestamps. Keep both nodes online if possible.
 

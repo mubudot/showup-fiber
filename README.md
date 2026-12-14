@@ -115,7 +115,7 @@ Unsettled holds whose preimages were never sent can unwind through Fiber timeout
 
 Invoice expiry in seconds and the minimum final delta in milliseconds cover event end plus two hours, with a 160-minute floor. The delta starts at payment. Fiber adds privacy padding and forwarding time. ShowUp reserves two days below the 14-day protocol ceiling and limits demo sends to the requested delta plus 4 hours direct or 8 hours via Bottle. Other routes may need more time. The watcher stops new settlements at least 15 minutes before the invoice deadline.
 
-The [direct probe and recovery procedure](docs/FAILSAFE.md) document an **unresolved timeout**. On 2026-12-14 the engine exited at 05:00:34 UTC. At 06:23:43 UTC the channel was ready, the invoice Received and the payer Inflight with 498 of 499 CKB spendable. The archive ends before both the 07:40:34 invoice deadline and the 11:40:34 TLC expiry. It establishes neither a natural refund nor whether a force-close was needed. The [27-hour and 75-hour Bottle probes](docs/LONG_HOLD.md) tested acceptance followed by immediate cancellation.
+The [direct probe and recovery procedure](docs/FAILSAFE.md) document an **unresolved timeout**. On 2026-12-14 the engine exited at 05:00:34 UTC. At 08:08:56 UTC the channel was ready, the invoice Received and the payer Inflight with 498 of 499 CKB spendable. The hold survived the 07:40:34 invoice deadline. The archive ends before the 11:40:34 TLC expiry. It establishes neither a natural refund nor whether a force-close was needed. The [27-hour and 75-hour Bottle probes](docs/LONG_HOLD.md) tested acceptance followed by immediate cancellation.
 
 ## Verification and operations
 
