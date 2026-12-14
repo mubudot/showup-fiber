@@ -8,7 +8,7 @@ Use Node 24, installed Chrome, FFmpeg and the locked dependencies (`npm ci` befo
 
 Browser requests beyond the local document, console errors and page errors fail the recording. QR payloads are masked. Receipts remain collapsed. Only published hashes appear in the replay. The guide uses fresh simulated balances. The verifier uses [a different, public mock checkpoint](story/anchored.json). Its [testnet output](https://pudge.explorer.nervos.org/transaction/0xd74611e20e9e27fc25fc09c48b85bc48f7c41851532006569e852f4c31dc1fb8) can be checked online with `npm run verify:anchor`. The browser compares a bundled record offline.
 
-The [hosted release](../SHIP1.md) predates the local **Verify a ledger** page and report changes. The closing URL offers the five-step guide. The recorder never opens that URL or contacts a node.
+The [hosted release](release/SHIP1.md) predates the local **Verify a ledger** page and report changes. The closing URL offers the five-step guide. The recorder never opens that URL or contacts a node.
 
 ## Captions
 
@@ -103,7 +103,7 @@ The [hosted release](../SHIP1.md) predates the local **Verify a ledger** page an
 ## Fallbacks
 
 - **Live node unavailable** · The entire plan works offline once built. Keep the dated [HTTP report](../E2E.md) and [browser report](STORY.md) on screen as archived observations. The [12-second clip](live.webm) contains three stills of the direct check-in with a simulated camera. It can replace the receipt shot. Never present a replay as a fresh payment.
-- **Full disk app unavailable** · Open `file://$PWD/docs/showup.html` as the lite fallback. Use the [one-minute path](../SUBMISSION.md#how-a-judge-can-try-it-in-one-minute) at a slower pace. Follow Alice and Bob only. Use **Minimum** for the second event. Replace the checkpoint narration with “The tour verifies a real signature over simulated payments.” Omit the camera, chain extension, report and full-app checklist shots.
+- **Full disk app unavailable** · Open `file://$PWD/docs/showup.html` as the lite fallback. Use the [one-minute path](release/SUBMISSION.md#how-a-judge-can-try-it-in-one-minute) at a slower pace. Follow Alice and Bob only. Use **Minimum** for the second event. Replace the checkpoint narration with “The tour verifies a real signature over simulated payments.” Omit the camera, chain extension, report and full-app checklist shots.
 - **Rehearsal boundary** · Use only the offline commands above. Skip live RPC scripts and live evidence regeneration. No node, payment, publication or upload is needed.
 
 ## Shot checklist

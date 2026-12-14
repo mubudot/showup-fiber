@@ -131,7 +131,7 @@ Pilot comparable workshops with and without deposits. Track drop-off, attendance
 
 **Long**
 
-Start with the CKB community pilot proposed in docs/PITCH.md. Count everyone who registers, including guests who leave before locking a deposit. Compare attendance, timely withdrawals, refilled seats, payment failures and staff time across similar sessions. A higher attendance rate among wallet users can hide lost participation.
+Start with the proposed two-meetup CKB pilot in docs/PITCH.md. Count everyone who registers, including guests who leave before locking a deposit. Compare attendance, timely withdrawals, refilled seats, payment failures and staff time across similar sessions. A higher attendance rate among wallet users can hide lost participation.
 
 Test a mobile wallet with visible fee and expiry limits, physical QR scanning and recovery during outages. Before considering real funds, work on independent check-in evidence, verifiable beneficiary receipts and reducing operator control over settlement. Evaluate stable-value Fiber UDT deposits and signed guest presence receipts. Both remain roadmap work.
 
@@ -149,11 +149,11 @@ I built ShowUp as a solo project under the handle mubudot.
 
 **Short**
 
-I used AI coding assistants to build ShowUp. Claude and Antigravity reviewed the code. Codex helped revise this submission. See docs/reviews/FIXES.md and FIXES_submission.md.
+I used AI coding assistants to build ShowUp. Claude and Antigravity reviewed the code. Codex helped revise this submission. See docs/reviews/FIXES.md and docs/release/FIXES_submission.md.
 
 **Long**
 
-I used AI coding assistants to build ShowUp. Claude and Antigravity reviewed the code. The review notes in docs/reviews/FIXES.md show how I handled findings on late payments and seat limits, with regression tests for each. Claude also reviewed the submission, and Codex helped revise the answers and demo script (FIXES_submission.md) and implemented the guided demo, report and anchor checks (FIXES_ship2.md).
+I used AI coding assistants to build ShowUp. Claude and Antigravity reviewed the code. The review notes in docs/reviews/FIXES.md show how I handled findings on late payments and seat limits, with regression tests for each. Claude also reviewed the submission, and Codex helped revise the answers and demo script (docs/release/FIXES_submission.md) and implemented the guided demo, report and anchor checks (docs/release/FIXES_ship2.md). The local verifier and offline pitch are covered in FIXES12.md.
 
 ## How a judge can try it in one minute
 
@@ -165,7 +165,7 @@ Open https://showup-fiber.pages.dev/ and follow Go through five steps. Check Ali
 
 Watch the 2:40 captioned walkthrough in docs/demo.webm. Rebuild it offline with npm run record:pitch (docs/DEMO_VIDEO.md). The hosted guide predates the local file verifier and report updates.
 
-Open https://showup-fiber.pages.dev/ for the full simulated app (deployment checks in SHIP1.md). For the shorter offline tour, download docs/showup.html and open it locally in Chrome. No installation, wallet or node is needed. Keep the same tab open.
+Open https://showup-fiber.pages.dev/ for the full simulated app (deployment checks in docs/release/SHIP1.md). For the shorter offline tour, download docs/showup.html and open it locally in Chrome. No installation, wallet or node is needed. Keep the same tab open.
 
 1. 0–15 seconds · Follow Go in the guide to Alice’s Check in button and confirm. Open Alice to see 1 CKB released at zero fee. Leave Bob unchecked.
 2. 15–30 seconds · Return to Dashboard. Click Advance to event end, then Close event. Bob forfeits 1 CKB and pays a simulated 0.001 CKB routing fee.

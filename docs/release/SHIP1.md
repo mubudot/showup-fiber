@@ -1,6 +1,6 @@
 # ShowUp release evidence · 14 December 2026
 
-**Current release** · [Guided workshop](https://showup-fiber.pages.dev/) · [Replay](https://showup-fiber.pages.dev/#replay) · [Ship 2 changes](FIXES_ship2.md). Production serves 933,979 bytes, SHA-256 `0af0746fbe9afdb3d5b4275d80ba9b729f3cb8dc00e4ac6774bddc1c9abb2250`. Sections A–C preserve the earlier deployments.
+**Current release** · [Guided workshop](https://showup-fiber.pages.dev/) · [Replay](https://showup-fiber.pages.dev/#replay) · [Ship 2 changes](FIXES_ship2.md) · [Round 11 anchor verification](FIXES11.md) · [Round 12 local changes](../../FIXES12.md). Production serves 933,979 bytes, SHA-256 `0af0746fbe9afdb3d5b4275d80ba9b729f3cb8dc00e4ac6774bddc1c9abb2250`. Sections A–C preserve the earlier deployments.
 
 ## A · One-click demo
 
@@ -13,7 +13,7 @@
 
 ## B · CKB testnet anchor
 
-[Transaction on the testnet explorer](https://pudge.explorer.nervos.org/transaction/0x0e13946373fb82ecf1537cba8bfad030b7a90cda95513059e535238d314a9cc3) · [Machine-readable record](docs/anchor.json) · [Direct event](docs/STORY.md)
+[Transaction on the testnet explorer](https://pudge.explorer.nervos.org/transaction/0x0e13946373fb82ecf1537cba8bfad030b7a90cda95513059e535238d314a9cc3) · [Machine-readable record](../anchor.json) · [Direct event](../STORY.md)
 
 - A fresh testnet account received 10,000 test CKB from [faucet](https://faucet.nervos.org/) claim 709699. The sole input came from that grant. An external script using CCC core 1.25.0 verified the testnet genesis and returned both outputs to that account. Output 0 holds 100 test CKB and the 32-byte commitment. The network fee was 992 shannons. No mainnet funds, node keys or private snapshot were used.
 - The commitment is SHA-256 of UTF-8 `showup:anchor:v1:<event>:2:<head>` using the public event ID and lowercase checkpoint digest from the direct browser run. Only this digest of the commitment input was added as output data. The ledger and receipts remain private.
@@ -23,7 +23,7 @@
 
 [Open Testnet replay](https://showup-fiber.pages.dev/#replay) or select **Testnet replay** in the full disk app or local sandbox. Select a run, press Play, pause, step in either direction or jump to an observation. Dashboard returns to the ongoing simulation. The small guided tour is unchanged.
 
-- The player presents 13 observations from seven archived Fiber payments on 14 December. [Direct payout](docs/STORY.md) follows one wallet through two seats and an external payout with a simulated camera. [Via Bottle](E2E.md) groups HTTP results by ticket. [Missed minimum](docs/QUORUM_E2E.md) shows how payer recovery lagged hub cancellation.
+- The player presents 13 observations from seven archived Fiber payments on 14 December. [Direct payout](../STORY.md) follows one wallet through two seats and an external payout with a simulated camera. [Via Bottle](../../E2E.md) groups HTTP results by ticket. [Missed minimum](../QUORUM_E2E.md) shows how payer recovery lagged hub cancellation.
 - Playback advances every four seconds. UTC observations and measured HTTP durations come from the reports. It does not reconstruct unobserved timing, contact a node, prove the reports independently or move funds.
 - The scan permits only the seven archived payment hashes in the player in addition to the earlier public constants. Rebuilt, rescanned and uploaded one HTML file. [Replay deployment](https://eec41d42.showup-fiber.pages.dev/#replay) · the production URL returned HTTP 200 and matched all 929,187 bytes, SHA-256 `1dcbd89535eb6e372820df1d494fa4d52ce914776293dc3ecaddb337155d1e4c`.
 - Chrome loaded the public replay, went offline, showed Bob’s recorded payment and verified a fresh simulated dashboard signature. Only the initial document was requested. Offline runs at 390 and 1280 px covered all steps, controls, reload and an unchanged signed snapshot after replay.
@@ -32,11 +32,9 @@
 
 TypeScript and all 86 isolated tests passed. Chrome passed the simulated server flow and both offline files. The 13 short submission answers still fit 300 characters. Only the static HTML went to Pages. The disposable testnet account stays outside the project. No Git push or public submission.
 
-The privacy review covers the release branch and uploaded artifact. Existing local review notes and orchestration checkpoints are outside the release and must stay private.
-
 ## D · Public mock anchor
 
-[Second transaction](https://pudge.explorer.nervos.org/transaction/0xd74611e20e9e27fc25fc09c48b85bc48f7c41851532006569e852f4c31dc1fb8) · [Evidence under `mock`](docs/anchor.json) · [Opening](docs/story/opening.json) · [Closing](docs/story/anchored.json)
+[Second transaction](https://pudge.explorer.nervos.org/transaction/0xd74611e20e9e27fc25fc09c48b85bc48f7c41851532006569e852f4c31dc1fb8) · [Evidence under `mock`](../anchor.json) · [Opening](../story/opening.json) · [Closing](../story/anchored.json)
 
 - Both RPCs reported **committed** in CKB testnet block **23,384,827**, transaction index **6**, at **13:23:53.605 UTC** on 14 December 2026. Output 0 contains exactly `0xfb36bac6a10ed6fb5b2f47bab5c5b6d2c6499906e9d458eac41347b579a06465`. The public mock sequence-2 head is `3f9fe741d7146a340e6dd7d1cdd11ca15013c629ccf16cddaccb40ca1da2bdf1`.
 - The external signer used CCC core 1.25.0. Both testnet endpoints confirmed genesis, the live change cell from section B and its ownership before signing. That change at index 1 was the sole input. The first commitment remains intact. The new 100 test CKB output and remaining change both returned to the disposable faucet account. Fee **1,000 shannons**. No app wallet or mainnet funds.
@@ -52,7 +50,7 @@ npm run verify:anchor
 
 Add `--online` to the middle command to check just the mock transaction. For each anchor, the verifier reads the committed funding transaction with `get_transaction` and selects the output spent by the sole input. It subtracts the capacities of outputs 0 and 1 from that input and compares the difference with `feeShannons`. Both the commitment and change lock scripts must match the input lock. These read-only checks trust the blocks and transactions returned by each RPC.
 
-Look for one result per endpoint per anchor. If an endpoint is unavailable, the command continues with a warning. The chain check for that endpoint is incomplete and the fee and locks are **informational only**. A mismatch or invalid RPC result fails verification.
+Look for one result per endpoint per anchor. If an endpoint is unavailable, the command continues with a warning. The chain check for that endpoint is incomplete and the fee and locks are **informational only**. The current CLI requires at least one confirmation for each anchor. A mismatch or invalid RPC result fails verification.
 
 ## E · Guided release checks
 

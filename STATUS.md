@@ -2,11 +2,11 @@
 
 ## Verified
 
-- [Testnet replay](https://showup-fiber.pages.dev/#replay) presents seven archived payments across three runs in the full demo. [Release evidence](SHIP1.md) covers the static deployment, scan and replay checks.
+- [Testnet replay](https://showup-fiber.pages.dev/#replay) presents seven archived payments across three runs in the full demo. [Release evidence](docs/release/SHIP1.md) covers the static deployment, scan and replay checks.
 - Chrome ran both offline files at 390 and 1280 px with zero subrequests. Each demonstrated simulated payments with real signature verification.
 - Chrome at 390 px completed the simulated mobile flow, including QR enlargement, a scan and duplicate, shared and external payer receipts, revocation, minimum-seat cancellation and signer pinning. The [live browser refund](docs/LIVE.md) used a simulated camera and real testnet nodes. The [same event](docs/STORY.md) also exercised a live direct no-show, external hub payout to Alice as the fund and manual recording.
 - [Live HTTP results](E2E.md) verify Alice’s direct return and Bob’s settlement via Bottle. Both tickets matched incoming and outgoing TLC expiry timestamps. The first routed attempt failed when Bottle was disconnected despite ChannelReady. Reconnecting the existing peer restored the route.
-- An operator anchored sequence 2 for the [private direct run](SHIP1.md#b--ckb-testnet-anchor) and the separate [public mock](docs/story/anchored.json) in CKB testnet blocks 23,384,279 and 23,384,827. `npm run verify:anchor` checks the public signature chain locally and both commitments, fees and output locks online.
+- An operator anchored sequence 2 for the [private direct run](docs/release/SHIP1.md#b--ckb-testnet-anchor) and the separate [public mock](docs/story/anchored.json) in CKB testnet blocks 23,384,279 and 23,384,827. `npm run verify:anchor` checks the public signature chain locally and both commitments, fees and output locks online.
 - The full simulation has a five-step guide to ledger verification. Closed dashboards offer a [printable report](docs/screenshots/report.png) with a signed download. Marked door-link rejections list known queued aliases. Proxy failures retain scans.
 - Earlier 27-hour and 75-hour Bottle holds were cancelled immediately. They demonstrate route acceptance only.
 
@@ -18,5 +18,5 @@ The [live CLI quorum run](docs/QUORUM_E2E.md) restored both direct and routed ba
 
 ## Walkthroughs
 
-- Added [13 CKBoost answers](SUBMISSION.md) in short and long versions and a [2:40 demo script](docs/DEMO_VIDEO.md). The replay covers all seven archived Fiber payment hashes. Both walkthroughs passed offline in Chrome.
-- The mock story reproduces both public checkpoints. [SHIP1](SHIP1.md) records the Pages releases and separate testnet anchors. UDT deposits and guest presence receipts remain roadmap items.
+- Added [13 CKBoost answers](docs/release/SUBMISSION.md) in short and long versions and a [2:40 demo script](docs/DEMO_VIDEO.md). The replay covers all seven archived Fiber payment hashes. Both walkthroughs passed offline in Chrome.
+- The mock story reproduces both public checkpoints. [SHIP1](docs/release/SHIP1.md) records the Pages releases and separate testnet anchors. UDT deposits and guest presence receipts remain roadmap items.

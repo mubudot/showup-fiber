@@ -1,12 +1,12 @@
 # ShowUp · Refundable RSVPs on Fiber
 
-Free RSVPs leave organisers guessing how many guests will show up. A Fiber hold reserves a seat.
-
-**At the door**, `cancel_invoice` releases the deposit. **At close**, `settle_invoice` collects a no-show’s deposit for manual payout.
+RSVP for free. Lock a Fiber deposit to reserve a seat. **At the door**, `cancel_invoice` releases the deposit. **At close**, `settle_invoice` collects a no-show’s deposit for manual payout.
 
 **Live proof** · [Two tickets through payout](docs/STORY.md) · [Door refund](docs/LIVE.md) · [Missed minimum](docs/QUORUM_E2E.md) · [Stopped engine](docs/FAILSAFE.md)
 
-**[Try the full app now](https://showup-fiber.pages.dev/)** · Simulated wallets · [Replay three testnet runs](https://showup-fiber.pages.dev/#replay). Offline with Node 24, run `npm ci && npm run build:disk`, then open `dist/showup.html` directly in a browser. Or download the [lite tour](docs/showup.html).
+**[Try the five-step simulation](https://showup-fiber.pages.dev/)** · [Replay three testnet runs](https://showup-fiber.pages.dev/#replay) · [Download the lite tour](docs/showup.html)
+
+For the latest full app, use Node 24 and run `npm ci && npm run build:disk`. Open `dist/showup.html` in Chrome. Choose **Verify a ledger** to test a signed example offline.
 
 | [Live testnet · fnn 0.10.1](docs/LIVE.md) · simulated camera | Simulated Fiber · [2:40 captioned tour](docs/demo.webm) |
 | --- | --- |
@@ -26,7 +26,7 @@ Free RSVPs leave organisers guessing how many guests will show up. A Fiber hold 
 
 For the local server, unset `SHOWUP_ORIGIN` and run `npm ci && npm run demo:sandbox`. [Full disk build and operations](docs/OPERATIONS.md)
 
-**Check the testnet anchors** · Run `npm run verify:anchor` to verify the [public mock](docs/story/anchored.json) signatures, receipts and checkpoint history. The direct event’s snapshot stays private. Online, two CKB testnet RPCs let you check both commitments, fees and output locks. The command warns if either endpoint is unavailable. [Release evidence](SHIP1.md) · [Reproduce offline](docs/STORY.md#reproducible-simulation--separate-from-the-live-event-above)
+**Try a one-number edit.** In the local verifier, load the [public example](docs/story/anchored.json) and change its deposit. The signature fails. For [online verification](docs/OPERATIONS.md#check-any-v3-commitment-online), use `--ckb-tx` with any v3 ledger. `npm run verify:anchor` checks both archived testnet outputs, fees and locks. The check fails if neither RPC confirms.
 
 ## How a seat works
 
@@ -49,7 +49,7 @@ sequenceDiagram
     end
 ```
 
-Set a minimum to run a workshop. If too few seats are locked when it starts, ShowUp cancels all holds. Try **Advance to event end** in the sandbox’s **Minimum dashboard** with two of three required seats locked.
+If too few seats are locked at the start, ShowUp cancels all holds. Try **Minimum dashboard** with two of three required seats locked.
 
 ### Guest cost per 1 CKB deposit
 
@@ -77,4 +77,4 @@ The [live payout](docs/STORY.md) moved 1 CKB from the hub to Alice as the stand-
 
 **Why holds?** Fifty captured $10 card payments can cost $29.50 even after refunds at the illustrative US rate. A card authorisation is another option. [Compare costs and pilot assumptions](docs/PITCH.md).
 
-[Full video](docs/demo.webm) · [Setup, payment commands, screenshots and verification](docs/OPERATIONS.md) · [Status](STATUS.md) · [Hosting](DEPLOY.md)
+[Operations](docs/OPERATIONS.md) · [Status](STATUS.md) · [Hosting](DEPLOY.md) · [Submission](docs/release/SUBMISSION.md) · [Release evidence](docs/release/SHIP1.md) · [Round 12](FIXES12.md)

@@ -13,7 +13,7 @@ import {
 import { dirname, resolve } from "node:path";
 
 test("published documentation links and embedded media resolve locally", () => {
-  for (const folder of [".", "docs", "docs/reviews"]) {
+  for (const folder of [".", "docs", "docs/release"]) {
     for (const name of readdirSync(folder).filter(
       (n) => n.endsWith(".md") && !/^(JUDGE|REVIEW)/.test(n),
     )) {
@@ -235,7 +235,7 @@ test("release copy distinguishes the hosted guide, private run and public testne
   const read = (path: string) => readFileSync(path, "utf8");
   const status = read("STATUS.md");
   const video = read("docs/DEMO_VIDEO.md");
-  const submission = read("SUBMISSION.md");
+  const submission = read("docs/release/SUBMISSION.md");
   assert.doesNotMatch(
     status,
     /80 tests|five payment hashes|No new live payments/i,
@@ -283,4 +283,24 @@ test("captioned pitch tracks the UI, caption script and scanned media bytes", as
   );
   for (const name of ["dashboard", "report"])
     scanMedia("docs/screenshots/" + name + ".png");
+});
+
+test("release notes remain discoverable and the two-meetup pilot is a proposal", () => {
+  const readme = readFileSync("README.md", "utf8");
+  for (const file of [
+    "docs/release/SHIP1.md",
+    "docs/release/SUBMISSION.md",
+    "FIXES12.md",
+  ])
+    assert.ok(readme.includes("](" + file + ")"));
+  const pitch = readFileSync("docs/PITCH.md", "utf8");
+  assert.ok(pitch.split(/\s+/).length <= 450);
+  for (const phrase of [
+    "flat fee per event",
+    "two CKB meetups",
+    "no measured no-show reduction",
+    "refilled seats",
+    "staff minutes",
+  ])
+    assert.ok(pitch.includes(phrase), phrase);
 });
