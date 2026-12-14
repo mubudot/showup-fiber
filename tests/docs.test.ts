@@ -10,12 +10,23 @@ test("published documentation links and embedded media resolve locally", () => {
     )) {
       const path = resolve(folder, name);
       const doc = readFileSync(path, "utf8");
-      for (const [, target] of doc.matchAll(/(?:\]\(|src=")([^")#]+)[")#]/g)) {
-        if (!target.startsWith("https://"))
+      for (const [, target] of doc.matchAll(/(?:\]\(|src=")([^")]+)[")]/g)) {
+        if (target.startsWith("https://")) continue;
+        const [relative, anchor] = target.split("#");
+        const dest = relative ? resolve(dirname(path), relative) : path;
+        assert.ok(existsSync(dest), name + " → " + target);
+        if (anchor) {
+          const headings = readFileSync(dest, "utf8").matchAll(/^#+ (.*)$/gm);
           assert.ok(
-            existsSync(resolve(dirname(path), target)),
+            Array.from(headings, ([, heading]) =>
+              heading
+                .toLowerCase()
+                .replace(/[^a-z0-9 -]/g, "")
+                .replaceAll(" ", "-"),
+            ).includes(anchor),
             name + " → " + target,
           );
+        }
       }
     }
   }

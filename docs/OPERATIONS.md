@@ -15,7 +15,7 @@ npm run demo:mock
 
 Open the printed organiser, door, RSVP, ticket and node links. Watch Alice check in automatically after 30 seconds. Leave Bob unscanned to see his routed hold settle at close. The final table compares spendable balances before, during and after both holds. Add `-- --keep` to keep exploring after the table prints.
 
-- **Explore at your own pace.** Run `npm run demo:sandbox` instead for a local simulation on port 4173 (override with `PORT`). Registration stays open for 12 hours. Comet already checked in. Scan Alice or use the door list, leave Bob as a no-show, lock Nova’s free RSVP or register yourself. On the dashboard, **Advance to event end** ends registration immediately in this sandbox. Choose **Close event** to resolve the remaining holds. Ctrl+C discards everything.
+- **Explore at your own pace.** Run `npm run demo:sandbox` instead for a local simulation on port 4173 (override with `PORT`). Registration stays open for 12 hours. Comet already checked in. Scan Alice or use the door list, leave Bob as a no-show, lock Nova’s free RSVP or register yourself. On the dashboard, **Advance to event end** ends registration immediately in this sandbox. Choose **Close event** to resolve the remaining holds. The **Minimum dashboard** link opens a second event with two deposits and three seats required. Advance that event to see both holds cancelled. Ctrl+C discards everything.
 - **No nodes required.** This command explicitly enables `SHOWUP_MOCK_FIBER=1`. The amber **Simulated Fiber** badge marks an in-memory simulation. Use the demo wallets. Simulated invoices cannot be paid externally. Unset `SHOWUP_ORIGIN` first.
 - **Real testnet.** With the [three nodes configured](#run-locally), run `npm run demo`. **Bob spends 1 test CKB plus routing fees.** Preflight checks the chain, version, live peers, Bottle identity, ready channels and liquidity. Keep balances stable. The demo uses a temporary database. Only the RSVP link is public.
 
@@ -108,6 +108,8 @@ These are upper bounds for direct and Bottle-like routes. They do not select a p
 
 Open **Public ledger** on a ticket to find its hash, or paste at least six hex digits into the RSVP ledger, with or without `0x`. A prefix may match several rows. Compare the full hash and status with `fnn-cli payment get_payment --payment-hash <hash>` on the sending node. A cancelled hold usually shows Failed and restores the balance. A settled no-show shows Success. Other failures also show Failed, so inspect the invoice and balance before drawing conclusions.
 
+For shared wallets, the ticket can show a terminal payer-reported fee. After a cancellation, the two spendable values are observations on the same channel while the matching TLC was present and after it cleared. Other payments can affect these numbers. A node outage, a missing observation or an external payer can leave them unavailable. The hub confirmation timer measures the time to the watcher’s cancellation confirmation.
+
 For a forfeited shared-wallet payment, the ledger can also show the preimage already revealed to the payer. The browser checks its SHA-256 hash. A match confirms that the two values belong together. It cannot establish who received the funds. Receipts are optional and external payers must check their own nodes.
 
 For an independently published base64 public key, expand **Pin expected signer key**, paste it and click **Verify ledger signature**. After verification you can copy an offline command for that signer. A command generated from an unconfirmed signer only repeats the original trust assumption. Version 2 includes the operator’s snapshot time and event closure time or open state. Version 1 still verifies without those claims.
@@ -120,7 +122,7 @@ Automatic return after engine exit has not been verified. The invoice deadline i
 
 Invoice expiry in seconds and the minimum final delta in milliseconds cover event end plus two hours, with a 160-minute floor. The delta starts at payment. Fiber adds privacy padding and forwarding time. ShowUp reserves two days below the 14-day protocol ceiling and limits demo sends to the requested delta plus 4 hours direct or 8 hours via Bottle. Other routes may need more time. The watcher stops new settlements at least 15 minutes before the invoice deadline.
 
-The [direct probe and recovery procedure](FAILSAFE.md) document an **unresolved timeout**. On 2026-12-14 the engine exited at 05:00:34 UTC. At 08:43:36 UTC the channel was ready, the invoice Received and the payer Inflight with 498 of 499 CKB spendable. The hold survived the 07:40:34 invoice deadline. The archive ends before the 11:40:34 TLC expiry. It establishes neither a natural refund nor whether a force-close was needed. The [27-hour and 75-hour Bottle probes](LONG_HOLD.md) tested acceptance followed by immediate cancellation.
+The [direct probe and recovery procedure](FAILSAFE.md) record the last pre-expiry observation. On 2026-12-14 the engine exited at 05:00:34 UTC. At 08:43:36 UTC the channel was ready, the invoice Received and the payer Inflight with 498 of 499 CKB spendable. The hold survived the 07:40:34 invoice deadline. The archive ends before the 11:40:34 TLC expiry. It establishes neither a natural refund nor whether a force-close was needed. The [27-hour and 75-hour Bottle probes](LONG_HOLD.md) tested acceptance followed by immediate cancellation.
 
 ## Reading the dashboard
 
@@ -130,6 +132,7 @@ Hub liquidity estimates available inbound CKB across ready channels, subtracting
 
 ## Verification and operations
 
+- Regenerate the simulated walkthrough with `npm run record` using installed Chrome and FFmpeg.
 - `npm run check` checks TypeScript. `npm test` runs isolated engine, RPC and HTTP regressions.
 - `npm run browser` uses installed Chrome, a simulated camera and a live 1 test CKB direct refund. Set SHOWUP_MOCK_FIBER=1 for an isolated browser run.
 - `npm run e2e` updates [E2E.md](../E2E.md) with real HTTP, channel and ledger checks. **Bob spends 1 test CKB plus fees.** Keep other channel balances stable. Bottle must be the only common router. The default identity check uses the tested Bottle fingerprint. Set BOTTLE_PUBKEY to pin another verified Bottle identity.
