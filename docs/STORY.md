@@ -43,4 +43,6 @@ Run `npm run story -- --mock` to regenerate this page and the [balance data](sto
 
 Balances are in CKB. Bob pays 0.001 CKB in simulated routing fees. The hub gains 1 CKB. The simulator supplies a matching payout receipt at zero fee without transferring funds, so the table ends at settlement.
 
-The pinned v3 verifier and CLI checked sequence 1 → 2, 1 forfeiture receipt and the payout preimage. Increasing the signed payout fee by one shannon caused verification to fail. Each run uses fresh signing material and discards the private database, invoices and signed snapshots.
+The pinned v3 verifier and CLI checked sequence 1 → 2, 1 forfeiture receipt and the payout preimage. Increasing the signed payout fee by one shannon caused verification to fail. The engine discards its random keys, original snapshots and private database. For public verification, [opening](story/opening.json) and [closing](story/anchored.json) preserve the simulated timings, terms and outcomes with deterministic synthetic IDs, proofs and a public fixture signer. Anyone can recreate that signature. The testnet commitment identifies the exact closing bytes. Fixture times are synthetic.
+
+Run `npm run verify -- docs/story/opening.json docs/story/anchored.json --anchor-record docs/anchor.json` offline. Add `--online` for both CKB testnet RPC checks.

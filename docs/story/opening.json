@@ -1,0 +1,64 @@
+{
+  "payload": {
+    "version": 3,
+    "event": "2b1f6690dfb8b2d2942dbc098cec5a84",
+    "seq": 1,
+    "prev": null,
+    "generated_at": 1798797602000,
+    "closed": null,
+    "deposit": 1,
+    "fund": "Workshop fund",
+    "simulated": true,
+    "payout": null,
+    "rows": [
+      {
+        "payment_hash": "0x661d3235bfcb723318d6c84b4ff341379b2a15822500c9562c0424d6b8e385b5",
+        "status": "Locked",
+        "checked": false,
+        "timeline": {
+          "steps": [
+            {
+              "at": 1798797602000,
+              "outcome": "Invoice issued"
+            },
+            {
+              "at": 1798797602000,
+              "outcome": "Received"
+            },
+            {
+              "at": 1798797602000,
+              "outcome": "Locked"
+            }
+          ],
+          "expiry": 1798840800000,
+          "side": "Payer"
+        }
+      },
+      {
+        "payment_hash": "0xe884438690f8416428c08516fad0ed9e1cc4bb4a395228c118e07fed79958388",
+        "status": "Locked",
+        "checked": false,
+        "timeline": {
+          "steps": [
+            {
+              "at": 1798797601000,
+              "outcome": "Invoice issued"
+            },
+            {
+              "at": 1798797601000,
+              "outcome": "Received"
+            },
+            {
+              "at": 1798797601000,
+              "outcome": "Locked"
+            }
+          ],
+          "expiry": 1798826400000,
+          "side": "Payer"
+        }
+      }
+    ]
+  },
+  "publicKey": "MCowBQYDK2VwAyEAdn179Cw6l9QyRDu6Uv3cReegn1tTkKejB4piYHqIU/8=",
+  "signature": "GvtnEsaXJoJBFwgS1Mi+dSHebl8/Qr6mNwN6qdy/5Bri3fsYxcOzH87HcF/fEYe2OiromiKT5ESvspfh7hyjDA=="
+}

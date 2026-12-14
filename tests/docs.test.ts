@@ -206,7 +206,12 @@ test("the story CLI reproduces the report and shannon data with fresh ephemeral 
     const result = run(...args);
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /Simulated Fiber/);
-    for (const name of ["docs/STORY.md", "docs/story/mock.json"])
+    for (const name of [
+      "docs/STORY.md",
+      "docs/story/mock.json",
+      "docs/story/opening.json",
+      "docs/story/anchored.json",
+    ])
       assert.equal(
         readFileSync(resolve(dir, name), "utf8"),
         readFileSync(name, "utf8"),

@@ -15,6 +15,7 @@ import { Engine, hour } from "../engine.ts";
 import { ckb, type Channel } from "../fiber.ts";
 import { verifyExtension, verifyLedger } from "../verify-ledger.ts";
 import { formatCKB } from "../web/format.ts";
+import { mockHeads } from "./mock-heads.ts";
 import { simulator } from "./simulator.ts";
 
 export async function mockStory() {
@@ -120,9 +121,7 @@ export async function mockStory() {
     assert.equal(receipts, 1);
     assert.equal(payout.amount, ckb);
     assert.equal(final.payload.simulated, true);
-    // Keys, hashes, signatures and wall-clock RPC timings vary per run.
-    // Only export the deterministic, verified projection.
-    return {
+    const summary = {
       mode: "simulated",
       unit: "shannons",
       balances: [opening, direct, routed, released, settled],
@@ -131,13 +130,16 @@ export async function mockStory() {
       payoutRecord: { amount: payout.amount, fee: payout.fee },
       sequence: [first.payload.seq, final.payload.seq],
     };
+    return { summary, ...(await mockHeads(first, final)) };
   } finally {
     engine.db.close();
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-export function renderStory(story: Awaited<ReturnType<typeof mockStory>>) {
+export function renderStory(
+  story: Awaited<ReturnType<typeof mockStory>>["summary"],
+) {
   const archive = readFileSync(
     new URL("./story-live.md.in", import.meta.url),
     "utf8",
@@ -165,7 +167,9 @@ ${rows.join("\n")}
 
 Balances are in CKB. Bob pays ${formatCKB(story.payerFees)} CKB in simulated routing fees. The hub gains ${formatCKB(story.payoutRecord.amount)} CKB. The simulator supplies a matching payout receipt at zero fee without transferring funds, so the table ends at settlement.
 
-The pinned v3 verifier and CLI checked sequence ${story.sequence.join(" → ")}, ${story.receipts} forfeiture receipt and the payout preimage. Increasing the signed payout fee by one shannon caused verification to fail. Each run uses fresh signing material and discards the private database, invoices and signed snapshots.
+The pinned v3 verifier and CLI checked sequence ${story.sequence.join(" → ")}, ${story.receipts} forfeiture receipt and the payout preimage. Increasing the signed payout fee by one shannon caused verification to fail. The engine discards its random keys, original snapshots and private database. For public verification, [opening](story/opening.json) and [closing](story/anchored.json) preserve the simulated timings, terms and outcomes with deterministic synthetic IDs, proofs and a public fixture signer. Anyone can recreate that signature. The testnet commitment identifies the exact closing bytes. Fixture times are synthetic.
+
+Run \`npm run verify -- docs/story/opening.json docs/story/anchored.json --anchor-record docs/anchor.json\` offline. Add \`--online\` for both CKB testnet RPC checks.
 `
   );
 }
@@ -178,7 +182,7 @@ if (import.meta.main) {
     console.error("Only simulation is supported. Use npm run story -- --mock.");
     process.exitCode = 1;
   } else {
-    const story = await mockStory();
+    const { summary: story, opening, closing } = await mockStory();
     const markdown = renderStory(story);
     mkdirSync("docs/story", { recursive: true });
     writeFileSync(
@@ -186,6 +190,14 @@ if (import.meta.main) {
       JSON.stringify(story, null, 2) + "\n",
     );
     writeFileSync("docs/STORY.md", markdown);
+    writeFileSync(
+      "docs/story/opening.json",
+      JSON.stringify(opening, null, 2) + "\n",
+    );
+    writeFileSync(
+      "docs/story/anchored.json",
+      JSON.stringify(closing, null, 2) + "\n",
+    );
     console.log(
       "Simulated Fiber · wrote docs/STORY.md and docs/story/mock.json. Live archive unchanged.",
     );

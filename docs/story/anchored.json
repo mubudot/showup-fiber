@@ -1,0 +1,91 @@
+{
+  "payload": {
+    "version": 3,
+    "event": "2b1f6690dfb8b2d2942dbc098cec5a84",
+    "seq": 2,
+    "prev": "4bc88631fac345ca319c6c30ae925256018a103866bf29db9cfcfb2ae0d54cda",
+    "generated_at": 1798804801000,
+    "closed": 1798804800000,
+    "deposit": 1,
+    "fund": "Workshop fund",
+    "simulated": true,
+    "payout": {
+      "payment_hash": "0x817f9f2b7a1b9f67bd69d3dee06864a82022065e4e771238751f87fbe7c2e751",
+      "amount": 100000000,
+      "fee": 0,
+      "payment_preimage": "0xdf239263836a46614155ce9b82520c40551557540ebabc6bf8baf413395caf9c",
+      "recorded_at": 1798804801000
+    },
+    "rows": [
+      {
+        "payment_hash": "0x661d3235bfcb723318d6c84b4ff341379b2a15822500c9562c0424d6b8e385b5",
+        "status": "Forfeited",
+        "checked": false,
+        "timeline": {
+          "steps": [
+            {
+              "at": 1798797602000,
+              "outcome": "Invoice issued"
+            },
+            {
+              "at": 1798797602000,
+              "outcome": "Received"
+            },
+            {
+              "at": 1798797602000,
+              "outcome": "Locked"
+            },
+            {
+              "at": 1798804800000,
+              "outcome": "settle_invoice"
+            },
+            {
+              "at": 1798804800000,
+              "outcome": "Paid"
+            },
+            {
+              "at": 1798804800000,
+              "outcome": "Success"
+            }
+          ],
+          "expiry": 1798840800000,
+          "side": "Payer"
+        },
+        "payment_preimage": "0x6fcb5dd542d0674e96ccd95339627956a61ec4b0345a4fadecc972fa06affb18"
+      },
+      {
+        "payment_hash": "0xe884438690f8416428c08516fad0ed9e1cc4bb4a395228c118e07fed79958388",
+        "status": "Refunded",
+        "checked": true,
+        "timeline": {
+          "steps": [
+            {
+              "at": 1798797601000,
+              "outcome": "Invoice issued"
+            },
+            {
+              "at": 1798797601000,
+              "outcome": "Received"
+            },
+            {
+              "at": 1798797601000,
+              "outcome": "Locked"
+            },
+            {
+              "at": 1798801200000,
+              "outcome": "cancel_invoice"
+            },
+            {
+              "at": 1798801200000,
+              "outcome": "Cancelled"
+            }
+          ],
+          "expiry": 1798826400000,
+          "side": "Payer"
+        }
+      }
+    ]
+  },
+  "publicKey": "MCowBQYDK2VwAyEAdn179Cw6l9QyRDu6Uv3cReegn1tTkKejB4piYHqIU/8=",
+  "signature": "lZOEESAy5H0Bsso5b6u2Wm1SmU8ZlPJkX6c2x0JK/z4wXUfvTeDni4l2E5QjDjMfDF185yz1udqNxFb8KFAMCQ=="
+}
