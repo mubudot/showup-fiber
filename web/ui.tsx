@@ -79,8 +79,12 @@ export function Live<T>({
     [version, change] = useState(0);
   useEffect(() => {
     let done = false,
+      pending = false,
       timer: number;
     async function poll() {
+      clearTimeout(timer);
+      if (done || pending || document.hidden) return;
+      pending = true;
       try {
         const value = await api(path, auth);
         if (!done) {
@@ -90,10 +94,13 @@ export function Live<T>({
       } catch (e) {
         if (!done) fail((e as Error).message);
       }
-      if (!done) timer = window.setTimeout(poll, delay);
+      pending = false;
+      if (!done && !document.hidden) timer = window.setTimeout(poll, delay);
     }
+    document.addEventListener("visibilitychange", poll);
     poll();
     return () => {
+      document.removeEventListener("visibilitychange", poll);
       done = true;
       clearTimeout(timer);
     };
@@ -357,7 +364,8 @@ export function Ledger({ rows, id }: { rows: Roster["ledger"]; id: string }) {
         text:
           "Signature valid · " +
           receipts +
-          " receipts verified · Unconfirmed signer SHA-256 " +
+          (receipts === 1 ? " receipt" : " receipts") +
+          " verified · Unconfirmed signer SHA-256 " +
           fingerprint.slice(0, 16) +
           "…",
         rows: JSON.stringify(snapshot.payload.rows),

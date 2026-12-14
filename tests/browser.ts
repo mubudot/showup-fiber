@@ -237,6 +237,28 @@ try {
     assert.equal(check.status, pin === published.publicKey ? 0 : 1);
   }
   await fits(ledger);
+  // Synthetic visibility allows headless Chrome to exercise background tabs.
+  await ledger.evaluate(() => {
+    Object.defineProperty(document, "hidden", {
+      value: true,
+      configurable: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  const polling = (req: import("playwright-core").Request) =>
+    req.url().endsWith("/ledger");
+  const reads: string[] = [];
+  ledger.on("request", (req) => {
+    if (polling(req)) reads.push(req.url());
+  });
+  await ledger.waitForTimeout(1400);
+  assert.equal(reads.length, 0);
+  const resumed = ledger.waitForRequest(polling, { timeout: 1000 });
+  await ledger.evaluate(() => {
+    Reflect.deleteProperty(document, "hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await resumed;
   await host.getByText("Node panel").click();
   await host.getByText("cancel_invoice", { exact: true }).first().waitFor();
   await fits(host);
