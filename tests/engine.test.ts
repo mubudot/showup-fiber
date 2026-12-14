@@ -1094,12 +1094,19 @@ test("only matched terminal payer sessions supply fee and shared channel observa
   e.close(next.id, next.owner);
   await e.sweep();
   await e.collectReceipts();
-  assert.equal(
-    e
-      .roster(next.id, next.owner, true)
-      .activity!.find((a) => a.method === "settle_invoice")?.fee,
-    100000,
+  const roster = e.roster(next.id, next.owner, true);
+  assert.equal(roster.payerFees, 100000);
+  assert.equal(roster.money.Forfeited * 1e8, 200000000);
+  assert.ok(roster.activity!.every((a) => a.node !== "hub" || a.fee === null));
+  assert.deepEqual(
+    roster
+      .activity!.filter((a) => a.fee !== null)
+      .map((a) => [a.method, a.node, a.outcome, a.fee]),
+    [["get_payment", "bob", "Success", 100000]],
   );
+  e.db.exec("UPDATE tickets SET fee=NULL WHERE status='Forfeited'");
+  assert.equal(e.roster(next.id, next.owner, true).payerFees, null);
+  e.db.exec("UPDATE tickets SET fee=100000 WHERE status='Forfeited'");
   assert.equal(restart().ticket(ticket).fee, 100000);
 });
 

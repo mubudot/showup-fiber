@@ -97,7 +97,7 @@ try {
   engine.close(id, owner);
   await engine.sweep();
   await page.clock.setFixedTime(now);
-  await page.setViewportSize({ ...desktop, height: 1250 });
+  await page.setViewportSize({ ...desktop, height: 1380 });
   await page.goto(base + "manage/" + id + "/" + owner);
   await page.getByText("Closed", { exact: true }).waitFor();
   await engine.collectReceipts();
@@ -108,8 +108,11 @@ try {
   await page.getByText(/Hub liquidity · ≈/).waitFor();
   await page
     .locator(".call")
-    .getByText(/0.001 CKB fee/)
+    .getByText(/0.001 CKB payer fee/)
     .waitFor();
+  const fee = page.locator(".call").filter({ hasText: "0.001 CKB payer fee" });
+  assert.match(await fee.innerText(), /get_payment → Success.*bob/s);
+  assert.equal(await page.locator(".danger:visible").count(), 0);
   await shot("dashboard");
   await page.getByText("SHA-256 matches").waitFor();
   await page.goto(base + "ticket/" + ticket);

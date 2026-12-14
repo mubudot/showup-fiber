@@ -138,7 +138,7 @@ try {
   );
   if (capture) {
     const nodes = await page();
-    await nodes.setViewportSize({ width: 1280, height: 800 });
+    await nodes.setViewportSize({ width: 1280, height: 950 });
     await nodes.goto(origin + "/#nodes");
     await nodes
       .locator(".nodes")
@@ -254,6 +254,7 @@ try {
     });
   }
   await guest.getByText("Refunded", { exact: true }).first().waitFor();
+  await guest.getByText(/Failed. This is expected/).waitFor();
   if (mock) {
     await guest.getByText(/Alice spendable · 499 → 500 CKB/).waitFor();
     await guest.getByText("0 CKB routing fee").waitFor();
@@ -478,6 +479,7 @@ try {
     document.dispatchEvent(new Event("visibilitychange"));
   });
   await resumed;
+  await host.getByText("Staff access").click();
   await host.getByRole("button", { name: "Rotate door link" }).click();
   await host
     .getByRole("dialog")
@@ -535,6 +537,7 @@ try {
       await guest.getByText("0.001 CKB routing fee").waitFor();
       await guest.getByText("1 CKB forfeited").waitFor();
       await guest.locator(".timeline").getByText("Payer · Success").waitFor();
+      await host.getByText(/Payer fees on forfeits 0.001 CKB/).waitFor();
       await host.getByRole("button", { name: "Record payout" }).click();
       await host
         .getByRole("dialog")

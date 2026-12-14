@@ -422,7 +422,7 @@ export function Pass({
     Refunding: "Releasing your deposit…",
     Settling: "Event closed. Waiting for settlement.",
     Refunded:
-      "The hub cancelled the hold. Your wallet may label the payment Failed.",
+      "The hub cancelled the hold. Your wallet may label the payment Failed. This is expected.",
     Forfeited: "The hub collected your deposit for " + e.fund + ".",
     Expired:
       "This reservation expired. Check your wallet for any outstanding channel release.",
@@ -574,7 +574,7 @@ export function Pass({
             <div className="stack">
               <small>
                 Run on the sending node. Shared demo wallets need operator
-                access. A released hold can show Failed.
+                access. Failed is expected for a released hold.
               </small>
               <code>{verify}</code>
               <CopyButton text={verify} label="Copy verification command" />

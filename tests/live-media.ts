@@ -15,7 +15,7 @@ export async function liveMedia(browser: Browser, dir: string) {
     article{width:50%}h1{letter-spacing:-2px;font: bold 62px/1.05 sans-serif;margin:26px 0}p{color:#d8d8cf}
     img{height:770px;border-radius:16px}
     .wide{flex-direction:column}.wide article{width:100%;text-align:center}.wide h1{font-size:34px;margin:6px 0 16px;letter-spacing:-1px}
-    .wide img{width:100%;height:auto}
+    .wide img{max-width:100%;max-height:680px;height:auto}
   </style><main><article><header>SHOWUP &nbsp; / &nbsp; LIVE FIBER TESTNET</header><h1></h1><p></p></article><img></main>`);
   for (const [index, [name, title, body]] of [
     ["nodes", "One direct 1 CKB hold on fnn 0.10.1", ""],

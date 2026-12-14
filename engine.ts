@@ -790,7 +790,7 @@ export class Engine {
     return this.db
       .prepare(
         `SELECT seq,at,node,method,payment_hash,outcome,ms,
-        (SELECT fee FROM tickets WHERE payment_hash=recent.payment_hash AND outcome!='Error' AND method IN ('settle_invoice','cancel_invoice')) fee FROM (
+        (SELECT fee FROM tickets WHERE payment_hash=recent.payment_hash AND wallet=recent.node AND method='get_payment' AND ((status='Forfeited' AND outcome='Success') OR (status='Refunded' AND outcome='Failed'))) fee FROM (
       SELECT *,row_number() OVER(PARTITION BY payment_hash,node,method,outcome ORDER BY at DESC,seq DESC) AS n
       FROM rpc_log WHERE event=?
     ) recent WHERE n=1 ORDER BY at DESC, seq DESC LIMIT 24`,
@@ -870,9 +870,25 @@ export class Engine {
       ).length,
       Forfeited: guests.filter((g) => g.status === "Forfeited").length,
     };
+    // Fees are known only for verified terminal payer sessions. Count every
+    // forfeit, even when its RPC has already fallen out of the activity feed.
+    const fees = manage
+      ? this.db
+          .prepare(
+            `SELECT count(fee) known, total(fee) amount FROM tickets
+       WHERE event=? AND status='Forfeited'`,
+          )
+          .get(id)
+      : undefined;
     return {
       event,
       stats,
+      payerFees:
+        fees &&
+        Number(fees.known) === stats.Forfeited &&
+        Number.isSafeInteger(fees.amount)
+          ? Number(fees.amount)
+          : null,
       money: {
         Held: stats.Locked * event.deposit,
         Released: refunds.length * event.deposit,

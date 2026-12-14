@@ -146,7 +146,7 @@ function GuestList({ guests }: { guests: Roster["guests"] }) {
   );
 }
 export function Dashboard({
-  data: { event: e, guests, ledger, door, stats, money, activity },
+  data: { event: e, guests, ledger, door, stats, money, activity, payerFees },
   auth,
   refresh,
 }: Props) {
@@ -164,7 +164,8 @@ export function Dashboard({
         title={e.title}
       >
         <p>
-          {when(e.start)} · {e.venue} · {e.capacity} seats
+          {when(e.start)} {Intl.DateTimeFormat().resolvedOptions().timeZone} ·{" "}
+          {e.venue} · {e.capacity} seats
         </p>
       </Heading>
       <Quorum e={e} />
@@ -247,7 +248,7 @@ export function Dashboard({
                 <span>
                   {a.node} ·{" "}
                   {network === "Simulated Fiber" ? "sim" : a.ms + " ms"}
-                  {a.fee !== null && <> · {formatCKB(a.fee)} CKB fee</>}
+                  {a.fee !== null && <> · {formatCKB(a.fee)} CKB payer fee</>}
                 </span>
                 <a
                   href={url + "?hash=" + a.payment_hash}
@@ -266,6 +267,14 @@ export function Dashboard({
           <ScanLine /> Door scanner
         </a>
         <Share key={scanner} url={scanner} staff />
+        <Share url={url} />
+        <a className="sub" href={url} target="_blank" rel="noopener">
+          RSVP page
+        </a>
+        <CopyButton text={location.href} label="Private dashboard link" />
+      </div>
+      <details>
+        <summary>Staff access</summary>
         <Confirm
           label="Rotate door link"
           disabled={busy}
@@ -277,12 +286,7 @@ export function Dashboard({
             })
           }
         />
-        <Share url={url} />
-        <a className="sub" href={url} target="_blank" rel="noopener">
-          RSVP page
-        </a>
-        <CopyButton text={location.href} label="Private dashboard link" />
-      </div>
+      </details>
       <p className="hint">
         Save your private dashboard link. Share the door link only with staff
         and the RSVP link with guests.
@@ -290,14 +294,26 @@ export function Dashboard({
       <section className="line card">
         <div>
           <h2>{e.fund}</h2>
+          <p>
+            <b>{money.Forfeited} CKB collected on hub</b> ·{" "}
+            {e.payout
+              ? "Payout recorded"
+              : money.Forfeited
+                ? "Owed " + money.Forfeited + " CKB"
+                : "Nothing owed"}
+          </p>
+          <small>
+            {stats.Forfeited} no-shows × {e.deposit} CKB · Payer fees on
+            forfeits{" "}
+            {payerFees === null
+              ? "unknown (external or unconfirmed)"
+              : formatCKB(payerFees) + " CKB"}
+          </small>
           {e.payout ? (
             <PayoutRecord event={e} />
           ) : (
             <>
-              <p>
-                {money.Forfeited} CKB collected on hub · owed to fund, manual
-                payout · {e.deposit} CKB per no-show
-              </p>
+              {money.Forfeited > 0 && <small>Pay the fund manually.</small>}
               {location.protocol === "http:" &&
                 e.closed &&
                 money.Forfeited > 0 &&
@@ -332,6 +348,7 @@ export function Dashboard({
                     )}
                     <Confirm
                       label="Record payout"
+                      destructive={false}
                       disabled={busy || (!simulated && !invoice.trim())}
                       detail="Publish this payment hash, preimage, invoice amount and fee permanently? Only record a payment approved for disclosure. This action sends no funds."
                       accept={() =>

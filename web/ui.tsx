@@ -163,8 +163,10 @@ export function Confirm({
   detail,
   accept,
   disabled = false,
+  destructive = true,
 }: {
   disabled?: boolean;
+  destructive?: boolean;
   label: string;
   detail: string;
   accept: () => void;
@@ -173,7 +175,7 @@ export function Confirm({
   return (
     <>
       <button
-        className="danger"
+        className={destructive ? "danger" : "primary"}
         disabled={disabled}
         onClick={() => ref.current?.showModal()}
       >
