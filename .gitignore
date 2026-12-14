@@ -19,3 +19,6 @@ node-data/
 /docs/reviews/JUDGE*.md
 /docs/reviews/REVIEW*.md
 /REVIEW*.md
+
+# Local narrated render (not published)
+/media/

@@ -1,0 +1,174 @@
+{
+  "voice": "Northbeam Narrator",
+  "model": "eleven_multilingual_v2",
+  "segments": [
+    {
+      "start": 0.4,
+      "end": 12,
+      "lines": [
+        {
+          "text": "A full signup list can still leave empty chairs."
+        },
+        {
+          "text": "ShowUp counts confirmed seats instead. Everything here runs on simulated Fiber."
+        },
+        {
+          "text": "First, I save the opening ledger checkpoint."
+        }
+      ]
+    },
+    {
+      "start": 12.3,
+      "end": 34,
+      "lines": [
+        {
+          "text": "Visitor registers for free. No wallet is needed."
+        },
+        {
+          "text": "To reserve a seat, they lock one CKB from Alice's direct demo wallet."
+        },
+        {
+          "text": "The hub receives a payment hash. ShowUp keeps the preimage that could settle it."
+        },
+        {
+          "text": "The hub reports Received before the start, so the seat counts, and Visitor gets a private door ticket.",
+          "at": 28
+        }
+      ]
+    },
+    {
+      "start": 34.3,
+      "end": 54,
+      "lines": [
+        {
+          "text": "At the door, staff find the alias or scan the ticket, then confirm the arrival."
+        },
+        {
+          "text": "Cancelling the invoice releases the hold, and the demo wallet gets its one CKB back.",
+          "at": 39
+        },
+        {
+          "text": "That's why the payer can see Failed even when the release worked."
+        },
+        {
+          "text": "Alice checks in too. Bob never arrives.",
+          "at": 49
+        }
+      ]
+    },
+    {
+      "start": 54.3,
+      "end": 73,
+      "lines": [
+        {
+          "text": "We advance the demo clock to the end and close the event."
+        },
+        {
+          "text": "ShowUp supplies the preimage to settle Bob's hold, and the hub collects one CKB.",
+          "at": 59
+        },
+        {
+          "text": "Bob also pays a separate routing fee of 0.001 CKB through Bottle.",
+          "say": "Bob also pays a separate routing fee, one thousandth of a CKB, through Bottle.",
+          "at": 66
+        },
+        {
+          "text": "The workshop fund is still owed its payout."
+        }
+      ]
+    },
+    {
+      "start": 73.3,
+      "end": 96,
+      "lines": [
+        {
+          "text": "Record payout adds a simulated receipt. No money moves here."
+        },
+        {
+          "text": "On testnet, the operator pays the fund separately."
+        },
+        {
+          "text": "The browser checks the signature, the history and both receipt hashes.",
+          "at": 78
+        },
+        {
+          "text": "The organiser can print the report or download the signed snapshot.",
+          "at": 83
+        },
+        {
+          "text": "In a separate public example, adding one CKB to the deposit breaks the signature.",
+          "at": 88
+        }
+      ]
+    },
+    {
+      "start": 96.3,
+      "end": 108,
+      "lines": [
+        {
+          "text": "A second workshop needs three confirmed guests. Only two locked deposits."
+        },
+        {
+          "text": "Both holds are cancelled, including the one routed through Bottle. Nobody forfeits.",
+          "at": 102
+        }
+      ]
+    },
+    {
+      "start": 108.3,
+      "end": 125,
+      "lines": [
+        {
+          "text": "Next, an archived testnet run from December 14.",
+          "say": "Next, an archived testnet run from December fourteenth."
+        },
+        {
+          "text": "Alice's direct hold came back in full."
+        },
+        {
+          "text": "Bob's route through Bottle cost the deposit plus the routing fee.",
+          "at": 113
+        },
+        {
+          "text": "Following the same payment hash to close, the hub gained exactly one CKB.",
+          "at": 119
+        }
+      ]
+    },
+    {
+      "start": 125.3,
+      "end": 147,
+      "lines": [
+        {
+          "text": "A separate browser test used simulated camera input and real Fiber testnet payments."
+        },
+        {
+          "text": "Both guests used one direct wallet, and the second missed check-in.",
+          "at": 131
+        },
+        {
+          "text": "An operator then paid Alice as a stand-in fund. Both channel balances returned to their starting values.",
+          "at": 137
+        },
+        {
+          "text": "A later testnet anchor covers its private checkpoint.",
+          "at": 143
+        }
+      ]
+    },
+    {
+      "start": 147.3,
+      "end": 160,
+      "lines": [
+        {
+          "text": "The operator still controls settlement. A signature can't prove who attended or who owns the fund."
+        },
+        {
+          "text": "Try the five steps yourself at showup-fiber.pages.dev.",
+          "say": "Try the five steps yourself, at showup dash fiber dot pages dot dev.",
+          "at": 153
+        }
+      ]
+    }
+  ]
+}
