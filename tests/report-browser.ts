@@ -89,9 +89,18 @@ export async function checkReport(page: Page, seats: number, fees: number) {
         " shannons",
     ),
   );
-  assert.doesNotMatch(
-    bytes + text,
-    /#(?:door|ticket|manage)\/|"(?:qr|owner|name|door|secret)"|Alice|Bob/,
+  // Random base64 in a verified public key or signature can contain "Bob".
+  // Check private fields and links everywhere, aliases in the report and data.
+  assert.ok(
+    !/#(?:door|ticket|manage)\/|"(?:qr|owner|name|door|secret)"/.test(
+      bytes + text,
+    ),
+    "Unexpected private field or role link in the report",
+  );
+  const { publicKey, signature, ...data } = snapshot;
+  assert.ok(
+    !/Alice|Bob/.test(JSON.stringify(data) + text),
+    "Unexpected guest alias",
   );
   const cmd = (await report.locator(".verify-command").innerText()).trim();
   assert.equal(cmd, "npm run verify -- showup-ledger.json");
