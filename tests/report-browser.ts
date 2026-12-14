@@ -120,7 +120,8 @@ export async function checkReport(page: Page, seats: number, fees: number) {
         (el) => el.scrollHeight <= 1123 && el.scrollWidth <= el.clientWidth,
       ),
     );
-    await page.emulateMedia({ media: "screen" });
+    // Clear the override so later PDF exports on this page use print CSS.
+    await page.emulateMedia({ media: null });
     await page.setViewportSize(screen);
   } finally {
     rmSync(dir, { recursive: true, force: true });

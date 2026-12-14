@@ -1528,14 +1528,21 @@ body:has(> .report) > :not(.report) {
   .report {
     width: 100%;
     max-width: none;
-    padding: 14mm 16mm;
+    padding: 11mm 16mm;
     font-size: 10.5pt;
   }
   .report h1 {
     font-size: 20pt;
   }
   .report h2 {
+    margin-top: 12px;
     font-size: 13pt;
+  }
+  .report dl div {
+    padding: 3px 0;
+  }
+  .report small {
+    margin: 8px 0;
   }
   .report code,
   .report small {
