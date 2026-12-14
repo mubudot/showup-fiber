@@ -1559,3 +1559,8 @@ body:has(> .report) > :not(.report) {
 .verify .card p {
   margin-top: 12px;
 }
+.diagnostics details:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}

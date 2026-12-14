@@ -102,6 +102,15 @@ try {
       .getByText(/Manual payout preimage verified/)
       .waitFor();
     assert.equal(await page.locator(".liquidity").count(), 0);
+    const feed = page.locator(".diagnostics > details:first-child");
+    assert.equal(
+      await feed.locator("summary:first-child").innerText(),
+      "Fiber activity",
+    );
+    assert.equal(
+      await feed.evaluate((el) => getComputedStyle(el).marginTop),
+      "0px",
+    );
     async function anchored(record: typeof archive.mock) {
       const row = page.locator(".archive-anchor");
       await row
