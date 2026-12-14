@@ -222,6 +222,42 @@ try {
   await host.getByText("Node panel").click();
   await host.getByText("cancel_invoice", { exact: true }).first().waitFor();
   await fits(host);
+  if (mock) {
+    const { sandbox } = await import("./sandbox.ts");
+    const demo = await sandbox(0, 0);
+    try {
+      const addr = demo.server.address();
+      assert.ok(addr && typeof addr === "object");
+      await host.goto("http://localhost:" + addr.port);
+      await host.getByLabel("Event name").fill("Minimum test");
+      await host.getByLabel("Venue or meeting place").fill("Workshop");
+      await host.getByLabel("Minimum seats to run").fill("2");
+      await host.getByRole("button", { name: "Create event" }).click();
+      const rsvp = await host.getByText("RSVP page").getAttribute("href");
+      await guest.goto(rsvp!);
+      await guest.getByText("0 confirmed · 2 required").waitFor();
+      await guest.getByLabel("Door alias").fill("Comet");
+      await guest.getByText("RSVP for free").click();
+      await guest.getByText("Get deposit invoice").click();
+      await guest.getByText("Bob · via Bottle").click();
+      await guest.getByText("1 confirmed · 2 required").waitFor();
+      await host.getByText("Advance to event end").click();
+      await ledger.goto(rsvp!);
+      for (const p of [host, guest, ledger]) {
+        await p.getByText("Cancelled · Quorum not met").waitFor();
+        await fits(p);
+      }
+      await host.getByText(/Quorum releases 1/).waitFor();
+      await guest.getByText("Refunded", { exact: true }).first().waitFor();
+      assert.equal(
+        await host.getByText("Close event", { exact: true }).count(),
+        0,
+      );
+    } finally {
+      demo.server.close();
+      await demo.server.drained;
+    }
+  }
   assert.deepEqual(errors, []);
   console.log(
     "Six mobile screens, CLI, door QR decode and " +

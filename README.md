@@ -57,6 +57,10 @@ sequenceDiagram
     end
 ```
 
+### Minimum seats to run
+
+Set a minimum from 1 to capacity, or leave it at zero for ordinary events. For a workshop that needs eight confirmed guests, seven locked deposits and a waitlist of twenty mean cancellation. Only seats locked before start and still active at the decision count. Check-in waits for that decision. If the minimum is missed, ShowUp closes the event, destroys the outstanding settlement secrets and cancels the holds. Guests pay no routing fee in the tested cancellation paths. Release can remain pending while a node is unavailable. The dashboard separates quorum releases from door check-ins and withdrawals.
+
 ## What happened on testnet
 
 [The three-node HTTP run](E2E.md) matched both payment hashes and TLC expiries on fnn 0.10.1. Each seat cost 1 test CKB to lock. Times include polling and are observation bounds for this run.

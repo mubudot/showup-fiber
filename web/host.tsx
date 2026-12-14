@@ -17,6 +17,7 @@ import {
   Heading,
   network,
   Ledger,
+  Quorum,
   link,
   Live,
   useAction,
@@ -161,6 +162,7 @@ export function Dashboard({
           {when(e.start)} · {e.venue} · {e.capacity} seats
         </p>
       </Heading>
+      <Quorum e={e} />
       <div className="stats">
         {Object.entries(money).map(([name, value]) => (
           <div key={name}>
@@ -168,6 +170,18 @@ export function Dashboard({
             <strong>
               {value} <span>CKB</span>
             </strong>
+            {name === "Released" && (
+              <small>
+                Door {stats["Door refunds"] * e.deposit} · Withdrawal{" "}
+                {stats["Withdrawal refunds"] * e.deposit}
+                {!!stats["Quorum releases"] && (
+                  <> · Quorum {stats["Quorum releases"] * e.deposit}</>
+                )}
+                {!!stats["Other refunds"] && (
+                  <> · Other {stats["Other refunds"] * e.deposit}</>
+                )}
+              </small>
+            )}
           </div>
         ))}
       </div>
@@ -189,6 +203,7 @@ export function Dashboard({
             Released at door {stats["Door refunds"]} · Withdrawals{" "}
             {stats["Withdrawal refunds"]} · Other releases{" "}
             {stats["Other refunds"]}
+            {!!e.quorum && <> · Quorum releases {stats["Quorum releases"]}</>}
           </small>
         </div>
         <div>
@@ -270,9 +285,11 @@ export function Dashboard({
         )}
         {e.closed && (
           <b>
-            {e.closed >= e.cutoff
-              ? "Closed after cutoff · No new forfeits"
-              : "Closed"}
+            {e.quorum_missed
+              ? "Cancelled"
+              : e.closed >= e.cutoff
+                ? "Closed after cutoff · No new forfeits"
+                : "Closed"}
           </b>
         )}
       </section>
@@ -505,6 +522,7 @@ export function Door({
   return (
     <section className="narrow stack">
       <Heading tag="Door scanner" title={e.title} />
+      <Quorum e={e} />
       <div className="attendance line">
         <b>
           Checked in {stats["Checked in"]} / {e.count}
@@ -524,7 +542,7 @@ export function Door({
       </div>
       {e.closed ? (
         <p>Check-in has ended.</p>
-      ) : camera ? (
+      ) : e.quorum && e.quorum_count === null ? null : camera ? (
         <CameraView scan={check} stop={() => setCamera(false)} />
       ) : (
         <button
@@ -598,23 +616,25 @@ export function Door({
                 {g.status} · {g.qr.slice(-5)}
               </small>
             </div>
-            {g.status === "Locked" && !e.closed && (
-              <Confirm
-                disabled={busy}
-                label="Check in"
-                detail={
-                  "Check in " +
-                  g.name +
-                  " without scanning? This releases " +
-                  e.deposit +
-                  " CKB. Confirm the guest’s identity first."
-                }
-                accept={() => {
-                  sound.enable();
-                  check(g.qr);
-                }}
-              />
-            )}
+            {g.status === "Locked" &&
+              !e.closed &&
+              (!e.quorum || e.quorum_count !== null) && (
+                <Confirm
+                  disabled={busy}
+                  label="Check in"
+                  detail={
+                    "Check in " +
+                    g.name +
+                    " without scanning? This releases " +
+                    e.deposit +
+                    " CKB. Confirm the guest’s identity first."
+                  }
+                  accept={() => {
+                    sound.enable();
+                    check(g.qr);
+                  }}
+                />
+              )}
           </div>
         ))}
       </div>

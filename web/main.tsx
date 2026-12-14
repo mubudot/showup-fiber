@@ -44,6 +44,7 @@ function Create() {
     end: local(initial + hour),
     deposit: "1",
     capacity: "30",
+    quorum: "0",
     fund: "Community workshop fund",
     window: "24",
     close: "auto",
@@ -61,6 +62,7 @@ function Create() {
     end: Date.parse(draft.end),
     deposit: Number(draft.deposit),
     capacity: Number(draft.capacity),
+    quorum: Number(draft.quorum),
     window: Number(draft.window),
     autoClose: draft.close === "auto",
   };
@@ -146,6 +148,20 @@ function Create() {
                   (event.deposit * 0.005).toFixed(2) +
                   " per seat · Illustrative price"
                 : "Enter a whole CKB amount"}
+            </small>
+            <label>
+              Minimum seats to run
+              <input
+                {...props("quorum")}
+                type="number"
+                min="0"
+                max={draft.capacity}
+              />
+            </label>
+            <small>
+              Zero disables the minimum. Otherwise check-in waits until start.
+              If too few seats are locked, every hold goes to cancellation and
+              the event closes.
             </small>
             <div className="pair">
               <label>

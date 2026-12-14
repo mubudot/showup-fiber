@@ -18,6 +18,7 @@ import {
   link,
   Live,
   Poster,
+  Quorum,
   useAction,
   when,
   Confirm,
@@ -107,7 +108,8 @@ export function RSVP({ e }: { e: Event }) {
           <p>
             {e.count} confirmed · {e.interested} interested
           </p>
-          <Terms e={e} />
+          <Quorum e={e} />
+          {!e.quorum_missed && <Terms e={e} />}
           {!ended && (
             <form
               className="card stack"
@@ -395,7 +397,10 @@ export function Pass({
         : "Lock your deposit to get a door QR.",
     Issuing: "Preparing your invoice with the hub…",
     Open: "Invoice ready. Waiting for payment.",
-    Locked: "Show this QR at the door.",
+    Locked:
+      e.quorum && e.quorum_count === null
+        ? "Wait for quorum confirmation before check-in."
+        : "Show this QR at the door.",
     Refunding: "Releasing your deposit…",
     Settling: "Event closed. Waiting for settlement.",
     Refunded:
@@ -422,6 +427,7 @@ export function Pass({
             <span className="mono">{countdown(e.start - now)} TO CONFIRM</span>
           )}
         </div>
+        <Quorum e={e} />
         <p role="status">
           {now >= e.start &&
           ["Registered", "Issuing", "Open"].includes(t.status)

@@ -195,6 +195,42 @@ export function Heading({
     </div>
   );
 }
+export function Quorum({ e }: { e: Event }) {
+  if (!e.quorum) return null;
+  const seats = e.quorum_count ?? e.count;
+  return (
+    <div className="quorum" role="status">
+      <b>
+        {e.quorum_missed
+          ? "Cancelled · Quorum not met"
+          : e.quorum_count !== null
+            ? "Quorum met"
+            : "Minimum seats to run"}
+      </b>
+      <progress
+        aria-label="Confirmed seats toward minimum"
+        max={e.quorum}
+        value={Math.min(seats, e.quorum)}
+      />
+      <span>
+        {seats} confirmed · {e.quorum} required
+      </span>
+      {e.quorum_missed ? (
+        <p>
+          All holds go to cancellation. No forfeits. Check your ticket and
+          wallet for release.
+        </p>
+      ) : (
+        e.quorum_count === null && (
+          <p>
+            Check-in opens at start only if the minimum is met. Otherwise the
+            event cancels and all holds are released.
+          </p>
+        )
+      )}
+    </div>
+  );
+}
 export function Poster({
   e,
   children,
