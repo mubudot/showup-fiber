@@ -29,6 +29,8 @@ google-chrome "file://$PWD/docs/screenshots/live-story.png"
 
 **Capture order.** First take the interactive sequence through 01:48 in one pass. Start on the seeded Dashboard. Comet has already checked in, Alice and Bob have locked seats and Nova has a free RSVP. Add just one new guest, Visitor. Then capture the report excerpts and stills. Finish with a separate take of the [guided tour](showup.html) for the closing invitation.
 
+**Anchor insert** · During the payout still at 02:24, add a caption reading “Later CKB testnet anchor · block 23,384,279 · output 0”. The [transaction record](anchor.json) binds the sequence-2 commitment. Keep this distinct from the three off-chain Fiber payment hashes. No broadcast or online lookup is needed for the take.
+
 ## Timed script
 
 ### 00:00–00:12 · How many seats are taken?

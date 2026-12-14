@@ -101,7 +101,7 @@ Find a ticket by payment hash. Verify the Ed25519 signature, linked checkpoints 
 
 The public ledger omits aliases. Each v3 snapshot signs the event terms, simulation flag, ticket outcomes, timelines, any payout record and the previous snapshot's hash. The verifier (verify-ledger.ts) checks signatures, history and the SHA-256 match for supplied receipts. Save consecutive downloads as old.json and new.json and run “npm run verify -- old.json new.json”. Use an independently trusted signer pin and compare a payment with the sending node's get_payment result.
 
-In the direct browser run (docs/STORY.md), the pinned checks passed from sequence 1 to 2. Changing the payout fee by one shannon in a copy caused rejection. The repo preserves hashes and a screenshot. The original snapshot is excluded and no anchor was published. A consistent ledger alone cannot prove attendance, completeness, actual payment amount or beneficiary identity.
+In the direct browser run (docs/STORY.md), the pinned checks passed from sequence 1 to 2. Changing the payout fee by one shannon in a copy caused rejection. The repo preserves hashes and a screenshot. The original snapshot is private. A separate CKB testnet transaction anchored the sequence-2 commitment in output 0 at block 23,384,279. Check 0x0e13946373fb82ecf1537cba8bfad030b7a90cda95513059e535238d314a9cc3 with npm run verify:anchor (docs/anchor.json). A consistent ledger alone cannot prove attendance, completeness, actual payment amount or beneficiary identity.
 
 ## Limitations
 

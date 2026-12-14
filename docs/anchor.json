@@ -1,0 +1,17 @@
+{
+  "network": "ckb_testnet",
+  "genesis": "0x10639e0895502b5688a6be8cf69460d76541bfa4821629d86d62ba0aae3f9606",
+  "faucetClaim": 709699,
+  "fundingTx": "0xc7b7e969bf9c19b6deec8c4a89ced435bf81cac579d720ed2138351719b9c2f4",
+  "feeShannons": 992,
+  "tx": "0x0e13946373fb82ecf1537cba8bfad030b7a90cda95513059e535238d314a9cc3",
+  "block": 23384279,
+  "blockHash": "0x1a6edd687c1470f59e0d3cbb49f77cac968b3ca8f1e058bdc735dcd6d72d9def",
+  "blockTime": "2026-12-14T12:16:13.764Z",
+  "txIndex": 2,
+  "outputIndex": 0,
+  "event": "hNthA7QpqnklHcNR3ZsHj0pY5Q4xEokQ",
+  "sequence": 2,
+  "head": "8475763ac091bd0d98695742ceb42fbe6fcb6601be4287891380c80990972391",
+  "commitment": "0x87ad99c079c6a4493cad254f29ba283cbf8a71ce635bb976044f63d64aa63cdd"
+}
