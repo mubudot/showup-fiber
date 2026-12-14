@@ -1,3 +1,4 @@
+import { quorumTime, formatCKB } from "./format.ts";
 import { useState, useEffect, useRef } from "react";
 import {
   Camera,
@@ -13,7 +14,6 @@ import type { panel } from "../fiber.ts";
 import {
   api,
   Confirm,
-  countdown,
   CopyButton,
   Heading,
   network,
@@ -238,7 +238,7 @@ export function Dashboard({
                 </b>
                 <span>
                   {a.node} · {a.ms} ms
-                  {a.fee !== null && <> · {a.fee / 1e8} CKB fee</>}
+                  {a.fee !== null && <> · {formatCKB(a.fee)} CKB fee</>}
                 </span>
                 <a
                   href={url + "?hash=" + a.payment_hash}
@@ -593,8 +593,8 @@ export function Door({
         <p>Check-in has ended.</p>
       ) : e.quorum && e.quorum_count === null ? (
         <p>
-          Quorum check in {countdown(e.start - Date.now())} · Check-in opens if
-          the minimum is met.
+          {quorumTime(e.start - Date.now())} · Check-in opens if the minimum is
+          met.
         </p>
       ) : camera ? (
         <CameraView scan={check} stop={() => setCamera(false)} />

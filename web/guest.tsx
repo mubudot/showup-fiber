@@ -1,3 +1,4 @@
+import { countdown, formatCKB } from "./format.ts";
 import { expiryLimit, paymentCommand } from "../payment.ts";
 import { calendar } from "./calendar.ts";
 import { useEffect, useRef, useState } from "react";
@@ -22,7 +23,6 @@ import {
   useAction,
   when,
   Confirm,
-  countdown,
   CopyButton,
   Ledger,
   type Event,
@@ -461,7 +461,7 @@ export function Pass({
               {e.deposit} CKB{" "}
               {t.status === "Refunded" ? "released" : "forfeited"}
             </h2>
-            {t.fee !== null && <b>{t.fee / 1e8} CKB routing fee</b>}
+            {t.fee !== null && <b>{formatCKB(t.fee)} CKB routing fee</b>}
             {t.checked && t.finished && (
               <span>
                 Refunded in {t.finished - t.checked} ms · Hub confirmation
@@ -473,7 +473,8 @@ export function Pass({
                 <>
                   <b>
                     {t.wallet === "alice" ? "Alice" : "Bob"} spendable ·{" "}
-                    {t.held_balance / 1e8} → {t.final_balance / 1e8} CKB
+                    {formatCKB(t.held_balance)} → {formatCKB(t.final_balance)}{" "}
+                    CKB
                   </b>
                   <small>
                     {network === "Simulated Fiber" ? "Simulated" : "Shared"}{" "}

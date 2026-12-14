@@ -413,7 +413,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "Six mobile screens, CLI, door QR decode and " +
+    "Mobile flow, CLI, door QR decode and " +
       (mock ? "simulated" : "real") +
       " direct refund passed.",
   );

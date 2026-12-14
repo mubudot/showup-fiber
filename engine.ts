@@ -407,9 +407,10 @@ export class Engine {
     return this.signer.publicKey;
   }
   signedLedger(id: string) {
+    const { closed } = this.event(id);
     return this.signer.snapshot(id, this.ledger(id), {
-      generated_at: this.now(),
-      closed: this.event(id).closed,
+      generated_at: Math.max(this.now(), closed ?? 0),
+      closed,
     });
   }
   ledger(id: string) {
@@ -574,7 +575,7 @@ export class Engine {
     return this.db
       .prepare(
         `SELECT seq,at,node,method,payment_hash,outcome,ms,
-        (SELECT fee FROM tickets WHERE payment_hash=recent.payment_hash AND method IN ('settle_invoice','cancel_invoice')) fee FROM (
+        (SELECT fee FROM tickets WHERE payment_hash=recent.payment_hash AND outcome!='Error' AND method IN ('settle_invoice','cancel_invoice')) fee FROM (
       SELECT *,row_number() OVER(PARTITION BY payment_hash,node,method,outcome ORDER BY seq DESC) AS n
       FROM rpc_log WHERE event=?
     ) recent WHERE n=1 ORDER BY method IN ('cancel_invoice','settle_invoice') DESC, seq DESC LIMIT 24`,
@@ -1062,8 +1063,11 @@ export class Engine {
           ) {
             latest = Math.max(latest, Number(tlc.expiry));
             if (direction === "Outbound" && channel.channel_id) {
-              held = spendable(channel);
-              if (held !== null) channelHash = digest(channel.channel_id);
+              const balance = spendable(channel);
+              if (balance !== null) {
+                held = balance;
+                channelHash = digest(channel.channel_id);
+              }
             }
           }
         }
@@ -1071,7 +1075,9 @@ export class Engine {
     };
     const [incoming, payer] = await Promise.all([
       expiry("hub", "Inbound").catch(() => null),
-      r.wallet ? expiry(r.wallet, "Outbound").catch(() => null) : null,
+      r.wallet && !r.failed
+        ? expiry(r.wallet, "Outbound").catch(() => null)
+        : null,
     ]);
     this.db
       .prepare(

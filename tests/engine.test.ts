@@ -995,6 +995,7 @@ test("owner activity logs each ticket RPC once without credentials or preimages"
   e.close(id, owner);
   drop("settle_invoice");
   await e.sweep();
+  e.db.exec("UPDATE tickets SET fee=1");
   const { door, activity } = e.roster(id, owner, true);
   assert.deepEqual(
     e.db
@@ -1006,7 +1007,10 @@ test("owner activity logs each ticket RPC once without credentials or preimages"
   assert.ok(
     activity!.some(
       (a) =>
-        a.method === "settle_invoice" && a.outcome === "Error" && a.ms >= 0,
+        a.method === "settle_invoice" &&
+        a.outcome === "Error" &&
+        a.fee === null &&
+        a.ms >= 0,
     ),
   );
   assert.ok(activity!.some((a) => a.outcome === "Received"));
@@ -1122,4 +1126,67 @@ test("door migration preserves the original token until owner rotation, includin
   assert.equal(current.check(id, door, qr).duplicate, false);
   assert.notEqual(current.rotateDoor(id, owner).door, door);
   assert.throws(() => current.roster(id, door));
+});
+
+test("a backward clock after close cannot invalidate the snapshot", async (t) => {
+  const { engine: e, id, owner, advance } = setup(t);
+  advance(2);
+  const closed = e.close(id, owner).closed;
+  advance(-1);
+  const doc = e.signedLedger(id);
+  assert.equal(doc.payload.generated_at, closed);
+  await (await import("../verify-ledger.ts")).verifyLedger(doc);
+});
+
+test("receipt pairing ignores a later non-ready match and skips failed wallets", async (t) => {
+  const { engine: e, id, ticket, states } = setup(t);
+  const next = e.register(id, "other").ticket;
+  for (const token of [ticket, next]) {
+    const { payment_hash } = await e.confirm(token);
+    e.db
+      .prepare(
+        "UPDATE tickets SET wallet='alice',failed=? WHERE payment_hash=?",
+      )
+      .run(Number(token === next), payment_hash);
+    states.set(payment_hash!, "Received");
+  }
+  let reads = 0;
+  const original = e.rpc;
+  e.rpc = async (n, m, p) => {
+    if (m !== "list_channels") return original(n, m, p);
+    if (n === "alice") reads++;
+    const c = {
+      channel_id: "first",
+      state: { state_name: "ChannelReady" },
+      local_balance: 50,
+      offered_tlc_balance: 10,
+      pending_tlcs: [...states.keys()].map((payment_hash) => ({
+        payment_hash,
+        expiry: 99,
+        status: { Outbound: "Committed", Inbound: "Committed" },
+      })),
+    };
+    return {
+      channels: [
+        c,
+        { ...c, channel_id: "second", state: { state_name: "Closed" } },
+      ],
+    };
+  };
+  await e.sweep();
+  assert.equal(reads, 1);
+  assert.equal(e.ticket(ticket).held_balance, 40);
+  assert.equal(e.ticket(next).held_balance, null);
+});
+
+test("tiny fees and delayed quorum decisions have explicit display text", async () => {
+  const { formatCKB, quorumTime } = await import("../web/format.ts");
+  assert.deepEqual([0, 1, 100000, 100000001].map(formatCKB), [
+    "0",
+    "0.00000001",
+    "0.001",
+    "1.00000001",
+  ]);
+  assert.equal(quorumTime(1), "Quorum check in 00:00:01");
+  for (const ms of [0, -1000]) assert.equal(quorumTime(ms), "Deciding quorum…");
 });
