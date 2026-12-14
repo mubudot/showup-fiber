@@ -105,7 +105,7 @@ test("v2 binds valid UTC generation and closure while CLI and browser retain v1"
   }
 });
 
-test("v3 verifies payout preimages and coverage even with a valid operator signature", async (t) => {
+test("v3 and simulated v4 verify payout coverage even with a valid operator signature", async (t) => {
   const dir = mkdtempSync(tmpdir() + "/showup-v3-");
   t.after(() => rmSync(dir, { recursive: true }));
   const signer = ledgerSigner(randomBytes(32)),
@@ -138,6 +138,29 @@ test("v3 verifies payout preimages and coverage even with a valid operator signa
   };
   const doc = signer.head(id, rows, meta);
   await verifyLedger(doc);
+  // Sign the bad amounts too. A signature failure would mask an error in
+  // the verifier's choice of the six-decimal payout floor.
+  const stable = {
+    ...meta,
+    asset: "tUSD" as const,
+    deposit: 5,
+    payout: { ...payout, amount: 5_000_000 },
+  };
+  const exact = signer.head(id, rows, stable);
+  await verifyLedger(exact);
+  await assert.rejects(
+    verifyLedger(
+      signer.head(id, rows, {
+        ...stable,
+        payout: { ...stable.payout, amount: stable.payout.amount - 1 },
+      }),
+    ),
+    /Invalid payout attestation/,
+  );
+  await assert.rejects(
+    verifyLedger(signer.head(id, rows, { ...stable, simulated: false })),
+    /simulated tUSD/,
+  );
   const edited = structuredClone(doc);
   edited.payload.payout!.fee = 0;
   const path = dir + "/snapshot.json";
@@ -197,6 +220,10 @@ test("offline and browser checks reject signed forks, rollback, dropped and rewr
   const first = signer.head(id, [row], meta);
   const step = { ...meta, seq: 2, prev: await headHash(first) };
   const second = signer.head(id, [row], step);
+  // Same event, signer, sequence and previous hash cannot change units.
+  const switched = signer.head(id, [row], { ...step, asset: "tUSD" });
+  await verifyLedger(switched);
+  await assert.rejects(verifyExtension(first, switched), /version/);
   const third = signer.head(id, [row], {
     ...step,
     seq: 3,

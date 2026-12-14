@@ -36,6 +36,13 @@ test("simulated channels keep the tUSD fee and hold out of both CKB balances", a
     invoice: invoice_address,
     max_fee_amount: hex(1000),
   });
+  // A transport without the simulator marker must never advertise tUSD,
+  // even when a channel carries the same placeholder script.
+  const plain = await panel((...args) => rpc(...args));
+  for (const node of plain.nodes) {
+    assert.ok(node.channels.length);
+    assert.ok(node.channels.every((channel) => channel.asset === "CKB"));
+  }
   const balances = async () =>
     (await panel(rpc)).nodes[2].channels.map((c) => [c.asset, c.spendable]);
   assert.deepEqual(await balances(), [
@@ -216,9 +223,12 @@ test("only the local simulator accepts a fixed tUSD asset", (t) => {
     { udt_script: tusdScript },
   ])
     assert.throws(() => e.create({ ...terms, ...bad }));
+  const { id } = e.create(terms);
   const rpc = e.rpc;
   e.rpc = async () => assert.fail("No live call");
   assert.throws(() => e.create(terms), /simulator/);
+  assert.throws(() => e.event(id), /Unsupported event asset/);
+  assert.throws(() => e.inbound("tUSD"), /Unknown liquidity asset/);
   e.rpc = rpc;
   e.enableHostedMode();
   assert.throws(() => e.create(terms), /simulator/);
