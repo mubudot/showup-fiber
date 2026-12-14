@@ -546,7 +546,10 @@ try {
       const roles = host.getByRole("navigation", { name: "Demo roles" });
       await roles.getByRole("link", { name: "Door", exact: true }).click();
       await host.getByText("Checked in 1 / 3").waitFor();
-      assert.equal(await roles.getByRole("link").count(), 8);
+      assert.equal(await roles.getByRole("link").count(), 9);
+      await roles.getByRole("link", { name: "Testnet replay" }).click();
+      await host.getByText("First seat locked").first().waitFor();
+      await fits(host);
       await guest.goto(local + "/#" + demo.paths.Alice);
       await guest.getByRole("button", { name: "Can’t make it" }).click();
       await guest

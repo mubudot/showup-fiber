@@ -26,6 +26,7 @@ import {
   type Event,
   type Ticket as GuestTicket,
 } from "./ui.tsx";
+import { Replay } from "./replay.tsx";
 import { Events } from "./events.tsx";
 import { RSVP, Pass } from "./guest.tsx";
 import { Door, Dashboard, Nodes } from "./host.tsx";
@@ -264,6 +265,7 @@ function Page({ route }: { route: string }) {
 }
 function App({ roles }: { roles?: Record<string, string> }) {
   const [route, set] = useState(location.hash.slice(1));
+  const replay = roles && route === "replay";
   useEffect(() => {
     const update = () => {
       set(location.hash.slice(1));
@@ -285,7 +287,7 @@ function App({ roles }: { roles?: Record<string, string> }) {
           </a>
           <span className="net">
             <i />
-            {network}
+            {replay ? "Archived testnet" : network}
           </span>
           {route && (
             <a href="#" aria-label="Create event">
@@ -303,6 +305,13 @@ function App({ roles }: { roles?: Record<string, string> }) {
         </nav>
         {roles && (
           <div className="roles" aria-label="Demo roles" role="navigation">
+            <a
+              className="replay-link"
+              href="#replay"
+              aria-current={replay ? "page" : undefined}
+            >
+              Testnet replay
+            </a>
             {[
               "Dashboard",
               "Door",
@@ -330,13 +339,17 @@ function App({ roles }: { roles?: Record<string, string> }) {
         )}
       </header>
       <main tabIndex={-1}>
-        <Page route={route} key={route} />
+        {replay ? <Replay /> : <Page route={route} key={route} />}
       </main>
       <footer>
         <span>
           <AudioLines /> Powered by Fiber
         </span>{" "}
-        {network === "Simulated Fiber" ? "Simulation only" : "Testnet CKB only"}
+        {replay
+          ? "Recorded testnet · Read only"
+          : network === "Simulated Fiber"
+            ? "Simulation only"
+            : "Testnet CKB only"}
       </footer>
     </>
   );

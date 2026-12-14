@@ -1217,3 +1217,132 @@ html:has(.roles) {
 .checks[role="alert"] {
   background: #ffe2da;
 }
+
+.roles .replay-link:not([aria-current]) {
+  background: var(--lime);
+}
+main:has(.replay) {
+  padding-top: 24px;
+}
+.replay h1 {
+  font-size: clamp(32px, 4vw, 46px);
+}
+.runs,
+.transport {
+  display: flex;
+  gap: 6px;
+}
+.runs button {
+  padding: 8px 14px;
+}
+.playback {
+  display: grid;
+  gap: 28px;
+  align-items: start;
+}
+.playback article {
+  border-top: 5px solid var(--hot);
+  gap: 14px;
+}
+.playback .balance {
+  background: var(--ink);
+  color: white;
+  margin: 17px 0;
+  padding: 18px;
+  border-radius: 10px;
+}
+.balance > div + div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  font:
+    600 clamp(24px, 6vw, 39px)/1.1 Space,
+    sans-serif;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+.balance strong {
+  font-size: inherit;
+  color: var(--lime);
+}
+.balance svg {
+  flex: none;
+}
+.transport button:nth-child(2) {
+  flex: 1;
+}
+.transport button:disabled {
+  cursor: default;
+}
+.playback .hash {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.playback code {
+  user-select: all;
+  display: block;
+  overflow-wrap: anywhere;
+}
+.playback ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.playback li button {
+  justify-content: start;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: var(--ink);
+  border: none;
+  padding: 10px;
+}
+.playback li button:hover {
+  background: #e9e8df;
+}
+.playback li button[aria-current] {
+  background: #ffdfce;
+}
+.playback li span {
+  display: grid;
+  place-items: center;
+  background: white;
+  flex: 0 0 26px;
+  height: 26px;
+  border-radius: 50%;
+}
+.playback [aria-current] span {
+  background: var(--hot);
+}
+@media (min-width: 1050px) {
+  .replay {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .playback {
+    grid-column: 1 / -1;
+  }
+}
+@media (min-width: 800px) {
+  .playback {
+    grid-template-columns: 1.4fr 1fr;
+    gap: 6%;
+  }
+  .playback article p {
+    min-height: 4.7em;
+  }
+}
+@media (max-width: 540px) {
+  .runs button {
+    font-size: 13px;
+    padding: 7px;
+    flex: 1;
+  }
+  .playback .balance {
+    padding: 14px;
+  }
+  .balance > div + div {
+    gap: 6px;
+  }
+}

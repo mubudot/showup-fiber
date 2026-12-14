@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { recordings } from "../web/recordings.ts";
 import { chromium } from "playwright-core";
 import { verifyExtension, verifyLedger } from "../verify-ledger.ts";
 
@@ -66,6 +67,40 @@ try {
     await page.getByText(/First verified head/).waitFor();
     const initial = await snapshot();
     assert.equal(initial.payload.simulated, true);
+    await nav.getByRole("link", { name: "Testnet replay" }).click();
+    await page.getByText("Archived testnet", { exact: true }).waitFor();
+    const card = page.locator("main article");
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await button("Play").click();
+    await card.getByText("Check-in released the hold").waitFor();
+    await button("Pause").click();
+    await button("Previous step").click();
+    assert.ok(await button("Previous step").isDisabled());
+    for (const run of recordings) {
+      await button(run.name).click();
+      for (const [i, step] of run.steps.entries()) {
+        if (i) await button("Next step").click();
+        await card.getByText(step.title, { exact: true }).waitFor();
+        assert.equal(await card.locator("code").textContent(), step.hash);
+        assert.equal(
+          await card.locator("strong").textContent(),
+          String(step.after),
+        );
+        assert.ok(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        );
+      }
+      assert.ok(await button("Next step").isDisabled());
+      await button("Play again").click();
+      await card.getByText(run.steps[0].title, { exact: true }).waitFor();
+    }
+    await page.getByRole("button", { name: /Bob’s balance restored/ }).click();
+    await button("Play again").waitFor();
+    await role("Dashboard");
+    assert.deepEqual(await snapshot(), initial);
     await role("RSVP");
     await page.getByLabel("Door alias").fill("Visitor");
     await page.getByText("RSVP for free").click();
@@ -129,6 +164,9 @@ try {
     await page.reload();
     await page.getByText("Checked in · 1 / 3").waitFor();
     assert.notEqual((await snapshot()).publicKey, initial.publicKey);
+    await nav.getByRole("link", { name: "Testnet replay" }).click();
+    await page.reload();
+    await card.getByText("First seat locked").waitFor();
     await page.close();
     assert.deepEqual(errors, []);
     console.log("Disk sandbox passed at " + width + " px, zero subrequests.");
