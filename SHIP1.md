@@ -1,5 +1,7 @@
 # ShowUp release evidence · 14 December 2026
 
+**Current release** · [Guided workshop](https://showup-fiber.pages.dev/) · [Replay](https://showup-fiber.pages.dev/#replay) · [Ship 2 changes](FIXES_ship2.md). Production serves 933,979 bytes, SHA-256 `0af0746fbe9afdb3d5b4275d80ba9b729f3cb8dc00e4ac6774bddc1c9abb2250`. Sections A–C preserve the earlier deployments.
+
 ## A · One-click demo
 
 [Open ShowUp](https://showup-fiber.pages.dev/) in a current browser. It starts on the workshop dashboard. Simulated wallets, in-memory SQLite and fresh signing material run in the tab. Reload to reset. No hosted node, payment API or live wallet access.
@@ -26,8 +28,32 @@
 - The scan permits only the seven archived payment hashes in the player in addition to the earlier public constants. Rebuilt, rescanned and uploaded one HTML file. [Replay deployment](https://eec41d42.showup-fiber.pages.dev/#replay) · the production URL returned HTTP 200 and matched all 929,187 bytes, SHA-256 `1dcbd89535eb6e372820df1d494fa4d52ce914776293dc3ecaddb337155d1e4c`.
 - Chrome loaded the public replay, went offline, showed Bob’s recorded payment and verified a fresh simulated dashboard signature. Only the initial document was requested. Offline runs at 390 and 1280 px covered all steps, controls, reload and an unchanged signed snapshot after replay.
 
-## Release checks
+## First release checks
 
 TypeScript and all 86 isolated tests passed. Chrome passed the simulated server flow and both offline files. The 13 short submission answers still fit 300 characters. Only the static HTML went to Pages. The disposable testnet account stays outside the project. No Git push or public submission.
 
 The privacy review covers the release branch and uploaded artifact. Existing local review notes and orchestration checkpoints are outside the release and must stay private.
+
+## D · Public mock anchor
+
+[Second transaction](https://pudge.explorer.nervos.org/transaction/0xd74611e20e9e27fc25fc09c48b85bc48f7c41851532006569e852f4c31dc1fb8) · [Evidence under `mock`](docs/anchor.json) · [Opening](docs/story/opening.json) · [Closing](docs/story/anchored.json)
+
+- Both RPCs reported **committed** in CKB testnet block **23,384,827**, transaction index **6**, at **13:23:53.605 UTC** on 14 December 2026. Output 0 contains exactly `0xfb36bac6a10ed6fb5b2f47bab5c5b6d2c6499906e9d458eac41347b579a06465`. The public mock sequence-2 head is `3f9fe741d7146a340e6dd7d1cdd11ca15013c629ccf16cddaccb40ca1da2bdf1`.
+- The external signer used CCC core 1.25.0. Both testnet endpoints confirmed genesis, the live change cell from section B and its ownership before signing. That change at index 1 was the sole input. The first commitment remains intact. The new 100 test CKB output and remaining change both returned to the disposable faucet account. Fee **1,000 shannons**. No app wallet or mainnet funds.
+- The mock story starts a fresh simulator and verifies both original heads. It signs a public copy with deterministic synthetic identifiers and proofs, preserving outcomes and fixture times. Anyone can reproduce the signer. The chain binds one canonical signed checkpoint. It cannot establish attendance, signer identity, later history or a visitor’s new session.
+
+With Node 24 and dependencies installed, regenerate and compare offline, then check both archived outputs against both public testnet RPCs.
+
+```sh
+npm run story -- --mock
+npm run verify -- docs/story/opening.json docs/story/anchored.json --anchor-record docs/anchor.json
+npm run verify:anchor
+```
+
+Add `--online` to the middle command for just the mock output. These read-only RPC checks trust the returned blocks. The top-level record remains the private direct run from section B.
+
+## E · Guided release checks
+
+- [Pages deployment](https://4e71d610.showup-fiber.pages.dev/) to the existing `showup-fiber` project. Only the scanned `index.html` was uploaded. The deployment URL and production URL returned HTTP 200 with the exact size and digest above after propagation. A Chrome run at 390 px downloaded that document, went offline and completed the five steps, report, signed download and replay without another request.
+- The release scan covered main history, author and committer identities, tracked paths and text, printable strings from 16 media files, the lite tour, and the full bundle including decompressed code, notices, styles and embedded binaries. The frontend permits the seven archived payment hashes and two published transaction hashes in addition to the earlier public constants. Pattern scans have limits. The private direct snapshot, faucet credentials and local review notes stay outside the deployment.
+- TypeScript and **90/90** isolated tests passed. Chrome passed the simulated server flow, including the 12-invoice one-page A4 report, and both offline suites at 390 and 1280 px. All 13 short answers fit the 300-character limit. No new live Fiber payments, repository push, public submission or video upload.
