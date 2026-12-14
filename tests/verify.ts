@@ -1,14 +1,23 @@
 import { readFileSync } from "node:fs";
-import { verifyLedger } from "../verify-ledger.ts";
+import {
+  verifyLedger,
+  verifyExtension,
+  ContinuityError,
+} from "../verify-ledger.ts";
 
 try {
-  const snapshot = JSON.parse(readFileSync(process.argv[2], "utf8"));
+  const docs = process.argv
+    .slice(2)
+    .map((path) => JSON.parse(readFileSync(path, "utf8")));
+  const snapshot = docs.at(-1);
   const pin = process.env.SHOWUP_LEDGER_KEY;
   const { fingerprint, receipts, timing } = await verifyLedger(
     snapshot,
     undefined,
     pin,
   );
+  for (let i = 1; i < docs.length; i++)
+    console.log(await verifyExtension(docs[i - 1], docs[i]));
   console.log(
     "Signature valid · " +
       (pin ? "pinned signer" : "unconfirmed signer") +
@@ -23,7 +32,8 @@ try {
       " receipts verified · " +
       timing,
   );
-} catch {
+} catch (err) {
+  if (err instanceof ContinuityError) console.error(err.message);
   console.error(
     "Could not verify this snapshot. Check the file, signer, signature and receipts.",
   );

@@ -159,3 +159,61 @@ test("v3 verifies payout preimages and coverage even with a valid operator signa
     );
   }
 });
+
+test("offline and browser checks reject signed forks, rollback, dropped and rewritten terminal rows", async (t) => {
+  const { verifyExtension, headHash } = await import("../verify-ledger.ts");
+  const dir = mkdtempSync(tmpdir() + "/showup-chain-");
+  t.after(() => rmSync(dir, { recursive: true }));
+  const signer = ledgerSigner(randomBytes(32)),
+    id = randomBytes(24).toString("base64url");
+  const row = {
+    payment_hash: "0x" + randomBytes(32).toString("hex"),
+    checked: false,
+    status: "Refunded" as const,
+    timeline: { steps: [], expiry: null, side: "Hub" },
+  };
+  const meta = {
+    seq: 1,
+    prev: null,
+    generated_at: 1,
+    closed: null,
+    deposit: 1,
+    fund: "Workshop",
+    simulated: true,
+    payout: null,
+  };
+  const first = signer.head(id, [row], meta);
+  const step = { ...meta, seq: 2, prev: await headHash(first) };
+  const second = signer.head(id, [row], step);
+  const third = signer.head(id, [row], {
+    ...step,
+    seq: 3,
+    prev: await headHash(second),
+  });
+  const cli = (...docs: unknown[]) =>
+    spawnSync(process.execPath, [
+      "tests/verify.ts",
+      ...docs.map((doc, i) => {
+        const file = dir + "/" + i + ".json";
+        writeFileSync(file, JSON.stringify(doc));
+        return file;
+      }),
+    ]).status;
+  assert.equal(cli(first, second), 0);
+  assert.equal(cli(first, second, third), 0);
+  assert.match(
+    await verifyExtension(first, third, async () => second),
+    /Chain extended/,
+  );
+  for (const [a, b] of [
+    [second, first],
+    [first, third],
+    [first, signer.head(id, [], meta)],
+    [first, signer.head(id, [], step)],
+    [first, signer.head(id, [{ ...row, status: "Forfeited" }], step)],
+    [first, signer.head(id, [row], { ...step, prev: "0".repeat(64) })],
+  ]) {
+    await assert.rejects(verifyExtension(a, b));
+    assert.equal(cli(a, b), 1);
+  }
+});

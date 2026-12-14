@@ -74,6 +74,11 @@ export async function verifyLedger(
   const der = decode(publicKey);
   if (btoa(String.fromCharCode(...der)) !== publicKey)
     throw Error("Invalid public key encoding.");
+  if (
+    payload.version === 3 &&
+    btoa(String.fromCharCode(...decode(signature))) !== signature
+  )
+    throw Error("Invalid signature encoding.");
   const key = await crypto.subtle.importKey("spki", der, "Ed25519", false, [
     "verify",
   ]);
@@ -97,6 +102,32 @@ export async function verifyLedger(
       typeof row.status !== "string"
     )
       throw Error("Invalid ledger row.");
+    if (payload.version === 3) {
+      const t = row.timeline;
+      if (
+        !t ||
+        !["Payer", "Hub"].includes(t.side) ||
+        (t.expiry !== null && !timestamp(t.expiry)) ||
+        !Array.isArray(t.steps) ||
+        t.steps.some(
+          (step) =>
+            !timestamp(step.at) ||
+            ![
+              "Invoice issued",
+              "Received",
+              "Locked",
+              "cancel_invoice",
+              "settle_invoice",
+              "Cancelled",
+              "Expired",
+              "Paid",
+              "Success",
+              "Failed",
+            ].includes(step.outcome),
+        )
+      )
+        throw Error("Invalid timeline.");
+    }
     previous = row.payment_hash;
     if ("payment_preimage" in row) {
       if (
@@ -154,4 +185,98 @@ export async function verifyLedger(
     receipts,
     timing: timing + attestation,
   };
+}
+
+export class ContinuityError extends Error {}
+
+export async function headHash({ payload, publicKey, signature }: Snapshot) {
+  return sha256(
+    new TextEncoder().encode(JSON.stringify({ payload, publicKey, signature })),
+  );
+}
+
+// Verify both endpoints and every intermediate signature. Missing history
+// cannot be bridged by comparing just the terminal rows at the two ends.
+export async function verifyExtension(
+  old: Snapshot,
+  current: Snapshot,
+  load?: (seq: number) => Promise<Snapshot>,
+) {
+  await verifyLedger(old);
+  await verifyLedger(current);
+  const start = old.payload,
+    end = current.payload;
+  if (
+    start.version !== 3 ||
+    end.version !== 3 ||
+    old.publicKey !== current.publicKey ||
+    start.event !== end.event
+  )
+    throw new ContinuityError("Event, version or signer changed.");
+  if (end.seq < start.seq) throw new ContinuityError("Ledger rollback.");
+  if (end.seq === start.seq) {
+    if ((await headHash(old)) !== (await headHash(current)))
+      throw new ContinuityError("Conflicting heads.");
+    return "Same verified head · seq " + end.seq;
+  }
+  if (end.seq - start.seq > 256)
+    throw new ContinuityError("Check intermediate snapshots first.");
+  let previous = old;
+  for (let seq = start.seq + 1; seq <= end.seq; seq++) {
+    const next = seq === end.seq ? current : await load?.(seq);
+    if (!next) throw new ContinuityError("Missing intermediate snapshot.");
+    if (next !== current) await verifyLedger(next, start.event, old.publicKey);
+    const a = previous.payload,
+      b = next.payload;
+    if (
+      a.version !== 3 ||
+      b.version !== 3 ||
+      b.seq !== seq ||
+      b.prev !== (await headHash(previous))
+    )
+      throw new ContinuityError("Broken ledger link.");
+    if (
+      b.generated_at < a.generated_at ||
+      a.deposit !== b.deposit ||
+      a.fund !== b.fund ||
+      a.simulated !== b.simulated ||
+      (a.closed !== null &&
+        (b.closed !== a.closed || a.rows.length !== b.rows.length)) ||
+      (a.payout && JSON.stringify(a.payout) !== JSON.stringify(b.payout))
+    )
+      throw new ContinuityError("Event terms or final payout changed.");
+    const rows = new Map(b.rows.map((row) => [row.payment_hash, row]));
+    for (const row of a.rows) {
+      const after = rows.get(row.payment_hash);
+      if (!after || (row.checked && !after.checked))
+        throw new ContinuityError("Missing or changed invoice.");
+      if (
+        !["Refunded", "Forfeited", "Expired", "Withdrawn"].includes(row.status)
+      )
+        continue;
+      const t = row.timeline,
+        u = after.timeline;
+      const added = u.steps.slice(t.steps.length);
+      if (
+        row.status !== after.status ||
+        row.checked !== after.checked ||
+        (row.payment_preimage &&
+          row.payment_preimage !== after.payment_preimage) ||
+        u.expiry !== t.expiry ||
+        u.side !== t.side ||
+        JSON.stringify(t.steps) !==
+          JSON.stringify(u.steps.slice(0, t.steps.length)) ||
+        (added.length &&
+          (added.length !== 1 ||
+            t.steps.some((s) => ["Success", "Failed"].includes(s.outcome)) ||
+            !(
+              (row.status === "Forfeited" && added[0].outcome === "Success") ||
+              (row.status === "Refunded" && added[0].outcome === "Failed")
+            )))
+      )
+        throw new ContinuityError("Terminal invoice changed.");
+    }
+    previous = next;
+  }
+  return "Chain extended (seq " + start.seq + " → " + end.seq + ")";
 }

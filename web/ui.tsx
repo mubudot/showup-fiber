@@ -1,5 +1,10 @@
 import { formatCKB } from "./format.ts";
-import { receiptMatches, verifyLedger } from "../verify-ledger.ts";
+import { rememberHead } from "./continuity.ts";
+import {
+  receiptMatches,
+  verifyLedger,
+  ContinuityError,
+} from "../verify-ledger.ts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUpRight,
@@ -457,6 +462,9 @@ export function Ledger({
         id,
         pin.trim(),
       );
+      const continuity = await rememberHead(snapshot, (seq) =>
+        api("events/" + id + "/ledger.json?seq=" + seq),
+      );
       report({
         text:
           "Signature valid · " +
@@ -467,7 +475,9 @@ export function Ledger({
           " SHA-256 " +
           fingerprint.slice(0, 16) +
           "… · " +
-          timing,
+          timing +
+          " · " +
+          continuity,
         key: snapshot.publicKey,
         closed: snapshot.payload.closed,
         terms:
@@ -482,6 +492,10 @@ export function Ledger({
         rows: JSON.stringify(snapshot.payload.rows),
       });
     } catch (err) {
+      if (err instanceof ContinuityError)
+        throw Error(
+          "Ledger history warning · " + err.message + " Saved head unchanged.",
+        );
       if (
         !crypto.subtle ||
         (err instanceof DOMException && err.name === "NotSupportedError")

@@ -85,7 +85,7 @@ Open http://localhost:4173. Save the private dashboard link. Share the RSVP link
 | Demo wallet | Shared custodial test CKB with a 0.01 CKB fee limit per send. Alice pays directly and Bob routes through Bottle. A failed attempt can be retried once the payer reports Failed or no session and the hub still shows Open. |
 | Fiber node | Copy the invoice, scan it with a compatible wallet or run the ticket's fnn-cli command on your funded node. Use the correct RPC URL. Choose the direct or single-router budget below. |
 | Browser (experimental) | Requires a custom injected `window.fiber.sendPayment` adapter. No wallet is bundled. |
-| Public ledger | `GET /api/events/{id}/ledger` lists hashes in hash order, status and a check-in flag. It omits names and arrival times. Live changes can still reveal timing. |
+| Public ledger | `GET /api/events/{id}/ledger` lists hashes in hash order, status and a check-in flag. Public timelines expose approximate activity times without aliases. Search by hash to expand a timeline. |
 
 The **Verify yourself** command queries the sending node. A released payment normally appears as Failed. Check the spendable balance too. Shared-wallet users need the operator to run this command. A public ledger entry is an assertion by the operator.
 
@@ -116,7 +116,9 @@ For shared wallets, the ticket can show a terminal payer-reported fee. After a c
 
 For a forfeited shared-wallet payment, the ledger can also show the preimage already revealed to the payer. The browser checks its SHA-256 hash. A match confirms that the two values belong together. It cannot establish who received the funds. Receipts are optional and external payers must check their own nodes.
 
-For an independently published base64 public key, expand **Pin expected signer key**, paste it and click **Verify ledger signature**. After verification you can copy an offline command for that signer. A command generated from an unconfirmed signer only repeats the original trust assumption. Version 2 includes the operator’s snapshot time and event closure time or open state. Version 1 still verifies without those claims.
+For an independently published base64 public key, expand **Pin expected signer key**, paste it and click **Verify ledger signature**. After verification you can copy an offline command for that signer. A command generated from an unconfirmed signer only repeats the original trust assumption. V3 signs event terms, the simulation flag, the manual payout record and the preceding head’s hash. The browser keeps the last verified snapshot locally for each event. Check a history warning before trusting a newer result. V1 and v2 downloads still verify individually.
+
+Compare consecutive downloads with `npm run verify -- old.json new.json`. Pass intervening files in order for gaps. Fetch a saved checkpoint at `GET /api/events/{id}/ledger.json?seq=N`. The browser requests missing links automatically for gaps of up to 256. A first verification cannot establish what happened before that snapshot.
 
 Click **Verify ledger signature** to verify the event, Ed25519 signature and every supplied receipt against the displayed rows. The short fingerprint identifies the supplied public key. This cannot establish freshness or the operator’s identity. For an independent check, download the signed snapshot or request `GET /api/events/{id}/ledger.json`. Check the event ID and run `npm run verify -- showup-ledger.json`. The public signing key is available at `GET /api/ledger-key`. Set `SHOWUP_LEDGER_KEY` to an independently trusted base64 public key to require a specific signer. Without a pin, verification only checks consistency with the key in the file. See [the trust model](../THREAT_MODEL.md) for what this establishes.
 
@@ -130,7 +132,7 @@ The [direct probe and recovery procedure](FAILSAFE.md) document an early ExpiryT
 
 ## Reading the dashboard
 
-The organiser sees recent Fiber calls for this event, with the last sample for each hash, node, method and outcome. Latency measures one RPC, while the door refund timer includes the watcher and hub acknowledgement. The temporary log keeps about 2,048 calls across events and resets on restart. Only the organiser sees the feed. Door staff see cancellation latency on the scan result.
+The organiser sees recent Fiber calls for this event, with the last sample for each hash, node, method and outcome. Calls are ordered newest first and highlighted on cancellation or settlement. Simulated calls show “sim”. Live latency measures one RPC, while the door refund timer includes the watcher and hub acknowledgement. The temporary log keeps about 2,048 calls across events and resets on restart. Only the organiser sees the feed. Door staff see cancellation latency on the scan result.
 
 Hub liquidity estimates available inbound CKB across ready channels, subtracting pending incoming amounts. It refreshes every ten seconds independently of the watcher. An amber warning means the total falls short of the remaining seats at the advertised deposit. Passing this check cannot guarantee a route or reserve capacity. The local creation form also shows the estimate. Hosted mode requires an organiser link.
 

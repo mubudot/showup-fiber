@@ -310,6 +310,83 @@ try {
     assert.equal(check.status, pin === published.publicKey ? 0 : 1);
   }
   await fits(ledger);
+  if (mock) {
+    const { ledgerSigner } = await import("../ledger.ts");
+    const { headHash } = await import("../verify-ledger.ts");
+    const id = signed.payload.event;
+    const token = engine.register(id, "Spare").ticket;
+    await engine.confirm(token);
+    const middle = engine.signedLedger(id);
+    engine.withdraw(token);
+    await engine.sweep();
+    const current = engine.signedLedger(id);
+    assert.equal(current.payload.seq, signed.payload.seq + 2);
+    await ledger.reload();
+    await ledger.getByText("Verify ledger signature").click();
+    await ledger.getByText(/Chain extended/).waitFor();
+    const signer = ledgerSigner(engine.key),
+      meta = current.payload;
+    const successor = {
+      ...meta,
+      seq: meta.seq + 1,
+      prev: await headHash(current),
+    };
+    const key = "showup:head:" + id;
+    for (const [bad, warning] of [
+      [middle, "Ledger rollback"],
+      [
+        signer.head(id, meta.rows, {
+          ...meta,
+          generated_at: meta.generated_at + 1,
+        }),
+        "Conflicting heads",
+      ],
+      [
+        signer.head(
+          id,
+          meta.rows.filter((r) => r.payment_hash !== hash),
+          successor,
+        ),
+        "Missing or changed invoice",
+      ],
+      [
+        signer.head(
+          id,
+          meta.rows.map((r) =>
+            r.payment_hash === hash ? { ...r, status: "Forfeited" } : r,
+          ),
+          successor,
+        ),
+        "Terminal invoice changed",
+      ],
+    ] as const) {
+      await ledger.route(
+        "**/ledger.json",
+        (route) => route.fulfill({ json: bad }),
+        { times: 1 },
+      );
+      await ledger.getByText("Verify ledger signature").click();
+      await ledger.getByRole("alert").filter({ hasText: warning }).waitFor();
+      assert.deepEqual(
+        await ledger.evaluate(
+          (key) => JSON.parse(localStorage.getItem(key)!),
+          key,
+        ),
+        current,
+      );
+    }
+    await ledger.evaluate(() =>
+      Object.defineProperty(window, "localStorage", {
+        get() {
+          throw new Error("disabled");
+        },
+      }),
+    );
+    await ledger.getByText("Verify ledger signature").click();
+    await ledger
+      .getByText(/Storage unavailable .*continuity unchecked/)
+      .waitFor();
+  }
   // Synthetic visibility allows headless Chrome to exercise background tabs.
   await ledger.evaluate(() => {
     Object.defineProperty(document, "hidden", {
