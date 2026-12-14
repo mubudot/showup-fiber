@@ -15,7 +15,7 @@ type Channel = {
   offered_tlc_balance: string;
   received_tlc_balance: string;
   funding_udt_type_script: unknown;
-  pending_tlcs: { payment_hash: string }[];
+  pending_tlcs: { payment_hash: string; expiry: string }[];
 };
 async function channels(role: NodeName): Promise<Channel[]> {
   return (await rpc(role, "list_channels", {})).channels.filter(
@@ -88,10 +88,8 @@ try {
       last = wallet === "alice" ? alice : bottle;
     const before = await channel(wallet, first),
       dest = await channel("hub", last);
-    assert.equal(
-      Number(before.offered_tlc_balance) + Number(dest.received_tlc_balance),
-      0,
-    );
+    // Another stable hold may be under read-only observation. Measure
+    // deltas on this route and match this test's hash on both endpoints.
     const { ticket } = await api(path + "/rsvp", "", { name: wallet });
     const { payment_hash, invoice } = await api("ticket/confirm", ticket, {});
     assert.ok(invoice);
@@ -100,14 +98,30 @@ try {
     await api("ticket/pay", ticket, { wallet });
     const result = await until(
       () => api("ticket", ticket),
-      (v) => v.status === "Locked",
+      (v) => v.status === "Locked" && v.payer_expiry && v.incoming_expiry,
     );
     const received = Math.round(performance.now() - sent);
     const held = await channel(wallet, first),
       incoming = await channel("hub", last);
     for (const c of [held, incoming])
       assert.ok(c.pending_tlcs.some((t) => t.payment_hash === payment_hash));
-    assert.equal(Number(incoming.received_tlc_balance), ckb);
+    assert.equal(
+      Number(incoming.received_tlc_balance) - Number(dest.received_tlc_balance),
+      ckb,
+    );
+    assert.equal(
+      result.payer_expiry,
+      Number(
+        held.pending_tlcs.find((t) => t.payment_hash === payment_hash)!.expiry,
+      ),
+    );
+    assert.equal(
+      result.incoming_expiry,
+      Number(
+        incoming.pending_tlcs.find((t) => t.payment_hash === payment_hash)!
+          .expiry,
+      ),
+    );
     assert.ok(spendable(before) - spendable(held) >= ckb);
     console.log(wallet, "locked in", received, "ms");
     return {
@@ -145,14 +159,14 @@ try {
     const after = await until(
       () => channel(h.wallet, h.first),
       (c) =>
-        !Number(c.offered_tlc_balance) &&
+        c.offered_tlc_balance === h.before.offered_tlc_balance &&
         spendable(c) === spendable(h.before) - debit,
     );
     const verified = Math.round(performance.now() - action);
     await until(
       () => channel("hub", h.last),
       (c) =>
-        !Number(c.received_tlc_balance) &&
+        c.received_tlc_balance === h.dest.received_tlc_balance &&
         Number(c.local_balance) ===
           Number(h.dest.local_balance) + (settle ? ckb : 0),
     );
@@ -195,7 +209,7 @@ ${routed}
 
 Measured via HTTP with 100 ms sampling and the app watcher. Durations are observation bounds. The actions were a QR token check-in and event close after the scheduled end. No synthetic payment responses.
 
-Both channel ends showed the corresponding hash during each hold. Alice regained her original spendable balance. Bob paid the deposit and routing fee. The hub gained exactly 1 CKB on Bob’s route.
+Both channel ends showed the corresponding hash and matched the private ticket’s TLC expiries. Other stable holds are excluded by measuring balance changes. Alice regained her original spendable balance. Bob paid the deposit and routing fee. The hub gained exactly 1 CKB on Bob’s route.
 
 ${ledger.map((r: any) => "- " + r.status + " · " + r.payment_hash).join("\n")}
 `;

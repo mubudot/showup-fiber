@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import assert from "node:assert/strict";
 import { Engine } from "../engine.ts";
 import { app } from "../server.ts";
-import { rpc } from "../fiber.ts";
+import { MissingInvoice, rpc } from "../fiber.ts";
 
 const browser = await chromium.launch({ channel: "chrome" });
 const dir = mkdtempSync(tmpdir() + "/showup-browser-");
@@ -57,6 +57,8 @@ try {
   await guest.getByText("Alice · direct").click();
   const qr = guest.locator(".admit svg");
   await qr.waitFor();
+  await guest.getByText(/Payer TLC expires/).waitFor();
+  await guest.getByText(/fnn-cli payment get_payment --payment-hash/).waitFor();
   await fits(guest);
   const svg = await qr.evaluate((el) =>
     new XMLSerializer().serializeToString(el),
@@ -118,10 +120,15 @@ try {
 } finally {
   await browser.close();
   for (const row of engine.db
-    .prepare("SELECT payment_hash FROM tickets WHERE secret IS NOT NULL")
+    .prepare(
+      "SELECT payment_hash FROM tickets WHERE payment_hash IS NOT NULL AND sent=0",
+    )
     .all()) {
     const params = { payment_hash: row.payment_hash };
-    const result = await rpc("hub", "get_invoice", params);
+    const result = await rpc("hub", "get_invoice", params).catch((err) => {
+      if (err instanceof MissingInvoice) return { status: "Missing" };
+      throw err;
+    });
     if (["Open", "Received"].includes(result.status))
       await rpc("hub", "cancel_invoice", params);
   }
