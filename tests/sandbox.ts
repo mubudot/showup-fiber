@@ -18,9 +18,7 @@ export async function sandbox(port: number, latency = 100) {
     const last = engine.db
       .prepare("SELECT MAX(locked) AS latest FROM tickets WHERE event=?")
       .get(id)!;
-    if (engine.now() <= Number(last.latest))
-      throw Error("A seat just locked. Try advancing again.");
-    const now = engine.now();
+    const now = Math.max(engine.now(), Number(last.latest) + 1);
     if (!e.closed && now < e.end)
       engine.db
         .prepare("UPDATE events SET start=?,end=?,auto_close=? WHERE id=?")

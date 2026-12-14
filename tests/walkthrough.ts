@@ -316,6 +316,15 @@ export async function walkthrough(
           spendable(c) === spendable(h.before) - debit,
       );
       const verified = Math.round(performance.now() - action);
+      if (simulated) {
+        const receipt = await until(
+          () => api("ticket", h.ticket),
+          (t) => t.fee !== null && (settle || t.final_balance !== null),
+        );
+        assert.equal(receipt.fee, Number(payment.fee));
+        assert.equal(receipt.held_balance, spendable(h.held));
+        if (!settle) assert.equal(receipt.final_balance, spendable(after));
+      }
       await until(
         () => channel("hub", h.last),
         (c) =>

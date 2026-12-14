@@ -342,7 +342,35 @@ try {
     try {
       const addr = demo.server.address();
       assert.ok(addr && typeof addr === "object");
-      await host.goto("http://localhost:" + addr.port);
+      const local = "http://localhost:" + addr.port;
+      await host.goto(local);
+      // Pay outside the app's demo wallet API. The hub can refund this
+      // invoice, but it cannot attribute a fee or payer balance to the guest.
+      const external = demo.engine.register(demo.id, "Visitor").ticket;
+      const { invoice } = await demo.engine.confirm(external);
+      await demo.engine.rpc("alice", "send_payment", { invoice });
+      await demo.engine.sweep();
+      demo.engine.check(demo.id, demo.door, demo.engine.ticket(external).qr);
+      await demo.engine.sweep();
+      await guest.goto(local + "/#ticket/" + external);
+      await guest.getByText("Copy get_payment command").waitFor();
+      assert.doesNotMatch(
+        await guest.locator(".outcome").innerText(),
+        /spendable ·|CKB routing fee/,
+      );
+      await fits(guest);
+      await host.goto(local + "/#" + demo.paths.Dashboard);
+      await host.getByText("Advance to event end").click();
+      await host.getByRole("button", { name: "Close event" }).click();
+      await host
+        .getByRole("dialog")
+        .getByText("Close event", { exact: true })
+        .click();
+      await guest.goto(local + "/#" + demo.paths.Bob);
+      await guest.getByText("0.001 CKB routing fee").waitFor();
+      await guest.getByText("1 CKB forfeited").waitFor();
+      await fits(guest);
+      await host.goto(local);
       await host.getByLabel("Event name").fill("Minimum test");
       await host.getByLabel("Venue or meeting place").fill("Workshop");
       await host.getByLabel("Minimum seats to run").fill("2");
