@@ -237,6 +237,7 @@ export function Dashboard({
                 </b>
                 <span>
                   {a.node} · {a.ms} ms
+                  {a.fee !== null && <> · {a.fee / 1e8} CKB fee</>}
                 </span>
                 <a
                   href={url + "?hash=" + a.payment_hash}

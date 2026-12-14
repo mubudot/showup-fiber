@@ -764,7 +764,7 @@ test("receipts require both confirmed forfeiture and a matching successful payer
   );
 });
 
-test("a cancelled wallet payment never enters receipt collection", async (t) => {
+test("cancellation without an observed payer TLC never enters receipt collection", async (t) => {
   const { engine: e, id, ticket, states, owner } = setup(t);
   const { payment_hash } = await e.confirm(ticket);
   await e.pay(ticket, "alice");
@@ -1049,4 +1049,50 @@ test("hub inbound shares a cached read and excludes pending, non-ready and UDT b
   assert.equal(reads, 1);
   advance(1);
   assert.equal(await e.inbound(), null);
+});
+
+test("only matched terminal payer sessions supply fee and shared channel observations", async (t) => {
+  const { simulator } = await import("./simulator.ts");
+  const { engine: e, id, owner, advance, restart, input } = setup(t);
+  const rpc = simulator(0);
+  e.rpc = rpc;
+  for (const wallet of ["alice", "bob"]) {
+    const { ticket } = e.register(id, wallet);
+    await e.confirm(ticket);
+    await e.pay(ticket, wallet);
+    await e.sweep();
+    const locked = e.ticket(ticket);
+    assert.equal(locked.fee, null);
+    assert.ok(!("payer_channel" in locked));
+    e.check(id, owner, locked.qr);
+    await e.sweep();
+    e.rpc = async (n, m, p) =>
+      m === "get_payment"
+        ? { status: "Failed", payment_hash: "other", fee: "0x1" }
+        : rpc(n, m, p);
+    await e.collectReceipts();
+    assert.equal(e.ticket(ticket).fee, null);
+    e.rpc = rpc;
+    await e.collectReceipts();
+    const result = e.ticket(ticket);
+    assert.equal(result.fee, 0);
+    assert.equal(result.held_balance, wallet === "alice" ? 498e8 : 49799900000);
+    assert.equal(result.final_balance, 500e8);
+  }
+  const next = e.create({ ...input, capacity: 1 });
+  const { ticket } = e.register(next.id, "orbit");
+  await e.confirm(ticket);
+  await e.pay(ticket, "bob");
+  await e.sweep();
+  advance(2);
+  e.close(next.id, next.owner);
+  await e.sweep();
+  await e.collectReceipts();
+  assert.equal(
+    e
+      .roster(next.id, next.owner, true)
+      .activity!.find((a) => a.method === "settle_invoice")?.fee,
+    100000,
+  );
+  assert.equal(restart().ticket(ticket).fee, 100000);
 });

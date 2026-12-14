@@ -121,18 +121,21 @@ export function app(
   }
   const limit = limiter();
   let active: Promise<void> | undefined;
-  const sweep = () =>
-    (active ??= engine.sweep().finally(() => (active = undefined)));
-  const timer = setInterval(sweep, 600);
   let receipts: Promise<void> | undefined;
-  const receiptTimer = setInterval(() => {
+  function collect() {
     receipts ??= engine
       .collectReceipts()
       .catch(() => console.warn("Receipt collection deferred."))
       .finally(() => {
         receipts = undefined;
       });
-  }, 2000);
+  }
+  const sweep = () =>
+    (active ??= engine
+      .sweep()
+      .then(collect)
+      .finally(() => (active = undefined)));
+  const timer = setInterval(sweep, 600);
   void sweep();
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -215,11 +218,12 @@ export function app(
   const drained = new Promise<void>((resolve) => {
     server.once("close", () => {
       clearInterval(timer);
-      clearInterval(receiptTimer);
-      void Promise.allSettled([active, receipts]).then(() => {
-        engine.db.close();
-        resolve();
-      });
+      void Promise.allSettled([active])
+        .then(() => receipts)
+        .finally(() => {
+          engine.db.close();
+          resolve();
+        });
     });
   });
   return Object.assign(server, { drained });

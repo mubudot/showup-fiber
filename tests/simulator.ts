@@ -46,6 +46,7 @@ export function simulator(latency = 100) {
     }
     return {
       pubkey,
+      channel_id: node + "-" + pubkey,
       state: { state_name: "ChannelReady" },
       local_balance: hex(local),
       remote_balance: hex(1000 * ckb - local),

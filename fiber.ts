@@ -135,8 +135,13 @@ export const rpc = tracked(async (node, method, params) => {
   }
 });
 export type Channel = {
+  channel_id: string;
   pubkey: string;
-  pending_tlcs: { payment_hash: string; expiry: string }[];
+  pending_tlcs: {
+    payment_hash: string;
+    expiry: string;
+    status?: { Outbound?: string; Inbound?: string };
+  }[];
   state: { state_name: string };
   local_balance: string;
   offered_tlc_balance: string;

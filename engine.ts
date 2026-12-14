@@ -99,6 +99,10 @@ type Row = {
   delta: number | null;
   incoming_expiry: number | null;
   payer_expiry: number | null;
+  payer_channel: string | null;
+  held_balance: number | null;
+  final_balance: number | null;
+  fee: number | null;
   checked: number | null;
   locked: number | null;
   finished: number | null;
@@ -110,6 +114,15 @@ type Row = {
   withdrawn: number;
   quorum_release: number;
 };
+function spendable(c: Channel) {
+  const value = Number(c.local_balance) - Number(c.offered_tlc_balance);
+  return c.state?.state_name === "ChannelReady" &&
+    !c.funding_udt_type_script &&
+    Number.isSafeInteger(value) &&
+    value >= 0
+    ? value
+    : null;
+}
 const terminal = ["Refunded", "Forfeited", "Withdrawn", "Expired"];
 export class Engine {
   db: DatabaseSync;
@@ -214,6 +227,10 @@ export class Engine {
       addColumn("delta", "INTEGER");
       addColumn("incoming_expiry", "INTEGER");
       addColumn("payer_expiry", "INTEGER");
+      addColumn("payer_channel", "TEXT");
+      addColumn("held_balance", "INTEGER");
+      addColumn("final_balance", "INTEGER");
+      addColumn("fee", "INTEGER");
       addColumn("fail_reason", "TEXT");
       addColumn("received", "INTEGER");
       addColumn("withdrawn", "INTEGER DEFAULT 0");
@@ -400,35 +417,79 @@ export class Engine {
         : {}),
     }));
   }
-  // Independent, bounded reads from successful payers. Never keep a second
-  // copy of the engine's secret or block admission on optional receipts.
+  // Optional payer evidence. Never delay the watcher or infer a balance
+  // from the deposit. A failed attempt alone cannot identify a refund.
   async collectReceipts() {
     const rows = this.db
       .prepare(
-        `SELECT event,wallet,payment_hash FROM tickets
-      WHERE status='Forfeited' AND sent=1 AND wallet IS NOT NULL AND failed=0
-      AND finished>? AND payment_hash NOT IN (SELECT payment_hash FROM receipts)
-      ORDER BY finished LIMIT 6`,
+        `SELECT event,wallet,payment_hash,status,payer_channel,final_balance FROM tickets
+      WHERE wallet IS NOT NULL AND failed=0 AND finished>? AND (
+        (status='Forfeited' AND sent=1 AND (fee IS NULL OR payment_hash NOT IN (SELECT payment_hash FROM receipts)))
+        OR (status='Refunded' AND payer_expiry IS NOT NULL AND (fee IS NULL OR (payer_channel IS NOT NULL AND final_balance IS NULL)))
+      ) ORDER BY (SELECT MAX(seq) FROM rpc_log
+         WHERE payment_hash=tickets.payment_hash AND method='get_payment'), finished DESC LIMIT 6`,
       )
-      .all(this.now() - 60000) as {
-      event: string;
-      wallet: Wallet;
-      payment_hash: string;
-    }[];
+      .all(this.now() - 60000) as (Pick<
+      Row,
+      "event" | "status" | "payer_channel" | "final_balance"
+    > & { wallet: Wallet; payment_hash: string })[];
     await Promise.all(
-      rows.map(async ({ event, wallet, payment_hash }) => {
-        const result = await this.ticketRpc(
-          { event, payment_hash },
-          wallet,
-          "get_payment",
-          {
-            payment_hash,
-          },
-        ).catch(() => null);
+      rows.map(async (r) => {
+        const { wallet, payment_hash } = r;
+        const result = await this.ticketRpc(r, wallet, "get_payment", {
+          payment_hash,
+        }).catch(() => null);
+        const refund = r.status === "Refunded";
+        if (
+          result?.payment_hash !== payment_hash ||
+          result.status !== (refund ? "Failed" : "Success")
+        )
+          return;
+        const fee = Number(result.fee);
+        if (
+          (typeof result.fee === "number" ||
+            (typeof result.fee === "string" &&
+              /^(0x[0-9a-f]+|[0-9]+)$/i.test(result.fee))) &&
+          Number.isSafeInteger(fee) &&
+          fee >= 0
+        )
+          this.db
+            .prepare(
+              "UPDATE tickets SET fee=? WHERE payment_hash=? AND fee IS NULL",
+            )
+            .run(fee, payment_hash);
+        if (refund) {
+          if (!r.payer_channel || r.final_balance !== null) return;
+          const data = await this.ticketRpc(
+            r,
+            wallet,
+            "list_channels",
+            {},
+          ).catch(() => null);
+          const c = data?.channels?.find(
+            (c: Channel) =>
+              c.channel_id && digest(c.channel_id) === r.payer_channel,
+          );
+          if (
+            !c ||
+            c.pending_tlcs.some(
+              (t: Channel["pending_tlcs"][number]) =>
+                t.payment_hash === payment_hash &&
+                t.status?.Outbound !== "RemoveAckConfirmed",
+            )
+          )
+            return;
+          const balance = spendable(c);
+          if (balance !== null)
+            this.db
+              .prepare(
+                "UPDATE tickets SET final_balance=? WHERE payment_hash=? AND final_balance IS NULL",
+              )
+              .run(balance, payment_hash);
+          return;
+        }
         const proof = result?.payment_preimage;
         if (
-          result?.status !== "Success" ||
-          result.payment_hash !== payment_hash ||
           typeof proof !== "string" ||
           !/^0x[0-9a-f]{64}$/i.test(proof) ||
           "0x" + digest(Buffer.from(proof.slice(2), "hex")) !== payment_hash
@@ -494,13 +555,15 @@ export class Engine {
   private activity(id: string) {
     return this.db
       .prepare(
-        `SELECT seq,at,node,method,payment_hash,outcome,ms FROM (
+        `SELECT seq,at,node,method,payment_hash,outcome,ms,
+        (SELECT fee FROM tickets WHERE payment_hash=recent.payment_hash AND method IN ('settle_invoice','cancel_invoice')) fee FROM (
       SELECT *,row_number() OVER(PARTITION BY payment_hash,node,method,outcome ORDER BY seq DESC) AS n
       FROM rpc_log WHERE event=?
-    ) WHERE n=1 ORDER BY seq DESC LIMIT 24`,
+    ) recent WHERE n=1 ORDER BY seq DESC LIMIT 24`,
       )
       .all(id) as {
       seq: number;
+      fee: number | null;
       at: number;
       node: NodeName;
       method: string;
@@ -610,7 +673,9 @@ export class Engine {
     return row;
   }
   ticket(ticket: string) {
-    const { id, secret, sent, qr, invoice, ...row } = this.row(digest(ticket));
+    const { id, secret, sent, qr, invoice, payer_channel, ...row } = this.row(
+      digest(ticket),
+    );
     const event = this.event(row.event);
     return {
       ...row,
@@ -962,6 +1027,8 @@ export class Engine {
     return true;
   }
   private async recordExpiry(r: Row) {
+    let channelHash: string | null = null,
+      held: number | null = null;
     const expiry = async (
       node: "hub" | Wallet,
       direction: "Inbound" | "Outbound",
@@ -974,8 +1041,13 @@ export class Engine {
             tlc.payment_hash === r.payment_hash &&
             tlc.status?.[direction] &&
             tlc.status[direction] !== "RemoveAckConfirmed"
-          )
+          ) {
             latest = Math.max(latest, Number(tlc.expiry));
+            if (direction === "Outbound" && channel.channel_id) {
+              held = spendable(channel);
+              if (held !== null) channelHash = digest(channel.channel_id);
+            }
+          }
         }
       return latest || null;
     };
@@ -985,9 +1057,9 @@ export class Engine {
     ]);
     this.db
       .prepare(
-        "UPDATE tickets SET incoming_expiry=COALESCE(?,incoming_expiry),payer_expiry=COALESCE(?,payer_expiry) WHERE id=?",
+        "UPDATE tickets SET incoming_expiry=COALESCE(?,incoming_expiry),payer_expiry=COALESCE(?,payer_expiry),payer_channel=COALESCE(payer_channel,?),held_balance=COALESCE(held_balance,?) WHERE id=?",
       )
-      .run(incoming, payer, r.id);
+      .run(incoming, payer, channelHash, held, r.id);
   }
   async reconcile(id: string) {
     let r = this.row(id);
