@@ -70,6 +70,8 @@ export type EventData = {
   window: number;
   closed: number | null;
   auto_close: number | null;
+  quorum: number;
+  quorum_count: number | null;
 };
 export type Status =
   | "Registered"
@@ -104,6 +106,7 @@ type Row = {
   sent: number;
   received: number | null;
   withdrawn: number;
+  quorum_release: number;
 };
 const terminal = ["Refunded", "Forfeited", "Withdrawn", "Expired"];
 export class Engine {
@@ -182,13 +185,16 @@ export class Engine {
     };
     this.db.exec("BEGIN IMMEDIATE");
     try {
-      if (
-        !this.db
-          .prepare("PRAGMA table_info(events)")
-          .all()
-          .some((c) => c.name === "auto_close")
-      )
-        this.db.exec("ALTER TABLE events ADD COLUMN auto_close INTEGER");
+      const eventColumns = this.db.prepare("PRAGMA table_info(events)").all();
+      for (const [name, spec] of [
+        ["auto_close", "INTEGER"],
+        ["quorum", "INTEGER NOT NULL DEFAULT 0"],
+        ["quorum_count", "INTEGER"],
+      ]) {
+        if (!eventColumns.some((c) => c.name === name))
+          this.db.exec(`ALTER TABLE events ADD COLUMN ${name} ${spec}`);
+      }
+      addColumn("quorum_release", "INTEGER NOT NULL DEFAULT 0");
       // Legacy Settling rows may already have released their preimages.
       if (!columns.some((c) => c.name === "sent")) {
         addColumn("sent", "INTEGER DEFAULT 0");
@@ -227,6 +233,7 @@ export class Engine {
       deposit,
       window = 24,
       autoClose = true,
+      quorum = 0,
     } = input;
     requireThat(
       typeof autoClose === "boolean",
@@ -274,6 +281,14 @@ export class Engine {
       "Enter a positive seat count.",
       400,
     );
+    requireThat(
+      typeof quorum === "number" &&
+        Number.isSafeInteger(quorum) &&
+        quorum >= 0 &&
+        quorum <= capacity,
+      "Minimum seats must be a whole number from zero to capacity.",
+      400,
+    );
     if (this.hosted)
       requireThat(
         deposit <= 5 && end - this.now() <= 24 * hour,
@@ -284,7 +299,7 @@ export class Engine {
       owner = token();
     this.db
       .prepare(
-        "INSERT INTO events(id,owner,title,venue,start,end,capacity,deposit,fund,window,auto_close) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO events(id,owner,title,venue,start,end,capacity,deposit,fund,window,auto_close,quorum) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
       )
       .run(
         id,
@@ -298,6 +313,7 @@ export class Engine {
         label(input.fund, 80),
         window,
         autoClose ? end + hour : null,
+        quorum,
       );
     return { id, owner, door: this.doorToken(id) };
   }
@@ -341,6 +357,8 @@ export class Engine {
       .get(id)!;
     return {
       ...data,
+      quorum_missed:
+        data.quorum_count !== null && data.quorum_count < data.quorum,
       cutoff: data.end + closeWindow,
       count: Number(totals.seats),
       interested: Number(totals.interested),
@@ -413,12 +431,19 @@ export class Engine {
     const event = manage ? this.event(id, auth) : this.doorEvent(id, auth);
     const guests = this.db
       .prepare(
-        `SELECT name,qr,status,checked,locked,finished,withdrawn,
+        `SELECT name,qr,status,checked,locked,finished,withdrawn,quorum_release,
         (received IS NOT NULL OR locked IS NOT NULL) AS paid FROM tickets WHERE event=? ORDER BY rowid`,
       )
       .all(id) as (Pick<
       Row,
-      "name" | "qr" | "status" | "checked" | "locked" | "finished" | "withdrawn"
+      | "name"
+      | "qr"
+      | "status"
+      | "checked"
+      | "locked"
+      | "finished"
+      | "withdrawn"
+      | "quorum_release"
     > & { paid: number })[];
     const refunds = guests.filter((g) => g.status === "Refunded");
     const stats = {
@@ -428,8 +453,10 @@ export class Engine {
       "Checked in": guests.filter((g) => g.checked !== null).length,
       "Door refunds": refunds.filter((g) => g.checked !== null).length,
       "Withdrawal refunds": refunds.filter((g) => g.withdrawn).length,
-      "Other refunds": refunds.filter((g) => g.checked === null && !g.withdrawn)
-        .length,
+      "Quorum releases": refunds.filter((g) => g.quorum_release).length,
+      "Other refunds": refunds.filter(
+        (g) => g.checked === null && !g.withdrawn && !g.quorum_release,
+      ).length,
       Withdrawn: guests.filter((g) => g.status === "Withdrawn").length,
       Expired: guests.filter((g) => g.status === "Expired").length,
       Pending: guests.filter(
@@ -453,7 +480,10 @@ export class Engine {
   }
   register(event: string, name: unknown) {
     const e = this.event(event);
-    requireThat(!e.closed && this.now() < e.start, "Registration has ended.");
+    requireThat(
+      !e.closed && e.quorum_count === null && this.now() < e.start,
+      "Registration has ended.",
+    );
 
     const ticket = token();
     this.db
@@ -477,7 +507,11 @@ export class Engine {
       event,
       qr: row.status === "Locked" ? qr : null,
       invoice:
-        row.status === "Open" && this.now() < event.start ? invoice : null,
+        row.status === "Open" &&
+        event.quorum_count === null &&
+        this.now() < event.start
+          ? invoice
+          : null,
     };
   }
   reveal(row: Row) {
@@ -504,7 +538,10 @@ export class Engine {
     if (row.status === "Registered") {
       const now = this.now();
       requireThat(
-        now >= e.start - e.window * hour && now < e.start && !e.closed,
+        now >= e.start - e.window * hour &&
+          now < e.start &&
+          e.quorum_count === null &&
+          !e.closed,
         "Confirmation is outside the event window.",
       );
       requireThat(
@@ -574,6 +611,7 @@ export class Engine {
       requireThat(
         hub.status === "Open" &&
           current.status === "Open" &&
+          event.quorum_count === null &&
           this.now() < event.start &&
           event.count < event.capacity,
         "Invoice or seat unavailable.",
@@ -613,8 +651,9 @@ export class Engine {
       r.status === "Settling"
     )
       return this.ticket(ticket);
+    const event = this.event(r.event);
     requireThat(
-      this.now() < this.event(r.event).start,
+      event.quorum_count === null && this.now() < event.start,
       "Withdrawal closed at event start.",
     );
     if (r.payment_hash) {
@@ -627,7 +666,12 @@ export class Engine {
     return this.ticket(ticket);
   }
   check(id: string, auth: string, qr: unknown) {
-    const e = this.doorEvent(id, auth);
+    const e = this.decideQuorum(this.doorEvent(id, auth), this.now());
+    requireThat(!e.quorum_missed, "Cancelled · Quorum not met.");
+    requireThat(
+      !e.quorum || e.quorum_count !== null,
+      "Check-in opens at event start after quorum is confirmed.",
+    );
     requireThat(typeof qr === "string", "Scan a ShowUp ticket.", 400);
     requireThat(
       !/^fibt1/i.test(qr) || qr.length === 32,
@@ -661,10 +705,49 @@ export class Engine {
   close(id: string, owner: string) {
     return this.closeEvent(this.event(id, owner));
   }
-  private closeEvent(e: ReturnType<Engine["event"]>) {
+  // Freeze the admitted roster once. No RPC can interleave the count,
+  // closure and destruction of every undispatched secret on a miss.
+  private decideQuorum(e: ReturnType<Engine["event"]>, now: number) {
+    if (!e.quorum || e.quorum_count !== null || e.closed || now < e.start)
+      return e;
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const count = Number(
+        this.db
+          .prepare(
+            "SELECT COUNT(*) n FROM tickets WHERE event=? AND status='Locked' AND locked<?",
+          )
+          .get(e.id, e.start)!.n,
+      );
+      const missed = count < e.quorum;
+      this.db
+        .prepare("UPDATE events SET quorum_count=?,closed=? WHERE id=?")
+        .run(count, missed ? now : null, e.id);
+      if (missed) {
+        this.db
+          .prepare(
+            `UPDATE tickets SET status='Expired',finished=? WHERE event=? AND status='Registered'`,
+          )
+          .run(now, e.id);
+        this.db
+          .prepare(
+            `UPDATE tickets SET secret=NULL,status='Refunding',quorum_release=1
+          WHERE event=? AND sent=0 AND status IN ('Issuing','Open','Locked')`,
+          )
+          .run(e.id);
+      }
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+    return this.event(e.id);
+  }
+  private closeEvent(event: ReturnType<Engine["event"]>) {
+    const now = this.now();
+    const e = this.decideQuorum(event, now);
     if (e.closed) return e;
     const { id } = e;
-    const now = this.now();
     requireThat(now >= e.end, "Wait until the scheduled end to close.");
     // Only previously confirmed holds qualify. Unknown or late payments fail back.
     this.db.exec("BEGIN IMMEDIATE");
@@ -703,6 +786,13 @@ export class Engine {
     return job;
   }
   async sweep() {
+    const now = this.now();
+    for (const row of this.db
+      .prepare(
+        "SELECT id FROM events WHERE closed IS NULL AND quorum>0 AND quorum_count IS NULL AND start<=?",
+      )
+      .all(now))
+      this.decideQuorum(this.event(String(row.id)), now);
     const due = this.db
       .prepare(
         "SELECT id FROM events WHERE closed IS NULL AND COALESCE(auto_close,end+?)<=?",
@@ -782,7 +872,7 @@ export class Engine {
   async reconcile(id: string) {
     let r = this.row(id);
     if (terminal.includes(r.status)) return;
-    const e = this.event(r.event);
+    let e = this.event(r.event);
     if (r.status === "Registered") {
       if (this.now() >= e.start) this.finish(id, "Expired");
       return;
@@ -811,7 +901,8 @@ export class Engine {
       });
       invoice.status = "Open";
     }
-    // A scan, withdrawal or close can commit while the RPC is in flight.
+    // A scan, withdrawal, quorum decision or close can commit during the RPC.
+    if (e.quorum) e = this.decideQuorum(this.event(r.event), this.now());
     r = this.row(id);
     const status = invoice.status;
     if (this.finalStatus(r, status) || r.sent) return;
@@ -827,7 +918,7 @@ export class Engine {
       r.status === "Refunding" ||
       now >= e.cutoff ||
       now + settleMargin >= r.deadline! ||
-      (!r.locked && now >= e.start) ||
+      (!r.locked && (now >= e.start || e.quorum_count !== null)) ||
       // Unpaid invoices cannot reserve seats. Recount after the RPC and
       // commit admission without yielding, including concurrent last-seat races.
       (status === "Received" &&

@@ -10,6 +10,7 @@ test("roster CSV quotes multiline aliases, neutralises formulas and excludes QR 
     checked: null,
     finished: null,
     withdrawn: 0,
+    quorum_release: 0,
     paid: 1,
   };
   const names = ["=CMD()", " +1", "-1", "@x", "\t=2", "\u200B=5", "＝1"];

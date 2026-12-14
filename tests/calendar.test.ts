@@ -17,6 +17,8 @@ test("calendar folds Unicode, escapes injected lines and alarms at confirmation 
       fund: "Fund",
       closed: null,
       auto_close: null,
+      quorum: 0,
+      quorum_count: null,
     },
     start,
   );

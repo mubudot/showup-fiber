@@ -19,7 +19,7 @@ export async function sandbox(port: number, latency = 100) {
       engine.db
         .prepare("UPDATE events SET start=?,end=?,auto_close=? WHERE id=?")
         .run(
-          now - (e.end - e.start),
+          Math.min(e.start, now - 1),
           now,
           e.auto_close ? now + hour : null,
           id,

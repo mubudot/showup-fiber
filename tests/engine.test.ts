@@ -797,3 +797,190 @@ test("external invoice preflight rechecks admission after RPC and never sends", 
   await assert.rejects(pending);
   assert.ok(!calls.includes("send_payment"));
 });
+
+test("minimum seats validate and legacy events stay ungated across migrations", (t) => {
+  const { engine: e, input, id, restart } = setup(t);
+  for (const quorum of [-1, 0.1, 3, "1", null, NaN]) {
+    assert.throws(() => e.create({ ...input, quorum }), /Minimum seats/);
+  }
+  e.db.exec(
+    "ALTER TABLE events DROP COLUMN quorum; ALTER TABLE events DROP COLUMN quorum_count; ALTER TABLE tickets DROP COLUMN quorum_release",
+  );
+  assert.equal(restart().event(id).quorum, 0);
+  assert.equal(restart().event(id).quorum_count, null);
+});
+
+test("a quorum miss wipes all secrets before RPC and survives an interrupted cancellation", async (t) => {
+  const { engine: e, input, states, advance, restart, calls } = setup(t);
+  const { id, door, owner } = e.create({ ...input, quorum: 2 });
+  const tickets = ["Comet", "Orbit", "Nova", "Free"].map(
+    (name) => e.register(id, name).ticket,
+  );
+  const [first, late, unpaid, free] = tickets;
+  const a = await e.confirm(first);
+  const b = await e.confirm(late);
+  await e.confirm(unpaid);
+  states.set(a.payment_hash!, "Received");
+  await e.sweep();
+  const qr = e.ticket(first).qr;
+  assert.throws(() => e.check(id, door, qr), /opens at event start/);
+  advance(1);
+  states.set(b.payment_hash!, "Received");
+  let reads = 0;
+  const rpc = e.rpc;
+  let remaining = -1;
+  e.rpc = async (n, m, p) => {
+    if (!reads++)
+      remaining = Number(
+        e.db
+          .prepare(
+            "SELECT COUNT(*) AS n FROM tickets WHERE event=? AND secret IS NOT NULL",
+          )
+          .get(id)!.n,
+      );
+    if (m === "cancel_invoice") throw Error("offline");
+    return rpc(n, m, p);
+  };
+  await e.sweep();
+  assert.ok(reads);
+  assert.equal(remaining, 0);
+  assert.equal(e.ticket(free).status, "Expired");
+  assert.equal(e.ticket(late).locked, null);
+  assert.equal(e.roster(id, owner, true).money.Pending, 4);
+  assert.equal(e.event(id).quorum_count, 1);
+  assert.equal(e.event(id).quorum_missed, true);
+  assert.throws(() => e.check(id, door, qr), /Quorum not met/);
+  advance(1);
+  const next = restart();
+  assert.ok(next.close(id, owner).quorum_missed);
+  await next.sweep();
+  const { stats, money } = next.roster(id, owner, true);
+  assert.deepEqual(money, { Held: 0, Released: 4, Pending: 0, Forfeited: 0 });
+  assert.equal(stats["Quorum releases"], 2);
+  assert.equal(stats["Other refunds"], 0);
+  assert.equal(next.ticket(unpaid).status, "Expired");
+  assert.equal(calls.filter((m) => m === "cancel_invoice").length, 3);
+  assert.ok(!calls.includes("settle_invoice"));
+});
+
+test("the first scan or manual close decides a missed quorum even without a sweep", async (t) => {
+  const { engine: e, input, states, advance, calls } = setup(t);
+  const events = [];
+  for (let i = 0; i < 2; i++) {
+    const event = e.create({ ...input, quorum: 2 });
+    const { ticket } = e.register(event.id, "Orbit");
+    const { payment_hash } = await e.confirm(ticket);
+    states.set(payment_hash!, "Received");
+    await e.sweep();
+    events.push({ ...event, ticket, qr: e.ticket(ticket).qr });
+  }
+  advance(1);
+  const [a, b] = events;
+  assert.throws(() => e.check(a.id, a.door, a.qr), /Quorum not met/);
+  assert.equal(e.ticket(a.ticket).status, "Refunding");
+  advance(1);
+  assert.ok(e.close(b.id, b.owner).quorum_missed);
+  await e.sweep();
+  assert.equal(e.ticket(b.ticket).status, "Refunded");
+  assert.ok(!calls.includes("settle_invoice"));
+});
+
+test("only pre-start admitted seats count, then a met quorum permits scans and timely close", async (t) => {
+  const { engine: e, input, states, advance, restart, calls } = setup(t);
+  const { id, owner, door } = e.create({ ...input, quorum: 2 });
+  const guests = [];
+  for (const name of ["Comet", "Orbit"]) {
+    const { ticket } = e.register(id, name);
+    const { payment_hash } = await e.confirm(ticket);
+    states.set(payment_hash!, "Received");
+    guests.push(ticket);
+  }
+  await e.sweep();
+  advance(1);
+  e.check(id, door, e.ticket(guests[0]).qr);
+  await e.sweep();
+  const next = restart();
+  advance(1);
+  assert.equal(next.close(id, owner).quorum_count, 2);
+  await next.sweep();
+  assert.deepEqual(next.roster(id, owner).money, {
+    Held: 0,
+    Released: 2,
+    Forfeited: 2,
+    Pending: 0,
+  });
+  assert.equal(calls.filter((m) => m === "settle_invoice").length, 1);
+});
+
+test("withdrawal and an in-flight invoice response cannot rescue missed quorum", async (t) => {
+  const { engine: e, input, states, advance, calls } = setup(t);
+  const { id, owner } = e.create({ ...input, quorum: 1 });
+  const { ticket } = e.register(id, "Comet");
+  const a = await e.confirm(ticket);
+  states.set(a.payment_hash!, "Received");
+  await e.sweep();
+  e.withdraw(ticket);
+  const other = e.register(id, "Orbit").ticket;
+  const b = await e.confirm(other);
+  states.set(b.payment_hash!, "Received");
+  const pending = e.sweep();
+  advance(1);
+  await pending;
+  await e.sweep();
+  const { event, stats } = e.roster(id, owner);
+  assert.equal(event.quorum_count, 0);
+  assert.equal(stats["Withdrawal refunds"], 1);
+  assert.equal(stats["Quorum releases"], 1);
+  assert.ok(!calls.includes("settle_invoice"));
+});
+
+test("a quorum miss while new_invoice is outstanding cancels the late result", async (t) => {
+  const { engine: e, input, advance, calls } = setup(t);
+  const { id } = e.create({ ...input, quorum: 1 });
+  const { ticket } = e.register(id, "Orbit");
+  const rpc = e.rpc;
+  let deliver!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    deliver = resolve;
+  });
+  e.rpc = async (n, m, p) => {
+    if (m === "new_invoice") await pending;
+    return rpc(n, m, p);
+  };
+  const issuing = e.confirm(ticket);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(e.ticket(ticket).status, "Issuing");
+  advance(1);
+  const sweep = e.sweep();
+  assert.equal(e.ticket(ticket).status, "Refunding");
+  assert.equal(
+    e.db.prepare("SELECT secret FROM tickets WHERE event=?").get(id)!.secret,
+    null,
+  );
+  deliver();
+  await Promise.all([issuing, sweep]);
+  assert.equal(e.ticket(ticket).status, "Expired");
+  assert.ok(calls.includes("cancel_invoice"));
+  assert.ok(!calls.includes("settle_invoice"));
+});
+
+test("a missed event restores both simulated balances including the routed fee", async (t) => {
+  const { simulator } = await import("./simulator.ts");
+  const { panel } = await import("../fiber.ts");
+  const { engine: e, input, advance } = setup(t);
+  e.rpc = simulator(0);
+  const { id, owner } = e.create({ ...input, capacity: 3, quorum: 3 });
+  for (const wallet of ["alice", "bob"]) {
+    const { ticket } = e.register(id, wallet);
+    await e.confirm(ticket);
+    await e.pay(ticket, wallet);
+    await e.sweep();
+  }
+  const balances = async () =>
+    (await panel(e.rpc)).nodes.slice(1).map((n) => n.channels[0].spendable);
+  assert.deepEqual(await balances(), [498, 497.999]);
+  advance(1);
+  await e.sweep();
+  assert.deepEqual(await balances(), [500, 500]);
+  assert.equal(e.roster(id, owner).money.Released, 4);
+});
