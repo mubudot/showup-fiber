@@ -597,6 +597,11 @@ try {
       await ledger.getByText(/Verification failed/).waitFor();
       await fits(ledger);
       await fits(guest);
+      const requests: string[] = [];
+      host.on("request", (r) => requests.push(r.url() + (r.postData() ?? "")));
+      assert.equal(await host.evaluate(() => sessionStorage.length), 0);
+      await host.getByText("My events", { exact: true }).click();
+      await host.getByText("Save in this tab").click();
       await host.goto(local);
       await host.getByLabel("Event name").fill("Minimum test");
       await host.getByLabel("Venue or meeting place").fill("Workshop");
@@ -621,6 +626,33 @@ try {
         await fits(p);
       }
       await host.getByText(/Quorum releases 1/).waitFor();
+      await host.getByText("Refunded · Quorum").waitFor();
+      const privateUrl = host.url();
+      const owner = privateUrl.split("/").pop()!;
+      await host.getByText("My events", { exact: true }).click();
+      await host.getByText("Save in this tab").click();
+      await host.getByText("View my events (2)").click();
+      await host.getByText(/2 checked in · 1 CKB forfeited/).waitFor();
+      await host.getByText(/0 held · 3 released · 1 forfeited/).waitFor();
+      await host.getByText(/Minimum missed/).waitFor();
+      await fits(host);
+      await host.getByRole("button", { name: "Forget" }).first().click();
+      await host.reload();
+      await host.getByRole("link", { name: "Minimum test" }).click();
+      await host.getByText("View my events (1)").waitFor({ state: "attached" });
+      assert.ok(
+        requests.every((r) => !r.includes(demo.owner) && !r.includes(owner)),
+      );
+      await host.evaluate(() =>
+        Object.defineProperty(window, "sessionStorage", {
+          get() {
+            throw Error("disabled");
+          },
+        }),
+      );
+      await host.goto(local + "#events");
+      await host.getByText(/Storage unavailable/).waitFor();
+      await host.goto(privateUrl);
       await host.getByText("Refunded · Quorum").waitFor();
       await guest.getByText("Refunded", { exact: true }).first().waitFor();
       assert.equal(

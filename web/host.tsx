@@ -1,3 +1,4 @@
+import { SaveEvent } from "./events.tsx";
 import { quorumTime, formatCKB } from "./format.ts";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -443,6 +444,7 @@ export function Dashboard({
         )}
       </section>
       {error}
+      {!disk && <SaveEvent id={e.id} owner={auth} />}
       <GuestList guests={guests} />
       <Ledger event={e} rows={ledger} />
     </>

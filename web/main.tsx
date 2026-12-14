@@ -26,6 +26,7 @@ import {
   type Event,
   type Ticket as GuestTicket,
 } from "./ui.tsx";
+import { Events } from "./events.tsx";
 import { RSVP, Pass } from "./guest.tsx";
 import { Door, Dashboard, Nodes } from "./host.tsx";
 import "./style.css";
@@ -74,6 +75,11 @@ function Create() {
       <section>
         <Heading tag="Organiser" title="Create event">
           <p>Free to attend. Guests get their deposit back at check-in.</p>
+          {!disk && (
+            <a className="sub" href="#events">
+              My events in this tab
+            </a>
+          )}
         </Heading>
         <form
           className="stack"
@@ -235,6 +241,7 @@ function Create() {
 }
 function Page({ route }: { route: string }) {
   const [page, id, key] = route.split("?")[0].split("/");
+  if (page === "events" && !disk) return <Events />;
   if (page === "nodes") return <Nodes />;
   if (page === "event")
     return <Live<Event> path={"events/" + id}>{(e) => <RSVP e={e} />}</Live>;
