@@ -109,21 +109,21 @@ In the direct browser run (docs/STORY.md), the pinned checks passed from sequenc
 
 A second faucet-funded transaction, 0xd74611e20e9e27fc25fc09c48b85bc48f7c41851532006569e852f4c31dc1fb8, anchors the public mock at CKB testnet block 23,384,827, output 0. Run npm run story -- --mock to reproduce the fixture. Then run npm run verify -- docs/story/opening.json docs/story/anchored.json --anchor-record docs/anchor.json to compare the signatures, receipt hashes, chain and commitment offline. Add --online to check the mock transaction through two public testnet RPCs. For each anchor, npm run verify:anchor checks that both outputs use the input lock and that the difference in capacity matches the recorded fee (992 shannons for the direct run and 1,000 for the mock). A single unavailable endpoint triggers a partial warning. Zero confirmations or an invalid response fails the check. Anyone can reproduce the fixture’s signer. Each visitor starts a separate, unanchored simulation.
 
-In the current full local build, open #verify and choose Load public mock example. Change the deposit by one to see the signature fail. Try your own v3 files with an independent signer pin. The browser checks the bundled record offline. To query CKB testnet for any v3 checkpoint, run npm run verify -- snapshot.json --ckb-tx <hash> with optional --ckb-rpc <url>. This trusts the RPC and reports the matching output and block.
+In the current full local build, open #verify and choose Load public mock example. Change the deposit by one to see the signature fail. Try your own v3 CKB or simulated v4 tUSD files with an independent signer pin. V4 also signs the asset, six decimal places and synthetic type script. The browser checks the bundled record offline. To query CKB testnet for any v3 checkpoint, run npm run verify -- snapshot.json --ckb-tx <hash> with optional --ckb-rpc <url>. This trusts the RPC and reports the matching output and block.
 
-A closed dashboard offers Event report (docs/screenshots/report.png). Print one A4 sheet with attendance, outcomes, amounts in CKB and shannons, fund payout and checkpoint. Download the same verified snapshot and run the command printed on the sheet. The local report shows the close time in the event zone (UTC fallback), the percentage of invoiced guests checked in and the deposits released to them. Compare the commitment with an independently published copy. The title, display time zone and aggregate payer fees are unsigned. Keep the dashboard URL out of print headers.
+A closed dashboard offers Event report (docs/screenshots/report.png). Print one A4 sheet with attendance, outcomes, amounts in the event asset and its base units, fund payout and checkpoint. Download the same verified snapshot and run the command printed on the sheet. The local report shows the close time in the event zone (UTC fallback), the percentage of invoiced guests checked in and the deposits released to them. Compare the commitment with an independently published copy. The title, display time zone and aggregate payer fees are unsigned. Keep the dashboard URL out of print headers.
 
 ## Limitations
 
 **Short**
 
-Testnet CKB only. The operator controls preimages, staff can refuse check-in and the fund relies on manual payout. Holds tie up liquidity. A queued scan must reach the server before close. No attendance improvement has been measured.
+Live payments use testnet CKB only. UDT deposits are simulated. The operator controls preimages, staff can refuse check-in and the fund relies on manual payout. Holds tie up liquidity. A queued scan must reach the server before close. No attendance improvement has been measured.
 
 **Long**
 
 Guests risk the deposit plus routing fees. A dishonest operator could settle holds or refuse scans. A door scan queued offline can be lost if the tab closes, and a scan delivered after close cannot protect a guest. A signed ledger cannot fix those trust limits (THREAT_MODEL.md).
 
-The prototype needs funded channels. In one direct test with ShowUp stopped and both nodes online, the payment failed after about four hours. The next balance check showed Alice had her full balance back while the hub invoice still read Received (docs/FAILSAFE.md). Offline-hub recovery remains untested. The long holds were cancelled immediately after acceptance (docs/LONG_HOLD.md). Physical camera use and the custom browser wallet remain untested. There is no hosted testnet service, UDT support or measured reduction in no-shows.
+The prototype needs funded channels. In one direct test with ShowUp stopped and both nodes online, the payment failed after about four hours. The next balance check showed Alice had her full balance back while the hub invoice still read Received (docs/FAILSAFE.md). Offline-hub recovery remains untested. The long holds were cancelled immediately after acceptance (docs/LONG_HOLD.md). Physical camera use and the custom browser wallet remain untested. There is no hosted testnet service or measured reduction in no-shows. UDT deposits are simulated only. No live Fiber UDT integration or UDT tests on fnn 0.10.1.
 
 ## Roadmap
 
@@ -135,7 +135,7 @@ Pilot comparable workshops with and without deposits. Track drop-off, attendance
 
 Start with the proposed two-meetup CKB pilot in docs/PITCH.md. Count everyone who registers, including guests who leave before locking a deposit. Compare attendance, timely withdrawals, refilled seats, payment failures and staff time across similar sessions. A higher attendance rate among wallet users can hide lost participation.
 
-Test a mobile wallet with visible fee and expiry limits, physical QR scanning and recovery during outages. Before considering real funds, work on independent check-in evidence, verifiable beneficiary receipts and reducing operator control over settlement. Evaluate stable-value Fiber UDT deposits and signed guest presence receipts. Both remain roadmap work.
+Test a mobile wallet with visible fee and expiry limits, physical QR scanning and recovery during outages. Before considering real funds, work on independent check-in evidence, verifiable beneficiary receipts and reducing operator control over settlement. The tUSD simulator lets organisers try a stable deposit amount. Live Fiber UDT channels and signed guest presence receipts remain roadmap work.
 
 ## Team
 
@@ -165,9 +165,11 @@ Start with docs/showup-narrated-720p.mp4 (2:40, local, upload pending). Try http
 
 **Long**
 
-Watch the [narrated walkthrough](../showup-narrated-720p.mp4) or [silent 1080p version](../demo.webm). The [video notes](../DEMO_VIDEO.md) cover reproduction. The hosted guide predates the local file verifier and report updates.
+Watch the [narrated walkthrough](../showup-narrated-720p.mp4) or [silent 1080p version](../demo.webm). The [video notes](../DEMO_VIDEO.md) cover reproduction. The hosted guide predates the local file verifier, report updates and tUSD demo.
 
-Open https://showup-fiber.pages.dev/ for the full simulated app (deployment checks in docs/release/SHIP1.md). For the shorter offline tour, download docs/showup.html and open it locally in Chrome. No installation, wallet or node is needed. Keep the same tab open.
+For the current offline candidate, use Node 24, run `npm ci && npm run build:disk` and open `dist/showup.html`. Choose **tUSD demo**, check Alice in to return 5 tUSD, leave Bob unscanned, advance, close and record the simulated payout. Verify the signed report or try **tUSD minimum** to see both deposits returned. This demo issues no token and moves no funds. See the [release status](SHIP3.md).
+
+Open https://showup-fiber.pages.dev/ for the deployed CKB simulation (deployment checks in docs/release/SHIP1.md). For the shorter offline tour, download docs/showup.html and open it locally in Chrome. No installation, wallet or node is needed. Keep the same tab open.
 
 1. 0–15 seconds · Follow Go in the guide to Alice’s Check in button and confirm. Open Alice to see 1 CKB released at zero fee. Leave Bob unchecked.
 2. 15–30 seconds · Return to Dashboard. Click Advance to event end, then Close event. Bob forfeits 1 CKB and pays a simulated 0.001 CKB routing fee.

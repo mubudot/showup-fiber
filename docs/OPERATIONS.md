@@ -23,6 +23,15 @@ Open the printed organiser, door, RSVP, ticket and node links. Watch Alice check
 - **No nodes required.** This command explicitly enables `SHOWUP_MOCK_FIBER=1`. The amber **Simulated Fiber** badge marks an in-memory simulation. Use the demo wallets. Simulated invoices cannot be paid externally. Unset `SHOWUP_ORIGIN` first.
 - **Real testnet.** With the [three nodes configured](#run-locally), run `npm run demo`. **Bob spends 1 test CKB plus routing fees.** Preflight checks the chain, version, live peers, Bottle identity, ready channels and liquidity. Keep balances stable. The demo uses a temporary database. Only the RSVP link is public.
 
+### Try a simulated stable deposit
+
+Open the full disk build or run `npm run demo:sandbox`. The lite tour covers CKB only. **tUSD** represents a six-decimal asset in the simulator. It has no fiat value, live Fiber UDT channel or external payment option.
+
+1. Choose **tUSD demo**. Alice and Bob each have 5 tUSD locked. To add a seat, use **tUSD RSVP**, register an alias, request the invoice and choose **Alice · direct**. The alias shares Alice’s demo wallet.
+2. Under **tUSD Door**, check Alice and any added guest in. Each gets 5 tUSD back. Leave Bob unscanned. Return to **tUSD demo**, advance and close. Bob forfeits 5 tUSD and pays a separate 0.001 tUSD routing fee.
+3. **Record payout** adds a simulated receipt for 5,000,000 base units. Verify the signature and download the v4 snapshot from **Event report**. Inspect it in **Verify a ledger** or run `npm run verify -- snapshot.json`. The CSV includes the asset and base units.
+4. Open **tUSD minimum** and advance. Two guests fall short of three seats, so both holds return. For a custom amount choose **Create event** and select **tUSD** under **Deposit asset**. Use whole units.
+
 ### If the door loses connectivity
 
 Load the scanner while connected. [Amber scans](screenshots/door-offline.png) are queued in this tab. Leave it open and reconnect **before close**. Use **Retry now** even if the browser still says Offline. A proxy rejection keeps the queue. If the staff link is revoked, give the organiser the listed aliases to reconcile before close. Check **Last 10 scans** for decisions and confirm **Released** against the roster. A queued scan alone cannot prevent a forfeit. With tab storage disabled, scanning is blocked. The disk sandbox runs locally even without a connection.
@@ -158,7 +167,7 @@ Payer fees appear only on matching terminal payment sessions. The dashboard show
 
 The organiser sees five recent Fiber calls by default. **Show all** expands the feed for this event, with the last sample for each hash, node, method and outcome. Calls are ordered newest first and highlighted on cancellation or settlement. Simulated calls show “sim”. Live latency measures one RPC, while the door refund timer includes the watcher and hub acknowledgement. The temporary log keeps about 2,048 calls across events and resets on restart. Only the organiser sees the feed. Door staff see cancellation latency on the scan result.
 
-Hub liquidity estimates available inbound CKB across ready channels, subtracting pending incoming amounts. It refreshes every ten seconds independently of the watcher. An amber warning means the total falls short of the remaining seats at the advertised deposit. Passing this check cannot guarantee a route or reserve capacity. The local creation form also shows the estimate. Hosted mode requires an organiser link.
+Hub liquidity estimates available inbound funds across ready channels for the event asset, subtracting pending incoming amounts. It refreshes every ten seconds independently of the watcher. An amber warning means the total falls short of the remaining seats at the advertised deposit. Passing this check cannot guarantee a route or reserve capacity. The local creation form also shows the estimate. Hosted mode requires an organiser link.
 
 ## Verification and operations
 
@@ -180,7 +189,7 @@ An output must contain exactly `0x` followed by the 64 hex digits of the verifie
 
 ## Verify files in the full app
 
-Choose **Verify a ledger** or open `#verify` in the local full build. Supply a trusted public key before selecting one or more v3 snapshots. Files stay in the browser. The verifier orders them by sequence, checks consecutive links and compares the last commitment with the bundled public mock record. A dash means a check was skipped. A single file gives no history comparison. Try **Load public mock example**, then **Try changing the deposit +1**. The explorer link is optional and leaves the app.
+Choose **Verify a ledger** or open `#verify` in the local full build. Supply a trusted public key before selecting one or more v3 CKB or simulated v4 tUSD snapshots of the same event. Transaction and anchor comparisons require v3. Files stay in the browser. The verifier orders them by sequence, checks consecutive links and compares the last commitment with the bundled public mock record. A dash means a check was skipped. A single file gives no history comparison. Try **Load public mock example**, then **Try changing the deposit +1**. The explorer link is optional and leaves the app.
 
 ## Check any v3 commitment online
 

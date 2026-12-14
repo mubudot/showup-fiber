@@ -241,6 +241,13 @@ test("release copy distinguishes the hosted guide, private run and public testne
     /80 tests|five payment hashes|No new live payments/i,
   );
   assert.match(status, /seven archived Fiber payment hashes/);
+  for (const doc of [read("README.md"), status, submission]) {
+    assert.match(doc, /UDT deposits are simulated only/);
+    assert.match(
+      doc,
+      /No live Fiber UDT integration or UDT tests on fnn 0\.10\.1/,
+    );
+  }
   assert.match(
     video.split("### 02:27")[1].split("## Fallbacks")[0],
     /https:\/\/showup-fiber.pages.dev\/.*5 steps/,

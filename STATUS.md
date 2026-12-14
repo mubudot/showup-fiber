@@ -14,9 +14,9 @@
 
 The [direct probe](docs/FAILSAFE.md) survived the invoice deadline, then failed with ExpiryTooSoon at 09:00:17 UTC before the 11:40:34 TLC expiry. At 09:25:36 Alice had all 499 CKB back. Both channel ends were ready and the hub invoice still read Received.
 
-The [live CLI quorum run](docs/QUORUM_E2E.md) restored both direct and routed balances. Physical camera, custom browser wallet and offline-hub recovery remain untested. Fund payout remains manual. The [hosted demo](https://showup-fiber.pages.dev/) runs the simulation only. No UDT support, hosted testnet service or outbound hub payment endpoint.
+The [live CLI quorum run](docs/QUORUM_E2E.md) restored both direct and routed balances. Physical camera, custom browser wallet and offline-hub recovery remain untested. Fund payout remains manual. The [hosted demo](https://showup-fiber.pages.dev/) runs the simulation only. No hosted testnet service or outbound hub payment endpoint. UDT deposits are simulated only. No live Fiber UDT integration or UDT tests on fnn 0.10.1.
 
 ## Walkthroughs
 
 - Added [13 CKBoost answers](docs/release/SUBMISSION.md) in short and long versions and a [2:40 demo script](docs/DEMO_VIDEO.md). The replay covers all seven archived Fiber payment hashes. Both walkthroughs passed offline in Chrome.
-- The mock story reproduces both public checkpoints. [SHIP1](docs/release/SHIP1.md) records the Pages releases and separate testnet anchors. UDT deposits and guest presence receipts remain roadmap items.
+- The mock story reproduces both public checkpoints. [SHIP1](docs/release/SHIP1.md) records the Pages releases and separate testnet anchors. Live UDT channels and guest presence receipts remain roadmap items.

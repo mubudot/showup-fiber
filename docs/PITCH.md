@@ -22,4 +22,4 @@ Use two sessions with the same host, venue, capacity, time slot and reminder sch
 
 For each session record RSVPs, confirmations, timely withdrawals, refilled seats, arrivals, failed payments, staff minutes and unused supplies. Compare attendance across all RSVPs and among confirmed guests. Ask both hosts and guests about friction. Two sessions can reveal obstacles and willingness to pay. We have no measured no-show reduction.
 
-Stable-value UDT deposits and guest-held presence receipts remain roadmap items.
+Try a 5 tUSD deposit in the [local simulation](OPERATIONS.md#try-a-simulated-stable-deposit). It has no fiat value. Live Fiber UDT channels and guest-held presence receipts remain roadmap items.

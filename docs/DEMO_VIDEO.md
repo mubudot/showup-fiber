@@ -2,11 +2,13 @@
 
 **[Watch the 2:40 narrated demo](showup-narrated-720p.mp4)** · Local MP4 · upload pending · [Silent WebM](demo.webm) · [Six-second check-in](demo.gif) · [Try the hosted guide](https://showup-fiber.pages.dev/)
 
+The existing CKB recording predates the tUSD simulation. [Source digests](release/recut.json) distinguish the recorded UI from the current candidate. The 720p version uses the same take and voice track.
+
 ## Reproduce the offline recording
 
 Run `npm ci` before going offline. On Linux, install Node 24, Chrome, Xvfb with `xvfb-run` and `xauth`, Liberation Sans, FFmpeg and FFprobe. The tested FFmpeg 8 build includes x11grab, libx264, libass, perspective and libvpx-vp9.
 
-Run `npm run record:pitch` from the repository root. It builds and scans `dist/showup.html`, opens that file offline in Chrome on a private virtual display and captures one continuous Playwright session. Both workshops and the browser use `Asia/Taipei`. The script checks the displayed report zone. Event times and signing keys are fresh on each run.
+Run `npm run record:pitch` from the repository root. It builds and scans `dist/showup.html`, opens that file offline in Chrome on a private virtual display and captures one continuous Playwright session. All seeded workshops and the browser use `Asia/Taipei`. The script checks the displayed report zone. Event times and signing keys are fresh on each run.
 
 - **Capture** · FFmpeg records a 1920 × 1080 browser content region at 30 fps. Playwright moves along eased curves, checks the target, clicks and types one character at a time. Chrome scrolls smoothly and crossfades chapter changes over 400 ms during the recording.
 - **Playback** · The silent VP9 WebM runs for 160 seconds (4,800 frames). The pointer follows the recorded motion timing. A 480 ms ring marks each press. At key actions the camera eases to 1.4× and back over 0.8 seconds each way. The 29 captions below stay in a fixed 168-pixel band. The README GIF follows six continuous seconds from 00:36.7.
@@ -18,7 +20,7 @@ Compression can produce short printable byte runs that look like contact details
 
 The guide uses fresh simulated balances. The verifier uses [a different, public mock checkpoint](story/anchored.json). Its [testnet output](https://pudge.explorer.nervos.org/transaction/0xd74611e20e9e27fc25fc09c48b85bc48f7c41851532006569e852f4c31dc1fb8) can be checked online with `npm run verify:anchor`. The browser compares a bundled record offline.
 
-The [hosted release](release/SHIP1.md) predates the local **Verify a ledger** page and report changes. The closing URL offers the five-step guide. The recorder never opens that URL or contacts a node.
+The [hosted release](release/SHIP1.md) predates the local **Verify a ledger** page, report changes and tUSD simulation. The closing URL offers the five-step guide. The recorder never opens that URL or contacts a node.
 
 ## Captions
 
