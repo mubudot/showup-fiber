@@ -24,7 +24,8 @@ export const time = (t: number) =>
     hour: "numeric",
     minute: "2-digit",
   });
-export const when = (t: number) => date(t) + " · " + time(t);
+export const when = (t: number) =>
+  Number.isFinite(t) ? date(t) + " · " + time(t) : "Time to come";
 export const link = (path: string) => location.origin + "/#" + path;
 export function go(path: string) {
   location.hash = path;
@@ -133,7 +134,9 @@ export function Confirm({
   label,
   detail,
   accept,
+  disabled = false,
 }: {
+  disabled?: boolean;
   label: string;
   detail: string;
   accept: () => void;
@@ -141,7 +144,11 @@ export function Confirm({
   const ref = useRef<HTMLDialogElement>(null);
   return (
     <>
-      <button className="danger" onClick={() => ref.current?.showModal()}>
+      <button
+        className="danger"
+        disabled={disabled}
+        onClick={() => ref.current?.showModal()}
+      >
         {label}
       </button>
       <dialog

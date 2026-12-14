@@ -40,10 +40,11 @@ function Create() {
     venue: "",
     start: local(initial),
     end: local(initial + hour),
-    deposit: "10",
+    deposit: "1",
     capacity: "30",
     fund: "Community workshop fund",
     window: "24",
+    close: "auto",
   });
   const { busy, run, error } = useAction();
   const props = (key: keyof typeof draft) => ({
@@ -59,6 +60,7 @@ function Create() {
     deposit: Number(draft.deposit),
     capacity: Number(draft.capacity),
     window: Number(draft.window),
+    autoClose: draft.close === "auto",
   };
   return (
     <div className="layout create">
@@ -138,9 +140,9 @@ function Create() {
               <label>
                 Confirmation opens
                 <select {...props("window")}>
-                  {[24, 48, 72].map((n) => (
+                  {[1, 24, 48, 72].map((n) => (
                     <option key={n} value={n}>
-                      {n} hours before
+                      {n} {n === 1 ? "hour" : "hours"} before
                     </option>
                   ))}
                 </select>
@@ -150,6 +152,17 @@ function Create() {
                 <input {...props("fund")} maxLength={80} />
               </label>
             </div>
+            <label>
+              Close policy
+              <select {...props("close")}>
+                <option value="auto">Auto-close 1 hour after end</option>
+                <option value="manual">Manual only</option>
+              </select>
+            </label>
+            <small>
+              Close from the scheduled end to collect no-shows. After 1 h 45
+              min, unresolved holds without a settlement attempt are released.
+            </small>
             <small>
               Guests see this fund before they RSVP. The hub holds forfeits for
               manual payout.

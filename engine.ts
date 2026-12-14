@@ -20,6 +20,7 @@ import {
 
 export const hour = 3600000;
 export const settleMargin = 15 * 60_000;
+const closeWindow = 2 * hour - settleMargin;
 
 export const clocks = (end: number, now: number) => {
   const seconds = Math.max(160 * 60, Math.ceil((end + 2 * hour - now) / 1000));
@@ -65,6 +66,7 @@ export type EventData = {
   fund: string;
   window: number;
   closed: number | null;
+  auto_close: number | null;
 };
 export type Status =
   | "Registered"
@@ -140,6 +142,13 @@ export class Engine {
     };
     this.db.exec("BEGIN IMMEDIATE");
     try {
+      if (
+        !this.db
+          .prepare("PRAGMA table_info(events)")
+          .all()
+          .some((c) => c.name === "auto_close")
+      )
+        this.db.exec("ALTER TABLE events ADD COLUMN auto_close INTEGER");
       // Legacy Settling rows may already have released their preimages.
       if (!columns.some((c) => c.name === "sent")) {
         addColumn("sent", "INTEGER DEFAULT 0");
@@ -167,7 +176,19 @@ export class Engine {
       this.reveal(row as Row);
   }
   create(input: Record<string, unknown>) {
-    const { start, end, capacity, deposit, window = 24 } = input;
+    const {
+      start,
+      end,
+      capacity,
+      deposit,
+      window = 24,
+      autoClose = true,
+    } = input;
+    requireThat(
+      typeof autoClose === "boolean",
+      "Choose an automatic or manual close.",
+      400,
+    );
     requireThat(
       typeof start === "number" &&
         typeof end === "number" &&
@@ -212,7 +233,9 @@ export class Engine {
     const id = token(),
       owner = token();
     this.db
-      .prepare("INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,NULL)")
+      .prepare(
+        "INSERT INTO events(id,owner,title,venue,start,end,capacity,deposit,fund,window,auto_close) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+      )
       .run(
         id,
         digest(owner),
@@ -224,6 +247,7 @@ export class Engine {
         deposit,
         label(input.fund, 80),
         window,
+        autoClose ? end + hour : null,
       );
     return { id, owner, door: this.doorToken(id) };
   }
@@ -267,6 +291,7 @@ export class Engine {
       .get(id)!;
     return {
       ...data,
+      cutoff: data.end + closeWindow,
       count: Number(totals.seats),
       interested: Number(totals.interested),
     };
@@ -472,7 +497,10 @@ export class Engine {
       "Deposit unconfirmed. Wait for the door QR and scan again.",
     );
     requireThat(
-      !e.closed && r.status === "Locked" && this.now() < r.deadline!,
+      !e.closed &&
+        r.status === "Locked" &&
+        this.now() < (e.auto_close ?? e.cutoff) &&
+        this.now() + settleMargin < r.deadline!,
       "No active hold for this ticket.",
     );
     const checked = this.now();
@@ -484,8 +512,12 @@ export class Engine {
     return { checked, duplicate: false };
   }
   close(id: string, owner: string) {
-    const e = this.event(id, owner);
+    return this.closeEvent(this.event(id, owner));
+  }
+  private closeEvent(e: ReturnType<Engine["event"]>) {
     if (e.closed) return e;
+    const { id } = e;
+    const now = this.now();
     requireThat(this.now() >= e.end, "Wait until the scheduled end to close.");
     // Only previously confirmed holds qualify. Unknown or late payments fail back.
     this.db.exec("BEGIN IMMEDIATE");
@@ -500,7 +532,10 @@ export class Engine {
     WHEN status='Locked' AND checked IS NULL AND deadline>? THEN 'Settling'
     ELSE 'Refunding' END WHERE event=? AND status IN ('Registered','Issuing','Open','Locked')`,
         )
-        .run(this.now() + settleMargin, id);
+        .run(
+          now >= e.cutoff ? Number.MAX_SAFE_INTEGER : now + settleMargin,
+          id,
+        );
       this.db
         .prepare(
           "UPDATE tickets SET secret=NULL WHERE event=? AND status='Refunding'",
@@ -526,9 +561,21 @@ export class Engine {
     return job;
   }
   async sweep() {
+    const due = this.db
+      .prepare(
+        "SELECT id FROM events WHERE closed IS NULL AND COALESCE(auto_close,end+?)<=?",
+      )
+      .all(closeWindow, this.now());
+    for (const row of due) this.closeEvent(this.event(String(row.id)));
+    // Avoid repeatedly scanning every free RSVP in the worker pool.
+    this.db
+      .prepare(
+        "UPDATE tickets SET status='Expired',finished=? WHERE status='Registered' AND event IN (SELECT id FROM events WHERE start<=?)",
+      )
+      .run(this.now(), this.now());
     const rows = this.db
       .prepare(
-        "SELECT id FROM tickets WHERE status IN ('Registered','Issuing','Open','Locked','Refunding','Settling')",
+        "SELECT id FROM tickets WHERE status IN ('Issuing','Open','Locked','Refunding','Settling')",
       )
       .all();
     // Bound concurrent RPC calls even if the node is offline.
@@ -634,6 +681,7 @@ export class Engine {
       this.db.prepare("UPDATE tickets SET received=? WHERE id=?").run(now, id);
     if (
       r.status === "Refunding" ||
+      now >= e.cutoff ||
       now + settleMargin >= r.deadline! ||
       (!r.locked && now >= e.start) ||
       // Unpaid invoices cannot reserve seats. Recount after the RPC and

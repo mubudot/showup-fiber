@@ -504,3 +504,33 @@ test("reserve multi-hop headroom and show actual channel expiries instead of the
   assert.equal(e.ticket(ticket).incoming_expiry, expiry);
   assert.equal(e.ticket(ticket).payer_expiry, expiry + 4 * hour);
 });
+
+test("auto-close settles after one hour, manual opt-out releases after cutoff and missed windows fail back", async (t) => {
+  for (const [autoClose, delay] of [
+    [true, 3],
+    [false, 3],
+    [true, 4],
+  ] as const) {
+    const { engine: e, input, states, advance, calls, restart } = setup(t);
+    const { id } = e.create({ ...input, autoClose });
+    const { ticket } = e.register(id, "guest");
+    const inv = await e.confirm(ticket);
+    states.set(inv.payment_hash!, "Received");
+    await e.sweep();
+    advance(delay);
+    const next = restart();
+    await next.sweep();
+    if (!autoClose) {
+      assert.equal(next.ticket(ticket).status, "Locked");
+      advance(0.75);
+      await next.sweep();
+    }
+    const settled = autoClose && delay === 3;
+    assert.ok(next.event(id).closed);
+    assert.equal(
+      next.ticket(ticket).status,
+      settled ? "Forfeited" : "Refunded",
+    );
+    assert.equal(calls.includes("settle_invoice"), settled);
+  }
+});

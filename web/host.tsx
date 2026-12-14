@@ -27,7 +27,9 @@ export function Dashboard({
   auth,
   refresh,
 }: Props) {
-  const { run, error } = useAction();
+  const { run, error, busy } = useAction();
+  const now = Date.now(),
+    until = e.auto_close ?? e.cutoff;
   const stats = {
     Tickets: guests.length,
     Interested: e.interested,
@@ -87,14 +89,20 @@ export function Dashboard({
           </p>
           {!e.closed && (
             <small>
-              Close from {when(e.end)}. Late arrivals can check in until you
-              close or their hold expires.
+              Close from {when(e.end)}.{" "}
+              {e.auto_close
+                ? "Auto-close at " + when(e.auto_close) + "."
+                : "Manual close only."}{" "}
+              Close before {when(e.cutoff)} or unclaimed deposits are released.{" "}
+              {Math.max(0, Math.ceil((until - now) / 60000))} min until{" "}
+              {e.auto_close ? "auto-close" : "cutoff"}.
             </small>
           )}
         </div>
-        {!e.closed && Date.now() >= e.end && (
+        {!e.closed && now < until && (
           <Confirm
             label="Close event"
+            disabled={busy || now < e.end}
             detail={
               "End check-in and settle " +
               stats.Locked +
@@ -110,7 +118,13 @@ export function Dashboard({
             }
           />
         )}
-        {e.closed && <b>Closed</b>}
+        {e.closed && (
+          <b>
+            {e.closed >= e.cutoff
+              ? "Closed after cutoff · No new forfeits"
+              : "Closed"}
+          </b>
+        )}
       </section>
       {error}
       <Ledger rows={ledger} />

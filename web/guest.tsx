@@ -39,7 +39,12 @@ function Terms({ e, t }: { e: Event; t?: Ticket }) {
         <LockKeyhole />
         <p>
           If you miss check-in, the hub collects your deposit for{" "}
-          <b>{e.fund}</b> at close. Payout is manual.
+          <b>{e.fund}</b> at close. Payout is manual. Check-in can end from{" "}
+          {when(e.end)}.{" "}
+          {e.auto_close
+            ? "Auto-close at " + when(e.auto_close) + "."
+            : "Manual close only."}{" "}
+          Unclaimed holds release if the organiser misses {when(e.cutoff)}.
         </p>
       </div>
       <div>
