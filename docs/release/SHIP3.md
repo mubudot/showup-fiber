@@ -15,7 +15,7 @@ npm run release:stage
 npm run release:check
 ```
 
-The [manifest](current.json) pins **940,087 bytes**, SHA-256 `11ec8278127ec6ca978eb3a346c2543c0e9d07572c7a3e57e80aa0bbfbaaf46f`. Staging rebuilds and scans the disk file, requires this exact manifest and writes only `dist/pages/index.html`. Additional files in that directory stop staging. For a deliberate candidate change, review the code and browser results, then run `npm run build:disk && npm run scan:disk && node tests/release.ts --refresh` and review the manifest diff and this note together.
+The [manifest](current.json) pins **940,367 bytes**, SHA-256 `960d36672c41e0d7acc46e1b9c61dc61433adc1f570421481fe21eaa1c03f2b1`. Staging rebuilds and scans the disk file, requires this exact manifest and writes only `dist/pages/index.html`. Additional files in that directory stop staging. For a deliberate candidate change, review the code and browser results, then run `npm run build:disk && npm run scan:disk && node tests/release.ts --refresh` and review the manifest diff and this note together.
 
 Chrome at 390 and 1280 px ran the five steps and checked the signed A4 report with attendance, attendee returns and the Taipei close time. At `#verify` the public example matched the bundled testnet output. Adding one to the deposit failed the signature and removed the match. Both widths also exercised a 5 tUSD lock, door release, routed forfeit, simulated payout, minimum cancellation, CSV, signed v4 report, offline verification and custom event creation. Both widths had zero subrequests. The outer HTML, unpacked code, CSS, notices and embedded binaries passed the disk scan. The page retains `default-src 'none'`.
 
