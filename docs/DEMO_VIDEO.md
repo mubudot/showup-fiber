@@ -9,7 +9,6 @@ Follow one guest from a free RSVP to a released deposit, then follow the money f
 **Prepare off camera.** Use Node 24 and current Chrome. From the repository root, run `npm ci` if dependencies are missing. Then run these commands in order.
 
 ```sh
-npm run build:disk
 npm run browser:tour
 npm run browser:disk
 git show HEAD:E2E.md
@@ -44,9 +43,9 @@ google-chrome "file://$PWD/docs/screenshots/live-story.png"
 
 ### 00:34–00:54 · Release the hold
 
-**Screen** · **Door** → **Find a guest** → type `Visitor` → **Check in** → confirm **Check in**. Wait for **Refunded in**. Open **My ticket** and hold on **1 CKB released**. Return to **Door**, search for `Alice` and repeat the check-in. Leave Bob unchecked.
+**Screen** · **Door** → **Find a guest** → type `Visitor` → **Check in** → confirm **Check in**. Wait for **Refunded in**. Open **My ticket** and hold on **1 CKB released** and **Alice spendable**. Return to **Door**, search for `Alice` and repeat the check-in. Leave Bob unchecked.
 
-**Narration** · “At the door, staff can scan a ticket or look up an alias. Watch Visitor's balance. Cancelling the invoice frees the original hold. That's why the payer can see Failed even when the release worked. Alice arrived too. Bob hasn't checked in.”
+**Narration** · “At the door, staff can scan a ticket or look up an alias. Watch the demo wallet's balance. Cancelling the invoice frees the original hold. That's why the payer can see Failed even when the release worked. Alice arrived too. Bob hasn't checked in.”
 
 ### 00:54–01:13 · Close with one no-show
 
@@ -56,7 +55,7 @@ google-chrome "file://$PWD/docs/screenshots/live-story.png"
 
 ### 01:13–01:36 · Check what changed
 
-**Screen** · **Dashboard** → **Record payout** → confirm **Record payout**. Cut to **RSVP** → **Verify ledger signature**. Pause on **Signature valid**, **Chain extended**, **Receipts verified · 1/1** and **Manual payout preimage verified**. Keep the unpinned signer status visible.
+**Screen** · **Dashboard** → **Record payout** → confirm **Record payout**. Cut to **RSVP** → **Verify ledger signature**. Pause on **Signature valid**, **Chain extended**, **Receipts verified · 1/1** and **Manual payout preimage verified**. Keep **Unconfirmed signer** visible.
 
 **Narration** · “Record payout adds a simulated receipt. No money moves here. On testnet, the operator pays the fund separately. Now the browser checks a real signature, links this update to our opening checkpoint and checks both receipt hashes. For independent verification, get the expected signer from a trusted source.”
 
