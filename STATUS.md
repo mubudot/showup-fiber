@@ -1,11 +1,16 @@
-# Local build log
+# ShowUp status · 2026-12-14
 
-- Read the decision, both reviews and the hold-invoice spike. Checked all three local nodes and ready channels.
-- Wrote the pitch, operating rules and trust boundaries. Using Node 24, TypeScript and SQLite. The hub retains settled forfeits for manual payout.
-- Implemented the SQLite engine, per-ticket reconciliation, private links, ledger and filtered node API. Verified a live hash-only invoice opened and cancellation completed. Type checking passed.
-- Built all six screens, including the invoice QR, CLI command, scanner fallback and private dashboard. Inspected desktop and phone layouts in local Chrome. Browser wallet needs an already connected fiber-js instance.
-- Six unit tests passed. Live HTTP test verified both channel legs, payer outcomes, hub balances and the public ledger. Alice refunded, Bob settled via Bottle. See E2E.md.
-- W3 passed at 27h and 75h including grace. Both reached Received and were immediately cancelled, with Bob’s balance restored. Results in the sibling spike/LONG_HOLD.md.
-- Fixed seat accounting after withdrawal and guarded the watcher against querying a demo payment during send. Nine unit tests and TypeScript passed.
-- Chrome exercised all six screens at 390 px with an actual ticket rendered into a simulated camera stream. A live direct hold refunded. Physical camera and funded browser wallet remain untested.
-- Verified fnn-cli on Alice with the engine stopped. Reopening the database recovered Received, and a second restart completed a pending check-in refund. All three nodes finished with zero active TLCs.
+The local fix pass covers both reviews' P0 and P1 findings. See [FIXES.md](FIXES.md) for the evidence, corrected claims and remaining limits. The opted-in [hosted demo configuration](DEPLOY.md) was exercised locally. Nothing was deployed, pushed or posted.
+
+## Verified
+
+- TypeScript, build and 26 isolated tests passed. Regressions cover late payment, capacity races, immediate secret removal, settlement dispatch and margin, wallet retry, migration, ledger counts and privacy, scoped credentials, deadline handling, RPC verification and HTTP limits.
+- Chrome at 390 px completed the six-screen flow. It read a rendered ticket from a simulated camera, observed a live refund and detected the duplicate without restarting the stream.
+- [Live HTTP results](E2E.md) verify Alice’s direct return and Bob’s settlement via Bottle. Both tickets matched incoming and outgoing TLC expiry timestamps. The first routed attempt failed when Bottle was disconnected despite ChannelReady. Reconnecting the existing peer restored the route.
+- Earlier 27-hour and 75-hour Bottle holds were cancelled immediately. They demonstrate route acceptance only.
+
+## Natural expiry observation in progress
+
+At 05:00:34 UTC, a separate ShowUp process issued a minimum-delta 1 test CKB invoice and observed Alice’s direct payment. The engine exited. Both fnn nodes stayed online. The read-only observer records the original hash and Alice’s balance in the workspace's `spike/FAILSAFE.md`. The invoice deadline is about 07:40 UTC. The actual TLC expires at 11:40 UTC after the minimum privacy padding. The last observed state during this pass was Received / Inflight, with 498 of the original 499 CKB spendable. No natural refund is claimed yet.
+
+The observer can be resumed without another payment using `node spike/failsafe.mjs --resume` from the workspace root if it stops. The live report supersedes this snapshot. Physical camera, custom browser wallet and offline-hub recovery remain untested. Quorum is deferred.
