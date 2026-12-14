@@ -1,0 +1,266 @@
+import { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  ArrowRight,
+  AudioLines,
+  Check,
+  CircleHelp,
+  Network,
+  Plus,
+  Ticket,
+  Users,
+} from "lucide-react";
+import {
+  api,
+  go,
+  Heading,
+  hour,
+  Live,
+  Poster,
+  useAction,
+  type Roster,
+  type Event,
+  type Ticket as GuestTicket,
+} from "./ui.tsx";
+import { RSVP, Pass } from "./guest.tsx";
+import { Door, Dashboard, Nodes } from "./host.tsx";
+import "./style.css";
+
+function local(ms: number) {
+  return new Date(ms - new Date(ms).getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16);
+}
+function Create() {
+  const [initial] = useState(
+    () => Math.ceil((Date.now() + hour) / 900000) * 900000,
+  );
+  const [draft, set] = useState({
+    title: "",
+    venue: "",
+    start: local(initial),
+    end: local(initial + hour),
+    deposit: "10",
+    capacity: "30",
+    fund: "Community workshop fund",
+    window: "24",
+  });
+  const { busy, run, error } = useAction();
+  const props = (key: keyof typeof draft) => ({
+    required: true,
+    value: draft[key],
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+      set({ ...draft, [key]: e.target.value }),
+  });
+  const event = {
+    ...draft,
+    start: Date.parse(draft.start),
+    end: Date.parse(draft.end),
+    deposit: Number(draft.deposit),
+    capacity: Number(draft.capacity),
+    window: Number(draft.window),
+  };
+  return (
+    <div className="layout create">
+      <section>
+        <Heading tag="Organiser" title="Create event">
+          <p>Free to attend. Guests get their deposit back at check-in.</p>
+        </Heading>
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(async () => {
+              const { id, owner } = await api("events", "", event);
+              go("manage/" + id + "/" + owner);
+            });
+          }}
+        >
+          <fieldset>
+            <legend>
+              <span>01</span> Event details
+            </legend>
+            <label>
+              Event name
+              <input
+                {...props("title")}
+                maxLength={80}
+                placeholder="Fiber Builders Night"
+              />
+            </label>
+            <label>
+              Venue or meeting place
+              <input
+                {...props("venue")}
+                maxLength={100}
+                placeholder="Studio 3, Taipei"
+              />
+            </label>
+            <div className="pair">
+              <label>
+                Starts
+                <input type="datetime-local" {...props("start")} />
+              </label>
+              <label>
+                Ends
+                <input type="datetime-local" {...props("end")} />
+              </label>
+            </div>
+            <small>
+              Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}
+            </small>
+          </fieldset>
+          <fieldset>
+            <legend>
+              <span>02</span> Seat & deposit
+            </legend>
+            <div className="pair">
+              <label>
+                Capacity
+                <span className="field">
+                  <input {...props("capacity")} type="number" min="1" />
+                  <Users />
+                </span>
+              </label>
+              <label>
+                Deposit per guest
+                <span className="field">
+                  <input {...props("deposit")} type="number" min="1" />
+                  <b>CKB</b>
+                </span>
+              </label>
+            </div>
+            <small>
+              About ${(event.deposit * 0.005).toFixed(2)} per seat ·
+              Illustrative price
+            </small>
+            <div className="pair">
+              <label>
+                Confirmation opens
+                <select {...props("window")}>
+                  {[24, 48, 72].map((n) => (
+                    <option key={n} value={n}>
+                      {n} hours before
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                No-show fund
+                <input {...props("fund")} maxLength={80} />
+              </label>
+            </div>
+            <small>
+              Guests see this fund before they RSVP. The hub holds forfeits for
+              manual payout.
+            </small>
+          </fieldset>
+          {error}
+          <button className="primary" disabled={busy}>
+            Create event <ArrowRight />
+          </button>
+        </form>
+      </section>
+      <aside>
+        <div className="line preview mono">
+          <span>
+            <Ticket /> TICKET PREVIEW
+          </span>
+          <span>{event.capacity} SEATS</span>
+        </div>
+        <Poster
+          e={{
+            ...event,
+            title: draft.title || "Fiber Builders Night",
+            venue: draft.venue || "Studio 3, Taipei",
+          }}
+        />
+        <details>
+          <summary>
+            <CircleHelp /> How deposits work
+          </summary>
+          <p>
+            RSVP is free. Guests lock CKB within {event.window} hours of the
+            event. A door scan releases it. Close after the event ends to
+            collect deposits from no-shows for {event.fund || "your fund"}.
+          </p>
+        </details>
+      </aside>
+    </div>
+  );
+}
+function Page({ route }: { route: string }) {
+  const [page, id, key] = route.split("/");
+  if (page === "nodes") return <Nodes />;
+  if (page === "event")
+    return <Live<Event> path={"events/" + id}>{(e) => <RSVP e={e} />}</Live>;
+  if (page === "ticket")
+    return (
+      <Live<GuestTicket> path="ticket" auth={id} delay={750}>
+        {(t, refresh) => <Pass t={t} auth={id} refresh={refresh} />}
+      </Live>
+    );
+  if (page === "manage" || page === "door")
+    return (
+      <Live<Roster> path={"events/" + id + "/roster"} auth={key} delay={800}>
+        {(data, refresh) =>
+          page === "door" ? (
+            <Door data={data} auth={key} refresh={refresh} />
+          ) : (
+            <Dashboard data={data} auth={key} refresh={refresh} />
+          )
+        }
+      </Live>
+    );
+  return <Create />;
+}
+function App() {
+  const [route, set] = useState(location.hash.slice(1));
+  useEffect(() => {
+    const update = () => {
+      set(location.hash.slice(1));
+      window.scrollTo(0, 0);
+      document.querySelector("main")?.focus();
+    };
+    window.addEventListener("hashchange", update);
+    return () => window.removeEventListener("hashchange", update);
+  }, []);
+  return (
+    <>
+      <header>
+        <nav>
+          <a className="brand" href="#">
+            <span>
+              <Check strokeWidth={3.5} />
+            </span>
+            ShowUp
+          </a>
+          <span className="net">
+            <i />
+            Fiber testnet
+          </span>
+          {route && (
+            <a href="#" aria-label="Create event">
+              <Plus />
+              <span className="wide">Create event</span>
+            </a>
+          )}
+          <a href="#nodes" className="node">
+            <Network />
+            Node panel
+          </a>
+        </nav>
+      </header>
+      <main tabIndex={-1}>
+        <Page route={route} key={route} />
+      </main>
+      <footer>
+        <span>
+          <AudioLines /> Powered by Fiber
+        </span>{" "}
+        Testnet CKB only
+      </footer>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

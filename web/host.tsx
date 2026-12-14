@@ -1,0 +1,337 @@
+import { useState, useEffect, useRef } from "react";
+import { Camera, CheckCircle2, ScanLine, ArrowLeft, Radio } from "lucide-react";
+import jsQR from "jsqr";
+import type { panel } from "../fiber.ts";
+import {
+  api,
+  Confirm,
+  CopyButton,
+  Heading,
+  Ledger,
+  link,
+  Live,
+  useAction,
+  when,
+  type Roster,
+} from "./ui.tsx";
+
+type Props = { data: Roster; auth: string; refresh: () => void };
+export function Dashboard({
+  data: { event: e, guests, ledger },
+  auth,
+  refresh,
+}: Props) {
+  const { run, error } = useAction();
+  const stats = {
+    Registered: e.count,
+    Locked: guests.filter((g) => g.status === "Locked").length,
+    "Checked in": guests.filter((g) => g.checked).length,
+    Refunded: guests.filter((g) => g.status === "Refunded").length,
+    Forfeited: guests.filter((g) => g.status === "Forfeited").length,
+  };
+  const url = link("event/" + e.id);
+  return (
+    <>
+      <Heading
+        tag={e.closed ? "Event closed" : "Organiser dashboard"}
+        title={e.title}
+      >
+        <p>
+          {when(e.start)} · {e.venue} · {e.capacity} seats
+        </p>
+      </Heading>
+      <div className="buttons">
+        <a className="button" href={"#door/" + e.id + "/" + auth}>
+          <ScanLine /> Door scanner
+        </a>
+        <CopyButton text={url} label="Copy RSVP link" />
+        <a className="sub" href={url}>
+          RSVP page
+        </a>
+        <CopyButton text={location.href} label="Private dashboard link" />
+      </div>
+      <p className="hint">
+        Save your private dashboard link. Only share the RSVP link.
+      </p>
+      <div className="stats">
+        {Object.entries(stats).map(([name, value]) => (
+          <div key={name}>
+            <div className="mono">{name}</div>
+            <strong>{value}</strong>
+          </div>
+        ))}
+      </div>
+      <section className="line card">
+        <div>
+          <h2>{e.fund}</h2>
+          <p>
+            {stats.Forfeited * e.deposit} CKB collected on hub · {e.deposit} CKB
+            per no-show
+          </p>
+          {!e.closed && (
+            <small>
+              Close from {when(e.end)}. Scans stay open until then and until you
+              close.
+            </small>
+          )}
+        </div>
+        {!e.closed && Date.now() >= e.end && (
+          <Confirm
+            label="Close event"
+            detail={
+              "End check-in and settle " +
+              stats.Locked +
+              " outstanding holds for " +
+              e.fund +
+              ". This is final."
+            }
+            accept={() =>
+              run(async () => {
+                await api("events/" + e.id + "/close", auth, {});
+                refresh();
+              })
+            }
+          />
+        )}
+        {e.closed && <b>Closed</b>}
+      </section>
+      {error}
+      <Ledger rows={ledger} />
+    </>
+  );
+}
+function CameraView({
+  scan,
+  stop,
+}: {
+  scan: (value: string) => void;
+  stop: () => void;
+}) {
+  const video = useRef<HTMLVideoElement>(null),
+    callback = useRef(scan);
+  const [error, set] = useState("");
+  callback.current = scan;
+  useEffect(() => {
+    let cancelled = false,
+      stream: MediaStream | undefined,
+      timer: number;
+    const el = video.current!,
+      canvas = document.createElement("canvas"),
+      ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    function read() {
+      if (cancelled) return;
+      if (el.readyState >= 2 && el.videoWidth) {
+        const size = Math.min(el.videoWidth, el.videoHeight);
+        canvas.width = canvas.height = Math.min(size, 650);
+        ctx.drawImage(
+          el,
+          (el.videoWidth - size) / 2,
+          (el.videoHeight - size) / 2,
+          size,
+          size,
+          0,
+          0,
+          canvas.width,
+          canvas.height,
+        );
+        const code = jsQR(
+          ctx.getImageData(0, 0, canvas.width, canvas.height).data,
+          canvas.width,
+          canvas.height,
+        );
+        if (code) {
+          callback.current(code.data);
+          return;
+        }
+      }
+      timer = window.setTimeout(read, 150);
+    }
+    async function start() {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+        });
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        el.srcObject = stream;
+        await el.play();
+        read();
+      } catch {
+        if (!cancelled) set("Camera unavailable. Search by alias below.");
+      }
+    }
+    start();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      stream?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+  return (
+    <>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : (
+        <video
+          width="480"
+          height="480"
+          ref={video}
+          playsInline
+          muted
+          aria-label="Ticket camera"
+        />
+      )}
+      <button className="sub" onClick={stop}>
+        Stop camera
+      </button>
+    </>
+  );
+}
+export function Door({ data: { event: e, guests }, auth, refresh }: Props) {
+  const [query, set] = useState(""),
+    [camera, start] = useState(false),
+    [last, select] = useState(""),
+    [duplicate, repeat] = useState(false);
+  const { run, error, busy } = useAction();
+  const guest = guests.find((g) => g.qr === last);
+  function check(qr: string) {
+    start(false);
+    select(qr);
+    repeat(false);
+    run(async () => {
+      const response = await api("events/" + e.id + "/check", auth, { qr });
+      repeat(response.duplicate);
+      refresh();
+    });
+  }
+  return (
+    <section className="narrow stack">
+      <a href={"#manage/" + e.id + "/" + auth}>
+        <ArrowLeft /> Dashboard
+      </a>
+      <Heading tag="Door scanner" title={e.title} />
+      {e.closed ? (
+        <p>Check-in has ended.</p>
+      ) : camera ? (
+        <CameraView scan={check} stop={() => start(false)} />
+      ) : (
+        <button
+          disabled={busy}
+          onClick={() => {
+            start(true);
+            select("");
+          }}
+        >
+          <Camera /> Scan a ticket
+        </button>
+      )}
+      {error ||
+        (guest && (
+          <div role="status" className="success">
+            <CheckCircle2 />
+            <b>{guest.name}</b> {duplicate ? "Already checked in · " : ""}
+            {guest.status === "Refunded" && guest.checked
+              ? "Refunded in " + (guest.finished! - guest.checked) + " ms"
+              : guest.checked
+                ? "Checked in · " + guest.status
+                : "Ticket read · verifying…"}
+          </div>
+        ))}
+      <search>
+        <label>
+          Find a guest
+          <input
+            type="search"
+            placeholder="Search by alias"
+            value={query}
+            onChange={(e) => set(e.target.value)}
+          />
+        </label>
+      </search>
+      <div className="card">
+        {!guests.length && <p>No reservations yet.</p>}
+        {guests
+          .filter((g) =>
+            g.name.toLowerCase().includes(query.trim().toLowerCase()),
+          )
+          .map((g) => (
+            <div className="line entry" key={g.qr}>
+              <div>
+                <b>{g.name}</b>
+                <small>
+                  {g.status} · {g.qr.slice(-5)}
+                </small>
+              </div>
+              {g.status === "Locked" && !e.closed && (
+                <button disabled={busy} onClick={() => check(g.qr)}>
+                  Check in
+                </button>
+              )}
+            </div>
+          ))}
+      </div>
+    </section>
+  );
+}
+export function Nodes() {
+  return (
+    <>
+      <Heading title="Node panel" tag="Fiber testnet">
+        <p>Live CKB channels · Spendable balance excludes outgoing holds.</p>
+      </Heading>
+      <Live<Awaited<ReturnType<typeof panel>>> path="nodes" delay={2000}>
+        {({ nodes, history }) => (
+          <>
+            <div className="nodes">
+              {nodes.map((n) => (
+                <section className="card" key={n.node}>
+                  <div className="line">
+                    <h2>{n.node}</h2>
+                    <Radio />
+                  </div>
+                  <small>
+                    {n.version
+                      ? "fnn " + n.version + " · " + n.peers + " peers"
+                      : "Offline or incompatible"}
+                  </small>
+                  {n.channels.map((c, i) => (
+                    <div key={i} className="entry">
+                      <div className="mono">
+                        CH {i + 1} · {c.state}
+                      </div>
+                      <strong>{c.spendable} CKB</strong>
+                      <div>spendable</div>
+                      <small>
+                        Local {c.local} · Remote {c.remote}
+                        <br />
+                        Incoming holds {c.incoming} CKB
+                      </small>
+                    </div>
+                  ))}
+                </section>
+              ))}
+            </div>
+            <section className="card">
+              <h2>Recent RPC actions</h2>
+              <small>Local process · newest first · read calls omitted</small>
+              {!history.length && <p>No actions yet.</p>}
+              {history.map((h, i) => (
+                <div className="line entry" key={i}>
+                  <small>
+                    {new Date(h.at).toLocaleTimeString()} · {h.node}
+                  </small>
+                  <code>{h.method}</code>
+                  <b>
+                    {h.ok ? "OK" : "Error"} · {h.ms} ms
+                  </b>
+                </div>
+              ))}
+            </section>
+          </>
+        )}
+      </Live>
+    </>
+  );
+}
