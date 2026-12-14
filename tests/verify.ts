@@ -6,13 +6,63 @@ import {
   ContinuityError,
 } from "../verify-ledger.ts";
 
+function takeOption(args: string[], flag: string) {
+  const index = args.indexOf(flag);
+  if (index < 0) return;
+  const value = args.splice(index, 2)[1];
+  if (!value || value.startsWith("--") || args.includes(flag))
+    throw new ContinuityError("Provide one value after " + flag + ".");
+  return value;
+}
+
+// Inspect only the supplied bytes. Neither RPC metadata nor an output match
+// establishes transaction validity, inclusion or confirmation.
+function matchOutput(path: string, commitment: string) {
+  let doc;
+  try {
+    doc = JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    throw new ContinuityError("Could not read CKB transaction JSON.");
+  }
+  const result = doc && Object.hasOwn(doc, "result") ? doc.result : doc;
+  const tx =
+    result && Object.hasOwn(result, "transaction")
+      ? result.transaction
+      : result;
+  const data = tx?.outputs_data;
+  if (
+    doc?.error ||
+    !Array.isArray(data) ||
+    !data.every(
+      (v) => typeof v === "string" && /^0x(?:[a-fA-F0-9]{2})*$/.test(v),
+    ) ||
+    ("outputs" in tx &&
+      (!Array.isArray(tx.outputs) || tx.outputs.length !== data.length))
+  )
+    throw new ContinuityError("Invalid CKB transaction outputs_data.");
+  const index = data.findIndex((v) => v.toLowerCase() === "0x" + commitment);
+  if (index < 0)
+    throw new ContinuityError(
+      "No exact checkpoint commitment in CKB outputs_data.",
+    );
+  console.log(
+    "CKB file · outputs_data[" +
+      index +
+      "] matches · chain inclusion unchecked",
+  );
+}
+
 try {
   const args = process.argv.slice(2);
-  const index = args.indexOf("--anchor");
-  const expected = index < 0 ? undefined : args.splice(index, 2)[1];
-  if (index >= 0 && !/^[\da-f]{64}$/i.test(expected ?? ""))
+  const expected = takeOption(args, "--anchor")?.replace(/^0x/i, "");
+  const txFile = takeOption(args, "--ckb-tx-file");
+  if (expected !== undefined && !/^[\da-f]{64}$/i.test(expected))
     throw new ContinuityError(
       "Provide a 64-digit hex commitment after --anchor.",
+    );
+  if (!args.length || args.some((arg) => arg.startsWith("--")))
+    throw new ContinuityError(
+      "Provide a snapshot and supported verification options.",
     );
   const docs = args.map((path) => JSON.parse(readFileSync(path, "utf8")));
   const snapshot = docs.at(-1);
@@ -24,10 +74,11 @@ try {
   );
   for (let i = 1; i < docs.length; i++)
     console.log(await verifyExtension(docs[i - 1], docs[i]));
-  if (snapshot.payload.version === 3 || expected) {
+  if (snapshot.payload.version === 3 || expected || txFile) {
     const value = await anchor(snapshot);
     if (expected && expected.toLowerCase() !== value)
       throw new ContinuityError("Checkpoint commitment mismatch.");
+    if (txFile) matchOutput(txFile, value);
     console.log(
       "Checkpoint commitment · " + value + (expected ? " · match" : ""),
     );

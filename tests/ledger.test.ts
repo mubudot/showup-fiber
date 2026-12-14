@@ -273,3 +273,77 @@ test("independent checkpoint commitments distinguish a different sequence and a 
   );
   assert.equal(check(signer.snapshot(id, []), commitment), 1);
 });
+
+test("offline CKB comparison requires a verified v3 head and one exact 32-byte output", async (t) => {
+  const { anchor, headHash } = await import("../verify-ledger.ts");
+  const dir = mkdtempSync(tmpdir() + "/showup-ckb-file-");
+  t.after(() => rmSync(dir, { recursive: true }));
+  const signer = ledgerSigner(randomBytes(32));
+  const id = randomBytes(24).toString("base64url");
+  const meta = {
+    seq: 1,
+    prev: null,
+    generated_at: 1,
+    closed: null,
+    deposit: 1,
+    fund: "Fund",
+    simulated: true,
+    payout: null,
+  };
+  const head = signer.head(id, [], meta);
+  const commitment = await anchor(head);
+  const bytes = "0x" + commitment;
+  const tx = { outputs_data: ["0x", bytes] };
+  const path = dir + "/snapshot.json",
+    file = dir + "/tx.json";
+  function run(snapshot: unknown, doc: unknown, ...extra: string[]) {
+    writeFileSync(path, JSON.stringify(snapshot));
+    writeFileSync(file, JSON.stringify(doc));
+    return spawnSync(
+      process.execPath,
+      ["tests/verify.ts", path, "--ckb-tx-file", file, ...extra],
+      {
+        encoding: "utf8",
+        env: { ...process.env, SHOWUP_LEDGER_KEY: signer.publicKey },
+      },
+    );
+  }
+  for (const doc of [
+    tx,
+    { transaction: tx },
+    { result: { transaction: tx } },
+  ]) {
+    const r = run(head, doc, "--anchor", bytes);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(
+      r.stdout,
+      /outputs_data\[1\] matches · chain inclusion unchecked/,
+    );
+  }
+  const fork = signer.head(id, [], { ...meta, generated_at: 2 });
+  const next = signer.head(id, [], {
+    ...meta,
+    seq: 2,
+    prev: await headHash(head),
+  });
+  const tampered = structuredClone(head);
+  tampered.payload.generated_at++;
+  for (const invalid of [signer.snapshot(id, []), fork, next, tampered])
+    assert.equal(run(invalid, tx).status, 1);
+  for (const doc of [
+    {},
+    { result: null },
+    { transaction: null },
+    { outputs_data: [] },
+    { outputs_data: [bytes + "00"] },
+    { outputs_data: ["0x00" + commitment] },
+    { outputs_data: [commitment] },
+    { outputs_data: [bytes, "0xa"] },
+    { outputs_data: [null, bytes] },
+    { outputs: [], ...tx },
+    { error: {}, result: { transaction: tx } },
+  ])
+    assert.equal(run(head, doc).status, 1);
+  assert.equal(run(head, tx, "--ckb-tx-file", file).status, 1);
+  assert.equal(run(head, tx, "--anchor", "0".repeat(64)).status, 1);
+});

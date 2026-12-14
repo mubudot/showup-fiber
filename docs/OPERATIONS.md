@@ -163,3 +163,9 @@ Hub liquidity estimates available inbound CKB across ready channels, subtracting
 - `npm run e2e` updates [E2E.md](../E2E.md) with real HTTP, channel and ledger checks. **Bob spends 1 test CKB plus fees.** Keep other channel balances stable. Bottle must be the only common router. The default identity check uses the tested Bottle fingerprint. Set BOTTLE_PUBKEY to pin another verified Bottle identity.
 - The watcher runs every 600 ms when idle. Run one process per database. Preserve the private data directory across restarts. SHOWUP_DATA defaults to `data`. Keep separate backups of the database and engine key. The engine refuses to replace a missing key.
 - Default mode is localhost only and assumes trusted users. See [the capped demo guide](../DEPLOY.md) before considering a hosted instance. [Current status](../STATUS.md) describes coverage and limitations.
+
+## Compare a checkpoint with a CKB transaction file
+
+Run `npm run verify -- snapshot.json --ckb-tx-file tx.json` locally. Supply a decoded transaction, a `get_transaction` result with a decoded `transaction` field, or its JSON-RPC response. With multiple snapshots the CLI checks the chain and compares the last head. Set the signer pin independently as above.
+
+An output must contain exactly `0x` followed by the 64 hex digits of the verified v3 commitment. The CLI prints the zero-based output index. A file can be fabricated. Confirm the transaction and its inclusion independently before relying on it. No node connection, wallet or signing material is used.
