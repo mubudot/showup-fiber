@@ -23,7 +23,8 @@ npm ci && npm run demo:sandbox
 | [Direct check-in](E2E.md) | 498 → 497 → 498 CKB spendable, restored within 121 ms of the scan |
 | [No-show via Bottle](E2E.md) | 1 CKB collected on the hub, 0.001 CKB routing fee |
 | [Direct and routed cancellation](docs/SPIKE_RESULTS.md) | Zero net payer debit on both paths |
-| [Engine stopped](docs/FAILSAFE.md) | Still held after the invoice deadline. Last sample 08:43:36 UTC, before 11:40:34 TLC expiry. Automatic recovery unverified. |
+| [Missed minimum](docs/QUORUM_E2E.md) | Live external CLI, both direct and routed balances restored |
+| [Engine stopped](docs/FAILSAFE.md) | One direct hold failed early with ExpiryTooSoon. Alice regained 499 CKB while the invoice still said Received. |
 
 ## How a seat works
 

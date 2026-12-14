@@ -59,11 +59,14 @@ test("both CLI examples match the ticket at the minimum final delta", async () =
 
 test("guest timeout guidance reflects the last direct observation", () => {
   const archive = readFileSync("docs/FAILSAFE.md", "utf8");
+  assert.match(archive, /09:25:36Z .*Failed .*RemoveAckConfirmed .*499 CKB/);
+  assert.match(archive, /09:25:36Z .*still Received .*0 incoming/);
+  assert.match(archive, /ExpiryTooSoon at 09:00:17/);
   assert.match(archive, /08:43:36\.842Z .*Inflight .*498 CKB spendable/);
   assert.match(archive, /08:43:36\.857Z .*Received .*inbound Committed/);
   assert.match(
     readFileSync("web/guest.tsx", "utf8"),
-    /automatic return is unverified/,
+    /One direct test hold returned early/,
   );
 });
 

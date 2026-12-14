@@ -11,6 +11,6 @@ The [third improvement report](docs/reviews/IMPROVE3.md) covers Fiber activity, 
 
 ## Natural expiry evidence
 
-The [archived direct probe and recovery procedure](docs/FAILSAFE.md) end with a ChannelReady observation at 08:43:36 UTC on 2026-12-14. Alice had 498 of 499 CKB spendable, Received / Inflight, after engine exit at 05:00:34. The hold persisted past the 07:40:34 invoice deadline. There is no sample at the 11:40:34 TLC expiry. The terminal payment state, balance recovery and channel outcome remain unknown.
+The [direct probe](docs/FAILSAFE.md) survived the invoice deadline, then failed with ExpiryTooSoon at 09:00:17 UTC before the 11:40:34 TLC expiry. At 09:25:36 Alice had all 499 CKB back. Both channel ends were ready and the hub invoice still read Received.
 
-This snapshot does not establish the final outcome. Physical camera, custom browser wallet and offline-hub recovery remain untested. Quorum was tested with simulated payments. Fund payout remains manual.
+The [live CLI quorum run](docs/QUORUM_E2E.md) restored both direct and routed balances. Physical camera, custom browser wallet and offline-hub recovery remain untested. Fund payout remains manual.

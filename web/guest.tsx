@@ -53,8 +53,8 @@ function Terms({ e, t }: { e: Event; t?: Ticket }) {
           {t?.payer_expiry && (
             <b>Your channel lists expiry at {when(t.payer_expiry)}. </b>
           )}
-          If ShowUp stops, automatic return is unverified. Channel recovery may
-          take longer and incur on-chain fees.
+          Keep your node online. One direct test hold returned early after
+          ShowUp stopped. Recovery can take longer and incur on-chain fees.
         </p>
       </div>
       <details>

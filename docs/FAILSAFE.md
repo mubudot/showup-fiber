@@ -40,11 +40,16 @@ The brief second offer at 08:20:22 UTC was the browser regression on a separate 
 
 ## Archive outcome and recovery
 
-**No post-expiry observation as of 08:43:36 UTC on 2026-12-14.** The direct channel was still ChannelReady. The outgoing TLC remained committed. The invoice deadline passed at about 07:40:34 UTC. The sample at 07:40:37 still showed Received / Inflight. This archive ends before the 11:40:34 channel expiry. We did not observe a terminal payer status, a return to 499 CKB for this hash, a recovery time or whether the channel survived expiry. The earlier manual cancellation is a separate payment. No routed or offline-peer timeout was tested.
+**Alice recovered the full 499 CKB without ShowUp, before the scheduled TLC expiry.** This was one direct hold with both nodes online. It survived the invoice deadline. The hub log records removal of an expired TLC at 09:00:17.091 UTC. Alice’s log and matching payment session report Failed / ExpiryTooSoon at 09:00:17.145, about four hours after payment. Both node processes predated the probe.
+
+- 2026-12-14T09:25:36Z · Read-only Alice check · Failed · fee 0 · ChannelReady · matching outbound RemoveAckConfirmed · 499 CKB spendable · 0 offered
+- 2026-12-14T09:25:36Z · Read-only hub check · invoice still Received · ChannelReady · matching inbound RemoveAckConfirmed · 0 incoming
+
+Both retained rows listed expiry at 11:40:34.650 UTC. The balance was sampled after failure, so its exact restoration time is unknown. This was an early automatic failure, with no observation across the absolute expiry. The hub invoice alone would have suggested a continuing hold. No force-close was observed. No routed or offline-peer timeout was tested.
 
 For an interrupted event, preserve the payment hash, before/after balances and UTC timestamps. Keep both nodes online if possible.
 
 1. On the sending node run `fnn-cli payment get_payment --payment-hash <hash>`. Inspect `list_channels` for the outgoing hash, channel state and expiry. Ask the hub operator to check `get_invoice` and the incoming TLC by the same hash. Use private RPC endpoints. The invoice deadline alone does not release a hold.
 2. The operator should restart one watcher with the original current database, journal and matching engine key. Check its clock and connectivity first. Normal close rules still apply. Committed refunds retry cancellation. A dispatched or ambiguous settlement must only be observed. Never reset the dispatch flag, replay a payment, restore a stale database over current state or send a preimage manually.
-3. For this disposable probe the database was removed. Continue read-only checks through the outgoing expiry. Without trustworthy dispatch history, do not attempt a replacement settlement or cancellation. If the peer is offline, the channel leaves ChannelReady or the hold persists past expiry, preserve logs and escalate to the node operator for channel recovery. On-chain resolution can take longer and incur fees.
+3. Without trustworthy dispatch history, do not attempt a replacement settlement or cancellation. If the peer is offline, the channel leaves ChannelReady or the hold persists past expiry, preserve logs and escalate to the node operator for channel recovery. On-chain resolution can take longer and incur fees.
 4. Confirm Failed, absence of the active TLC on both ends and restored spendable balance (local less offered, accounting for other activity). Success indicates settlement. Treat missing data or inconsistent balances as unresolved.
