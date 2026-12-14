@@ -26,6 +26,7 @@ import {
   type Event,
   type Ticket as GuestTicket,
 } from "./ui.tsx";
+import { Verify } from "./verify.tsx";
 import { Guide } from "./guide.tsx";
 import { Replay } from "./replay.tsx";
 import { Events } from "./events.tsx";
@@ -243,6 +244,7 @@ function Create() {
 }
 function Page({ route }: { route: string }) {
   const [page, id, key] = route.split("?")[0].split("/");
+  if (page === "verify") return <Verify />;
   if (page === "events" && !disk) return <Events />;
   if (page === "nodes") return <Nodes />;
   if (page === "event")
@@ -266,6 +268,7 @@ function Page({ route }: { route: string }) {
 }
 function App({ roles }: { roles?: Record<string, string> }) {
   const [route, set] = useState(location.hash.slice(1));
+  const verifying = route.split(/[/?]/)[0] === "verify";
   const replay = roles && route.split("?")[0].split("/")[0] === "replay";
   useEffect(() => {
     const update = () => {
@@ -288,7 +291,11 @@ function App({ roles }: { roles?: Record<string, string> }) {
           </a>
           <span className="net">
             <i />
-            {replay ? "Archived testnet" : network}
+            {verifying
+              ? "Offline verification"
+              : replay
+                ? "Archived testnet"
+                : network}
           </span>
           {route && (
             <a href="#" aria-label="Create event">
@@ -312,6 +319,9 @@ function App({ roles }: { roles?: Record<string, string> }) {
               aria-current={replay ? "page" : undefined}
             >
               Testnet replay
+            </a>
+            <a href="#verify" aria-current={verifying ? "page" : undefined}>
+              Verify a ledger
             </a>
             {[
               "Dashboard",
@@ -341,6 +351,7 @@ function App({ roles }: { roles?: Record<string, string> }) {
         {roles?.Dashboard &&
           roles.Door &&
           !replay &&
+          !verifying &&
           network === "Simulated Fiber" && (
             <Guide roles={roles} route={route} />
           )}
@@ -352,11 +363,14 @@ function App({ roles }: { roles?: Record<string, string> }) {
         <span>
           <AudioLines /> Powered by Fiber
         </span>{" "}
-        {replay
-          ? "Recorded testnet · Read only"
-          : network === "Simulated Fiber"
-            ? "Simulation only"
-            : "Testnet CKB only"}
+        {!roles && <a href="#verify">Verify a ledger</a>}
+        {verifying
+          ? "Files stay on this device"
+          : replay
+            ? "Recorded testnet · Read only"
+            : network === "Simulated Fiber"
+              ? "Simulation only"
+              : "Testnet CKB only"}
       </footer>
     </>
   );

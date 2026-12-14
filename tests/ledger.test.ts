@@ -54,6 +54,7 @@ test("a correctly signed false receipt fails both CLI and browser verification",
     env: { ...process.env, SHOWUP_LEDGER_KEY: doc.publicKey },
   });
   assert.equal(child.status, 1);
+  assert.match(child.stderr.toString(), /Receipts · Invalid receipt/);
 });
 
 test("v2 binds valid UTC generation and closure while CLI and browser retain v1", async (t) => {
@@ -346,4 +347,38 @@ test("offline CKB comparison requires a verified v3 head and one exact 32-byte o
     assert.equal(run(head, doc).status, 1);
   assert.equal(run(head, tx, "--ckb-tx-file", file).status, 1);
   assert.equal(run(head, tx, "--anchor", "0".repeat(64)).status, 1);
+});
+
+test("CLI names signature, history link and commitment failures without printing file contents", async (t) => {
+  const dir = mkdtempSync(tmpdir() + "/showup-check-");
+  t.after(() => rmSync(dir, { recursive: true }));
+  const signer = ledgerSigner(randomBytes(32));
+  const id = randomBytes(24).toString("base64url");
+  const meta = {
+    seq: 1,
+    prev: null,
+    generated_at: 1,
+    closed: null,
+    deposit: 1,
+    fund: "Fund",
+    simulated: true,
+    payout: null,
+  };
+  const file = dir + "/snapshot";
+  const run = (...args: string[]) => {
+    const r = spawnSync(process.execPath, ["tests/verify.ts", file, ...args], {
+      encoding: "utf8",
+    });
+    assert.equal(r.status, 1);
+    return r.stderr;
+  };
+  const first = signer.head(id, [], meta);
+  writeFileSync(file, JSON.stringify(first));
+  assert.match(run("--anchor", "0".repeat(64)), /commitment mismatch/);
+  const second = signer.head(id, [], { ...meta, seq: 2, prev: "0".repeat(64) });
+  writeFileSync(file + "2", JSON.stringify(second));
+  assert.match(run(file + "2"), /Broken ledger link/);
+  first.payload.deposit++;
+  writeFileSync(file, JSON.stringify(first));
+  assert.match(run(), /Signature · Invalid signature/);
 });

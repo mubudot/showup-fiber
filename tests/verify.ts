@@ -4,6 +4,7 @@ import {
   anchor,
   verifyExtension,
   ContinuityError,
+  LedgerError,
 } from "../verify-ledger.ts";
 
 function takeOption(args: string[], flag: string) {
@@ -122,9 +123,9 @@ try {
       timing,
   );
 } catch (err) {
-  if (err instanceof ContinuityError) console.error(err.message);
-  console.error(
-    "Could not verify this snapshot. Check the file, signer, signature and receipts.",
-  );
+  if (err instanceof LedgerError)
+    console.error(err.check + " · " + err.message);
+  else if (err instanceof ContinuityError) console.error(err.message);
+  else console.error("Could not read or verify the supplied JSON.");
   process.exitCode = 1;
 }

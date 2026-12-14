@@ -1542,3 +1542,20 @@ body:has(> .report) > :not(.report) {
     font-size: 9pt;
   }
 }
+.verify {
+  max-width: 760px;
+  margin: auto;
+}
+.verify h1 {
+  font-size: clamp(32px, 4vw, 46px);
+}
+.verify [data-result="skip"] {
+  color: var(--muted);
+  background: var(--paper);
+}
+.verify [data-result="fail"] {
+  color: #8a2615;
+}
+.verify .card p {
+  margin-top: 12px;
+}

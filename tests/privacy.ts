@@ -31,7 +31,23 @@ const published = new Set([
   ...payments,
   archive.tx.slice(2),
   archive.mock.tx.slice(2),
+  archive.mock.commitment.slice(2),
 ]);
+// Pin the complete public mock files before allowing their receipt bytes.
+for (const [name, digest] of [
+  [
+    "opening",
+    "9c5ba95b776dcb6fe74d179160bd0454acec41649b162976ae37ab238ceba141",
+  ],
+  [
+    "anchored",
+    "c63af25c78d49d3dec67310482d938fceb80132a809b579213d690e6e14a5653",
+  ],
+]) {
+  const json = readFileSync("docs/story/" + name + ".json", "utf8");
+  assert.equal(createHash("sha256").update(json).digest("hex"), digest);
+  for (const [value] of json.matchAll(/[a-f0-9]{64}/g)) published.add(value);
+}
 const curve = new Set(
   Object.values(ed25519.Point.CURVE()).map((n) => n.toString(16)),
 );

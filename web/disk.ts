@@ -14,7 +14,7 @@ async function start() {
   const { paths, id } = await workshops(engine);
   await engine.collectReceipts();
   // A reload starts an unrelated event and invalidates all old role links.
-  if (location.hash.split("?")[0].split("/")[0] !== "#replay")
+  if (!["#replay", "#verify"].includes(location.hash.split(/[/?]/)[0]))
     history.replaceState(null, "", "#" + paths.Dashboard);
   const advance = (id: string, key: string) => advanceEvent(engine, id, key);
   let running: Promise<void> | undefined;

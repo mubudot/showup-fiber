@@ -4,6 +4,7 @@ import { rememberHead } from "./continuity.ts";
 import {
   receiptMatches,
   verifyLedger,
+  LedgerError,
   anchor,
   ContinuityError,
 } from "../verify-ledger.ts";
@@ -603,7 +604,9 @@ export function Ledger({
               ? "Payout differs from the displayed record"
               : message === "Invalid receipt."
                 ? "Invalid forfeiture receipt"
-                : "Check the event, signer and signature",
+                : err instanceof LedgerError
+                  ? err.message
+                  : "Check the event, signer and signature",
       );
     }
   }

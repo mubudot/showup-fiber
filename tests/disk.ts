@@ -112,7 +112,7 @@ try {
         (await row.innerText()).includes(record.block.toLocaleString("en-US")),
       );
       assert.equal(
-        await row.locator("a").getAttribute("href"),
+        await row.locator("a[target]").getAttribute("href"),
         "https://pudge.explorer.nervos.org/transaction/" + record.tx,
       );
     }
@@ -233,6 +233,50 @@ try {
     await nav.getByRole("link", { name: "Testnet replay" }).click();
     await page.reload();
     await card.getByText("First seat locked").waitFor();
+    await nav.getByText("Verify a ledger").click();
+    await page.reload();
+    await page.getByText("Load public mock example").click();
+    const panel = page.locator(".verify");
+    await panel.getByText(/Matches CKB testnet output 0/).waitFor();
+    assert.equal(await panel.locator('[data-result="pass"]').count(), 8);
+    assert.ok((await panel.innerText()).includes(archive.mock.commitment));
+    assert.ok(
+      (await panel.locator("a").getAttribute("href"))?.endsWith(
+        archive.mock.tx,
+      ),
+    );
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await panel.getByText(/Try changing/).click();
+    const failure = panel.locator('[data-result="fail"]');
+    await failure.getByText("✗ Signature").waitFor();
+    const picker = panel.locator("input[type=file]");
+    const changed = JSON.parse(
+      readFileSync("docs/story/anchored.json", "utf8"),
+    );
+    changed.payload.deposit++;
+    await picker.setInputFiles("docs/story/opening.json");
+    await panel.getByText(/sequence 1, no anchor record/).waitFor();
+    await picker.setInputFiles({
+      name: "edit.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(changed)),
+    });
+    await failure.getByText("✗ Signature").waitFor();
+    assert.equal(await panel.locator("a").count(), 0);
+    await picker.setInputFiles([
+      "docs/story/anchored.json",
+      "docs/story/opening.json",
+    ]);
+    await panel.getByText(/Matches CKB testnet/).waitFor();
+    assert.match(await panel.innerText(), /Signer pin · Not checked/);
+    await panel.getByLabel(/Signer public key/).fill("wrong");
+    await picker.setInputFiles("docs/story/anchored.json");
+    await failure.getByText("✗ Signer pin").waitFor();
+    assert.equal(await panel.locator("a").count(), 0);
     await page.close();
     assert.deepEqual(errors, []);
     console.log("Disk sandbox passed at " + width + " px, zero subrequests.");

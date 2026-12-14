@@ -238,6 +238,13 @@
       "use strict";
 (() => {
   // verify-ledger.ts
+  var LedgerError = class extends Error {
+    check;
+    constructor(check, message) {
+      super(message);
+      this.check = check;
+    }
+  };
   function decode(value) {
     return Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
   }
@@ -260,36 +267,47 @@
   function timestamp(value) {
     return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 864e13;
   }
-  async function verifyLedger({ payload, publicKey, signature }, expected, pin) {
-    if (pin && pin !== publicKey) throw Error("Unexpected signer.");
+  async function verifyLedger(snapshot2, expected, pin) {
+    if (!snapshot2?.payload)
+      throw new LedgerError("Metadata", "Missing ledger payload.");
+    const { payload, publicKey, signature } = snapshot2;
+    if (pin && pin !== publicKey)
+      throw new LedgerError("Signer pin", "Unexpected signer.");
     if (payload.version !== 1 && payload.version !== 2 && payload.version !== 3 || typeof payload.event !== "string" || !/^[\w-]{32}$/.test(payload.event) || expected !== void 0 && expected !== payload.event || !Array.isArray(payload.rows))
-      throw Error("Invalid event or version.");
+      throw new LedgerError("Metadata", "Invalid event or version.");
     if (payload.version !== 1 && (Object.keys(payload).join(",") !== (payload.version === 2 ? "version,event,generated_at,closed,rows" : "version,event,seq,prev,generated_at,closed,deposit,fund,simulated,payout,rows") || !timestamp(payload.generated_at) || payload.closed !== null && (!timestamp(payload.closed) || payload.closed > payload.generated_at)))
-      throw Error("Invalid snapshot metadata.");
+      throw new LedgerError("Metadata", "Invalid snapshot metadata.");
     if (payload.version === 3) {
       const { seq, prev, deposit, fund, simulated } = payload;
       if (!Number.isSafeInteger(seq) || seq < 1 || (seq === 1 ? prev !== null : typeof prev !== "string" || !/^[0-9a-f]{64}$/.test(prev)) || !Number.isSafeInteger(deposit * 1e8) || !Number.isSafeInteger(deposit) || deposit <= 0 || typeof fund !== "string" || !fund.trim() || typeof simulated !== "boolean")
-        throw Error("Invalid head metadata.");
+        throw new LedgerError("Metadata", "Invalid head metadata.");
     }
-    const der = decode(publicKey);
-    if (btoa(String.fromCharCode(...der)) !== publicKey)
-      throw Error("Invalid public key encoding.");
-    if (payload.version === 3 && btoa(String.fromCharCode(...decode(signature))) !== signature)
-      throw Error("Invalid signature encoding.");
-    const key = await crypto.subtle.importKey("spki", der, "Ed25519", false, [
-      "verify"
-    ]);
-    if (!await crypto.subtle.verify(
-      "Ed25519",
-      key,
-      decode(signature),
-      new TextEncoder().encode(JSON.stringify(payload))
-    ))
-      throw Error("Invalid signature.");
+    let der;
+    try {
+      der = decode(publicKey);
+      if (btoa(String.fromCharCode(...der)) !== publicKey)
+        throw new LedgerError("Signature", "Invalid public key encoding.");
+      if (payload.version === 3 && btoa(String.fromCharCode(...decode(signature))) !== signature)
+        throw new LedgerError("Signature", "Invalid signature encoding.");
+      const key = await crypto.subtle.importKey("spki", der, "Ed25519", false, [
+        "verify"
+      ]);
+      if (!await crypto.subtle.verify(
+        "Ed25519",
+        key,
+        decode(signature),
+        new TextEncoder().encode(JSON.stringify(payload))
+      ))
+        throw new LedgerError("Signature", "Invalid signature.");
+    } catch (error) {
+      if (error instanceof LedgerError || error instanceof DOMException && error.name === "NotSupportedError")
+        throw error;
+      throw new LedgerError("Signature", "Invalid signature or public key.");
+    }
     let receipts = 0, previous = "";
     for (const row of payload.rows) {
-      if (typeof row.payment_hash !== "string" || !/^0x[0-9a-f]{64}$/.test(row.payment_hash) || row.payment_hash <= previous || typeof row.checked !== "boolean" || typeof row.status !== "string")
-        throw Error("Invalid ledger row.");
+      if (!row || typeof row.payment_hash !== "string" || !/^0x[0-9a-f]{64}$/.test(row.payment_hash) || row.payment_hash <= previous || typeof row.checked !== "boolean" || typeof row.status !== "string")
+        throw new LedgerError("Receipts", "Invalid ledger row.");
       if (payload.version === 3) {
         const t = row.timeline;
         if (!t || Object.keys(t).join(",") !== "steps,expiry,side" || !["Payer", "Hub"].includes(t.side) || t.expiry !== null && !timestamp(t.expiry) || !Array.isArray(t.steps) || t.steps.some(
@@ -306,12 +324,12 @@
             "Failed"
           ].includes(step.outcome)
         ) || new Set(t.steps.map((step) => step.outcome)).size !== t.steps.length)
-          throw Error("Invalid timeline.");
+          throw new LedgerError("Receipts", "Invalid timeline.");
       }
       previous = row.payment_hash;
       if ("payment_preimage" in row) {
         if (row.status !== "Forfeited" || !await receiptMatches(row.payment_hash, row.payment_preimage))
-          throw Error("Invalid receipt.");
+          throw new LedgerError("Receipts", "Invalid receipt.");
         receipts++;
       }
     }
@@ -320,8 +338,10 @@
       const minimum2 = payload.rows.filter((r) => r.status === "Forfeited").length * payload.deposit * 1e8;
       if (!p || Object.keys(p).join(",") !== "payment_hash,amount,fee,payment_preimage,recorded_at" || payload.closed === null || !timestamp(p.recorded_at) || p.recorded_at < payload.closed || p.recorded_at > payload.generated_at || !Number.isSafeInteger(minimum2) || minimum2 <= 0 || !Number.isSafeInteger(p.amount) || p.amount < minimum2 || !Number.isSafeInteger(p.fee) || p.fee < 0 || payload.rows.some(
         (r) => r.payment_hash === p.payment_hash || !["Forfeited", "Refunded", "Withdrawn", "Expired"].includes(r.status)
-      ) || !await receiptMatches(p.payment_hash, p.payment_preimage))
-        throw Error("Invalid payout attestation.");
+      ))
+        throw new LedgerError("Arithmetic", "Invalid payout attestation.");
+      if (!await receiptMatches(p.payment_hash, p.payment_preimage))
+        throw new LedgerError("Payout preimage", "Invalid payout preimage.");
     }
     const timing = payload.version === 1 ? "Legacy v1 \xB7 no timestamp or closure claim" : "Generated " + new Date(payload.generated_at).toISOString() + (payload.closed === null ? " \xB7 Event open" : " \xB7 Event closed " + new Date(payload.closed).toISOString());
     const attestation = payload.version === 3 ? (payload.simulated ? " \xB7 Simulated Fiber" : "") + (payload.payout ? " \xB7 Manual payout preimage verified" : "") : "";
