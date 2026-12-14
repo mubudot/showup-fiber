@@ -83,7 +83,8 @@ export async function api(
     body: JSON.stringify(body),
   });
   const data = await res.json();
-  if (res.status === 403) throw new AccessDenied(data.error);
+  if (res.status === 403 && data.code === "access_denied")
+    throw new AccessDenied(data.error);
   if ([400, 404, 409].includes(res.status) && typeof data.error === "string")
     throw new RequestRejected(data.error);
   if (!res.ok) throw Error(data.error);

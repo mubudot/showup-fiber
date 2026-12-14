@@ -64,16 +64,25 @@ export function useDoor(
   const [pending, setPending] = useState(queue.scans);
   const [blocked, block] = useState(queue.blocked);
   const [roster, setRoster] = useState<Roster>();
-  const [denied, deny] = useState<number>();
+  const [denied, deny] = useState<string[]>();
   const [network, setNetwork] = useState("Connecting");
   const [log, setLog] = useState<Outcome[]>([]);
-  const retry = useRef(() => {});
+  const retry = useRef((_manual = true) => {});
   const feedback = useEffectEvent(report);
   const warned = useRef(new WeakSet<Scan>());
   const online = () => disk || navigator.onLine;
 
   function enqueue(qr: string) {
     const scan = { hash: fingerprint(qr), at: Date.now() };
+    if (/^fib[tdm]1/i.test(qr) && qr.length !== 32) {
+      report({
+        ...scan,
+        cue: "failure",
+        error: "Payment invoice. Scan the door ticket instead.",
+        ms: 0,
+      });
+      return;
+    }
     if (queue.scans.some((s) => s.hash === scan.hash)) return;
     try {
       if (blocked) throw Error();
@@ -93,7 +102,7 @@ export function useDoor(
       warned.current.add(scan);
       report({ ...scan, cue: "queued", ms: 0 });
     }
-    retry.current();
+    retry.current(false);
   }
 
   useEffect(() => {
@@ -101,6 +110,12 @@ export function useDoor(
       running = false,
       again = false;
     let timer: number;
+    let aliases = new Map<string, string>();
+    let force = false;
+    function retryPoll(manual = false) {
+      force ||= manual;
+      void poll();
+    }
     const base = "events/" + id;
     function finish(scan: Scan, cue: Outcome["cue"], error?: string) {
       const result = {
@@ -124,7 +139,7 @@ export function useDoor(
     async function poll() {
       clearTimeout(timer);
       if (stopped) return;
-      if (!online()) {
+      if (!force && !online()) {
         setNetwork("Offline");
         return;
       }
@@ -133,6 +148,8 @@ export function useDoor(
         return;
       }
       if (document.hidden && !queue.scans.length) return;
+      const manual = force;
+      force = false;
       running = true;
       again = false;
       const batch = queue.scans;
@@ -152,8 +169,9 @@ export function useDoor(
         if (data.event.id !== id || !Array.isArray(data.guests)) throw Error();
         setRoster(data);
         const byHash = new Map(data.guests.map((g) => [fingerprint(g.qr), g]));
+        aliases = new Map(Array.from(byHash, ([hash, g]) => [hash, g.name]));
         for (const scan of batch) {
-          if (stopped || !online()) break;
+          if (stopped || (!manual && !online())) break;
           const g = byHash.get(scan.hash);
           if (!g) {
             finish(scan, "failure", "Rejected · unknown ticket");
@@ -189,7 +207,7 @@ export function useDoor(
           }
         }
         setNetwork(
-          !online()
+          !online() && !manual
             ? "Offline"
             : performance.now() - started > 2000
               ? "Degraded"
@@ -199,7 +217,13 @@ export function useDoor(
         if (stopped) return;
         if (err instanceof AccessDenied) {
           stopped = true;
-          deny(queue.scans.length);
+          deny(
+            queue.scans.map(
+              (s) =>
+                aliases.get(s.hash) ?? "Unknown ticket · " + s.hash.slice(0, 8),
+            ),
+          );
+          aliases.clear();
           setRoster(undefined);
           try {
             for (const scan of queue.scans)
@@ -219,10 +243,10 @@ export function useDoor(
       } finally {
         clearTimeout(slow);
         running = false;
-        if (!stopped) timer = window.setTimeout(poll, again ? 0 : 800);
+        if (!stopped) timer = window.setTimeout(poll, again || force ? 0 : 800);
       }
     }
-    retry.current = poll;
+    retry.current = (manual = true) => retryPoll(manual);
     window.addEventListener("online", poll);
     window.addEventListener("offline", poll);
     document.addEventListener("visibilitychange", poll);

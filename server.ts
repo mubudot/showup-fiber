@@ -106,6 +106,7 @@ export function app(
       "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
     );
     res.setHeader("Content-Type", "application/json");
+    let dispatched = false;
     try {
       const host = req.headers.host;
       const allowedHost = hosted
@@ -132,6 +133,7 @@ export function app(
         }
         const auth =
           req.headers.authorization?.match(/^Bearer ([\w-]{32})$/)?.[1] ?? "";
+        dispatched = true;
         const result = await dispatch(
           engine,
           req.url!,
@@ -180,7 +182,13 @@ export function app(
               503,
             );
       res.statusCode = problem.code;
-      res.end(JSON.stringify({ error: problem.message }));
+      res.end(
+        JSON.stringify({
+          error: problem.message,
+          code:
+            dispatched && problem.code === 403 ? "access_denied" : undefined,
+        }),
+      );
     }
   });
   const drained = new Promise<void>((resolve) => {

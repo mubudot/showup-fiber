@@ -19,6 +19,7 @@ export async function camera(door: Page, svg: string) {
     // Track stream reuse and exercise wake lock release even in headless Chrome.
     const state = document.body.dataset;
     Object.defineProperty(navigator, "wakeLock", {
+      configurable: true,
       value: {
         request: async () => {
           state.lock = "held";

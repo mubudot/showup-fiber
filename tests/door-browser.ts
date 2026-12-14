@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import type { Browser } from "playwright-core";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QRCodeSVG } from "qrcode.react";
 import { camera } from "./camera.ts";
 import { sandbox } from "./sandbox.ts";
 import { advanceEvent } from "./workshops.ts";
@@ -56,6 +59,35 @@ export async function offlineDoor(browser: Browser) {
       .evaluate((el) => new XMLSerializer().serializeToString(el));
     await p.goto(base + paths.Door);
     await offline();
+    await p.evaluate(() => {
+      const save = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        document.body.dataset.wrote = "yes";
+        save.call(this, k, v);
+      };
+    });
+    for (const prefix of ["fibt1", "fibd1"]) {
+      await camera(
+        p,
+        renderToStaticMarkup(
+          createElement(QRCodeSVG, {
+            value: prefix + "q".repeat(80),
+            marginSize: 4,
+          }),
+        ),
+      );
+      await p.getByRole("button", { name: "Scan a ticket" }).click();
+      await p
+        .locator(".overlay")
+        .getByText("Payment invoice. Scan the door ticket instead.")
+        .waitFor();
+      await p.locator(".overlay").waitFor({ state: "hidden" });
+      await p.getByText("Stop camera").click();
+      assert.equal(
+        await p.evaluate(() => document.body.dataset.wrote),
+        undefined,
+      );
+    }
     await camera(p, svg);
     await p.getByRole("button", { name: "Scan a ticket" }).click();
     await p.locator(".overlay.queued").getByText("Alice").waitFor();
@@ -66,6 +98,7 @@ export async function offlineDoor(browser: Browser) {
     await p.getByText("Offline · 1 queued").waitFor();
     await queue("Bob");
     await p.getByText("Offline · 2 queued").waitFor();
+    await p.getByText("Checked in 1 / 3 · 2 queued").waitFor();
     const saved = await p.evaluate(() => JSON.stringify(sessionStorage));
     for (const value of [
       door,
@@ -85,7 +118,28 @@ export async function offlineDoor(browser: Browser) {
     await p.getByText("Degraded · 2 queued").waitFor();
     assert.equal(sent.length, 0);
     await p.unroute("**/roster");
+    await p.route("**/roster", (route) =>
+      route.fulfill({
+        status: 403,
+        json: { error: "Untrusted host or origin." },
+      }),
+    );
+    const forbidden = p.waitForResponse((r) => r.status() === 403);
     await p.getByText("Retry now").click();
+    await forbidden;
+    await p.getByText("Degraded · 2 queued").waitFor();
+    assert.equal(await p.evaluate(() => JSON.stringify(sessionStorage)), saved);
+    await p.unroute("**/roster");
+    await p.evaluate(() => {
+      Object.defineProperty(navigator, "onLine", {
+        value: false,
+        configurable: true,
+      });
+      window.dispatchEvent(new Event("offline"));
+    });
+    await p.getByText("Offline · 2 queued").waitFor();
+    await p.getByText("Retry now").click();
+    await p.evaluate(() => Reflect.deleteProperty(navigator, "onLine"));
     await p.getByText("Checked in 3 / 3").waitFor();
     await p.locator(".scan-log summary").click();
     await p
@@ -127,12 +181,29 @@ export async function offlineDoor(browser: Browser) {
     assert.equal(sent.length, 3);
     assert.equal(engine.roster(id, door).stats["Checked in"], 4);
     assert.equal(await p.evaluate(() => sessionStorage.length), 0);
+    await p.route(
+      "**/roster",
+      async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await p
+      .locator(".connectivity")
+      .getByText("Degraded")
+      .or(p.locator(".connectivity", { hasText: "Degraded" }))
+      .waitFor();
+    await p.locator(".connectivity", { hasText: "Online" }).waitFor();
     await lock("Orbit");
+    await lock("Pulse");
     await offline();
     await queue("Orbit");
+    await queue("Pulse");
     const next = engine.rotateDoor(id, owner);
     await context.setOffline(false);
-    await p.getByText(/Rejected · link revoked/).waitFor();
+    await p.getByText(/Rejected · link revoked.*Orbit, Pulse/).waitFor();
+    assert.equal(await p.evaluate(() => sessionStorage.length), 0);
     assert.equal(await p.getByLabel("Find a guest").count(), 0);
     await p.goto(base + "door/" + id + "/" + next.door);
     await offline();

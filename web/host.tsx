@@ -658,11 +658,11 @@ export function Door({ id, auth }: { id: string; auth: string }) {
     return (
       <p role="alert">
         Door access denied. Ask the organiser for a new staff link.
-        {denied > 0 && (
+        {denied.length > 0 && (
           <>
             {" "}
-            Rejected · link revoked ({denied} queued). Confirm attendance with
-            the organiser.
+            Rejected · link revoked ({denied.length} queued). Confirm attendance
+            with the organiser for {denied.join(", ")}.
           </>
         )}
         {blocked && " Queue storage unavailable."}
@@ -672,6 +672,9 @@ export function Door({ id, auth }: { id: string; auth: string }) {
     return (
       <p role="status">
         {network} · Waiting for the door roster. {pending.length} queued.
+        <button className="sub" onClick={() => retry.current()}>
+          Retry now
+        </button>
       </p>
     );
   const { event: e, guests, stats } = roster;
@@ -704,6 +707,7 @@ export function Door({ id, auth }: { id: string; auth: string }) {
       <div className="attendance line">
         <b>
           Checked in {stats["Checked in"]} / {e.count}
+          {pending.length > 0 && " · " + pending.length + " queued"}
         </b>
         <button
           className="sub"
