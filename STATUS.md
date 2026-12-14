@@ -11,6 +11,6 @@ The local fix pass covers both reviews' P0 and P1 findings. See [FIXES.md](FIXES
 
 ## Natural expiry observation in progress
 
-At 05:00:34 UTC, a separate ShowUp process issued a minimum-delta 1 test CKB invoice and observed Alice’s direct payment. The engine exited. Both fnn nodes stayed online. The read-only observer records the original hash and Alice’s balance in the workspace's `spike/FAILSAFE.md`. The invoice deadline is about 07:40 UTC. The actual TLC expires at 11:40 UTC after the minimum privacy padding. The last observed state during this pass was Received / Inflight, with 498 of the original 499 CKB spendable. No natural refund is claimed yet.
+At 05:00:34 UTC, a separate ShowUp process issued a minimum-delta 1 test CKB invoice and observed Alice’s direct payment. The engine exited. Both fnn nodes stayed online. The read-only observer records the original hash and Alice’s balance in [the expiry probe](docs/FAILSAFE.md). The invoice deadline is about 07:40 UTC. The actual TLC expires at 11:40 UTC after the minimum privacy padding. The last observed state during this pass was Received / Inflight, with 498 of the original 499 CKB spendable. No natural refund is claimed yet.
 
-The observer can be resumed without another payment using `node spike/failsafe.mjs --resume` from the workspace root if it stops. The live report supersedes this snapshot. Physical camera, custom browser wallet and offline-hub recovery remain untested. Quorum is deferred.
+This snapshot does not establish the final outcome. Physical camera, custom browser wallet and offline-hub recovery remain untested. Quorum is deferred.

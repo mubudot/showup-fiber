@@ -1,0 +1,109 @@
+import { chromium } from "playwright-core";
+import { once } from "node:events";
+import { tmpdir } from "node:os";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import assert from "node:assert/strict";
+import { Engine, hour } from "../engine.ts";
+import { app } from "../server.ts";
+import { simulator } from "./simulator.ts";
+
+const out = "docs/screenshots";
+mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({ channel: "chrome" });
+const dir = mkdtempSync(tmpdir() + "/showup-screens-");
+let now = Date.UTC(2027, 2, 18, 9, 30);
+const started = Date.now();
+const engine = new Engine(dir, simulator(), () => now + (Date.now() - started));
+const server = app(engine).listen(0, "localhost");
+try {
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const base = "http://localhost:" + address.port + "/#";
+  const desktop = { width: 1280, height: 960 },
+    mobile = { width: 390, height: 830 };
+  const page = await browser.newPage({
+    viewport: desktop,
+    timezoneId: "Asia/Taipei",
+    locale: "en-US",
+  });
+  page.setDefaultTimeout(7000);
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err.name));
+  await page.clock.setFixedTime(now);
+  async function shot(name: string) {
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      window.scrollTo(0, 0);
+    });
+    assert.equal(await page.locator("[role=alert]").count(), 0);
+    assert.equal(await page.locator(".net").innerText(), "Simulated Fiber");
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await page.screenshot({
+      path: out + "/" + name + ".png",
+      animations: "disabled",
+    });
+  }
+  const start = now + hour,
+    end = start + 2 * hour;
+  const { id, owner, door } = engine.create({
+    title: "Fiber Builders Night",
+    venue: "Studio 3, Taipei",
+    capacity: 12,
+    deposit: 1,
+    fund: "Workshop fund",
+    start,
+    end,
+  });
+  await page.goto(base + "event/" + id);
+  await page.getByLabel("Door alias").fill("Comet");
+  await page.getByText("No invoices yet.").waitFor();
+  await page.getByLabel("Door alias").blur();
+  await shot("rsvp");
+  await page.getByText("RSVP for free").click();
+  await page.getByText("Get deposit invoice").click();
+  await page.getByText("Alice · direct").waitFor();
+  await shot("lock");
+  // A fixed dummy QR only in this disposable screenshot database.
+  engine.db
+    .prepare("UPDATE tickets SET qr=?")
+    .run("sample-door-ticket-for-docs-only");
+  await page.setViewportSize(mobile);
+  await page.getByText("Alice · direct").click();
+  await page.locator(".admit svg").waitFor();
+  await shot("pass");
+  await page.goto(base + "door/" + id + "/" + door);
+  await page.getByRole("button", { name: "Check in", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Check in" })
+    .click();
+  await page
+    .locator(".overlay.success")
+    .getByText(/Refunded in/)
+    .waitFor();
+  await shot("door");
+  const { ticket } = engine.register(id, "Orbit");
+  await engine.confirm(ticket);
+  await engine.pay(ticket, "bob");
+  await engine.sweep();
+  now = end;
+  engine.close(id, owner);
+  await engine.sweep();
+  await page.clock.setFixedTime(now);
+  await page.setViewportSize(desktop);
+  await page.goto(base + "manage/" + id + "/" + owner);
+  await page.getByText("Closed", { exact: true }).waitFor();
+  await shot("dashboard");
+  assert.deepEqual(errors, []);
+  console.log("Captured five simulated screens in " + out);
+} finally {
+  await browser.close();
+  server.close();
+  await once(server, "close");
+  rmSync(dir, { recursive: true, force: true });
+}

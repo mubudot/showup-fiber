@@ -14,4 +14,4 @@ Both channel ends showed the corresponding hash and matched the private ticket�
 - Forfeited · 0x713460f80bedfd25e9ce4f17bac3b335492117c5b9a2950d61dde0965cb2d739
 - Refunded · 0xb5b2e54b3ac6f07b4c16115fd1697a8edd0285d9cd8e3e8b0fc87235eaaa0a89
 
-Alice's starting balance excludes the 1 CKB natural timeout probe. Its separate engine exited at 05:00:34 UTC. See the workspace's `spike/FAILSAFE.md` for the independent timeline and live outcome.
+Alice's starting balance excludes the 1 CKB natural timeout probe. Its separate engine exited at 05:00:34 UTC. See [the expiry probe](docs/FAILSAFE.md) for the independent timeline.

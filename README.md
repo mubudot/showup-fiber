@@ -1,6 +1,71 @@
-# ShowUp
+# ShowUp · Refundable RSVPs on Fiber
 
-A free RSVP records interest in a workshop or meetup. A confirmed Fiber deposit gets you a seat. At the door, a scan cancels the hold and frees the original channel balance. No second payment is needed.
+A free workshop can fill its guest list and still have empty chairs. ShowUp lets anyone register interest, then asks guests to lock a small CKB deposit to claim a seat. Scan at the door and the balance becomes spendable again.
+
+**A hold, not a payment.** Fiber keeps the transfer in flight. Cancelling it releases the original funds without a second payment or a return route. After the event, the hub can collect eligible no-show deposits for the advertised fund.
+
+<p>
+  <img src="docs/screenshots/pass.png" width="205" alt="Locked mobile ticket with the door QR">
+  <img src="docs/screenshots/door.png" width="205" alt="Staff see the guest alias and refund after admission">
+</p>
+
+## Try it in two minutes
+
+With Node 24, run these commands in the repository root.
+
+```sh
+npm ci
+npm run demo:mock
+```
+
+Open the printed organiser, door, RSVP, ticket and node links. Watch Alice check in automatically after 30 seconds. Leave Bob unscanned to see his routed hold settle at close. The final table compares spendable balances before, during and after both holds. Add `-- --keep` to keep exploring after the table prints.
+
+- **No nodes required.** This command explicitly enables `SHOWUP_MOCK_FIBER=1`. The amber **Simulated Fiber** badge marks an in-memory simulation. Use the demo wallets. Simulated invoices cannot be paid externally. Unset `SHOWUP_ORIGIN` first.
+- **Real testnet.** With the [three nodes configured](#run-locally), run `npm run demo`. **Bob spends 1 test CKB plus routing fees.** Preflight checks the chain, version, live peers, Bottle identity, ready channels and liquidity. Keep balances stable. The demo uses a temporary database. Only the RSVP link is public.
+
+## How a seat works
+
+```mermaid
+sequenceDiagram
+    participant G as Guest
+    participant S as ShowUp
+    participant H as Fiber hub
+    G->>S: RSVP for free, then request a seat
+    S->>H: new_invoice(payment_hash)
+    G->>H: send_payment(invoice) direct or via Bottle
+    H-->>S: Received before start with space available
+    S-->>G: Locked seat and door QR
+    alt Door check-in or early withdrawal
+        S->>H: cancel_invoice(payment_hash)
+        H-->>G: Channel balance released
+    else No-show at timely close
+        S->>H: settle_invoice(preimage)
+        H-->>S: Paid to hub for manual fund payout
+    end
+```
+
+## What happened on testnet
+
+[The three-node HTTP run](E2E.md) matched both payment hashes and TLC expiries on fnn 0.10.1. Each seat cost 1 test CKB to lock. Times include polling and are observation bounds for this run.
+
+| Route | Outcome | Pay to lock | Action to ledger | Action to payer balance | Spendable CKB before → held → after |
+| --- | --- | ---: | ---: | ---: | --- |
+| Alice direct | Refunded | 642 ms | 109 ms | 121 ms | 498 → 497 → 498 |
+| Bob via Bottle | Forfeited | 1,777 ms | 625 ms | 1,043 ms | 497.998 → 496.997 → 496.997 |
+
+The hub received 1 CKB. Bob paid another 0.001 CKB for routing. A [separate direct and routed probe](docs/SPIKE_RESULTS.md) observed zero net debit on both cancellations.
+
+## From RSVP to close
+
+These screens and the two mobile views above use simulated funds. Regenerate all five with `npm run screenshots` and installed Chrome.
+
+| Register interest | Lock the deposit |
+| --- | --- |
+| ![Public RSVP and deposit terms](docs/screenshots/rsvp.png) | ![Private guest payment options](docs/screenshots/lock.png) |
+
+![Organiser dashboard after close](docs/screenshots/dashboard.png)
+
+## Before locking funds
 
 **Testnet only.** A no-show can lose the deposit plus routing fees. Staff can refuse a scan. The hub receives forfeits and pays the named fund manually. The engine operator controls the preimages. Read [the trust model](THREAT_MODEL.md) before locking funds.
 
@@ -37,12 +102,12 @@ Unsettled holds whose preimages were never sent can unwind through Fiber timeout
 
 Invoice expiry in seconds and the minimum final delta in milliseconds cover event end plus two hours, with a 160-minute floor. The delta starts at payment. Fiber adds privacy padding and forwarding time. ShowUp reserves two days below the 14-day protocol ceiling and limits demo sends to the requested delta plus 4 hours direct or 8 hours via Bottle. Other routes may need more time. The watcher stops new settlements at least 15 minutes before the invoice deadline.
 
-The workspace's `spike/failsafe.mjs` runs a minimum-delta direct hold, exits the isolated engine and records UTC observations in `spike/FAILSAFE.md`. The run started on 2026-12-14. Consult the live report for the outcome. The earlier 27-hour and 75-hour Bottle probes tested acceptance followed by immediate cancellation.
+The [stopped-engine probe](docs/FAILSAFE.md) records a minimum-delta direct hold from 2026-12-14. Its last archived sample still shows an in-flight payment. Natural recovery remains unconfirmed. The [27-hour and 75-hour Bottle probes](docs/LONG_HOLD.md) tested acceptance followed by immediate cancellation.
 
 ## Verification and operations
 
 - `npm run check` checks TypeScript. `npm test` runs isolated engine, RPC and HTTP regressions.
-- `npm run browser` uses installed Chrome, a simulated camera and a live 1 test CKB direct refund.
-- `npm run e2e` updates [E2E.md](E2E.md) with real HTTP, channel and ledger checks. **Bob spends 1 test CKB plus fees.** Keep other channel balances stable. Bottle must be the only common router. Set BOTTLE_PUBKEY to check its identity.
+- `npm run browser` uses installed Chrome, a simulated camera and a live 1 test CKB direct refund. Set SHOWUP_MOCK_FIBER=1 for an isolated browser run.
+- `npm run e2e` updates [E2E.md](E2E.md) with real HTTP, channel and ledger checks. **Bob spends 1 test CKB plus fees.** Keep other channel balances stable. Bottle must be the only common router. The default identity check uses the tested Bottle fingerprint. Set BOTTLE_PUBKEY to pin another verified Bottle identity.
 - The watcher runs every 600 ms when idle. Run one process per database. Preserve the private data directory across restarts. SHOWUP_DATA defaults to `data`. Keep separate backups of the database and engine key. The engine refuses to replace a missing key.
 - Default mode is localhost only and assumes trusted users. See [the capped demo guide](DEPLOY.md) before considering a hosted instance. [Review findings](FIXES.md) and [current status](STATUS.md) describe coverage and limitations.
