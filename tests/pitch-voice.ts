@@ -408,11 +408,32 @@ export function check(video: string) {
   );
   const kinds = probe.streams.map((s: { codec_type: string }) => s.codec_type);
   assert.deepEqual(kinds, ["video", "audio", "subtitle"]);
-  const [v, a] = probe.streams;
+  const [v, a, sub] = probe.streams;
+  assert.deepEqual(
+    [v.codec_name, a.codec_name, sub.codec_name],
+    ["h264", "aac", "mov_text"],
+  );
   assert.deepEqual(
     [v.width, v.height, v.r_frame_rate, +v.nb_read_packets],
-    [1920, 1080, fps + "/1", seconds * fps],
+    [
+      ...(video.endsWith("-720p.mp4") ? [1280, 720] : [1920, 1080]),
+      fps + "/1",
+      seconds * fps,
+    ],
   );
+  // mov_text may insert empty packets between cues.
+  const text = run("ffmpeg", [
+    "-v",
+    "error",
+    "-i",
+    video,
+    "-map",
+    "0:s:0",
+    "-f",
+    "srt",
+    "pipe:1",
+  ]);
+  assert.equal(text.match(/ --> /g)?.length, 32);
   const length = +probe.format.duration;
   assert.ok(
     Math.abs(length - seconds) < 0.1 && length <= 180,

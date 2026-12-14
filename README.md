@@ -1,5 +1,7 @@
 # ShowUp · Refundable RSVPs on Fiber
 
+**[Watch the 2:40 narrated demo](docs/showup-narrated-720p.mp4)** · Local MP4 · upload pending
+
 RSVP for free. Lock a Fiber deposit to reserve a seat. **At the door**, `cancel_invoice` releases the deposit. **At close**, `settle_invoice` collects a no-show’s deposit for manual payout.
 
 **Live proof** · [Two tickets through payout](docs/STORY.md) · [Door refund](docs/LIVE.md) · [Missed minimum](docs/QUORUM_E2E.md) · [Stopped engine](docs/FAILSAFE.md)
@@ -8,11 +10,11 @@ RSVP for free. Lock a Fiber deposit to reserve a seat. **At the door**, `cancel_
 
 For the latest full app, use Node 24 and run `npm ci && npm run build:disk`. Open `dist/showup.html` in Chrome. Choose **Verify a ledger** to test a signed example offline.
 
-| [Live testnet · fnn 0.10.1](docs/LIVE.md) · simulated camera | Simulated Fiber · [2:40 continuous tour](docs/demo.webm) |
+| [Live testnet · fnn 0.10.1](docs/LIVE.md) · simulated camera | Simulated Fiber · [Narrated demo](docs/showup-narrated-720p.mp4) |
 | --- | --- |
-| [<img src="docs/live.gif" width="360" alt="Live node panel, door result and refund">](docs/live.webm) | [<img src="docs/demo.gif" width="360" alt="Staff check Visitor in and release the deposit">](docs/demo.webm) |
+| [<img src="docs/live.gif" width="360" alt="Live node panel, door result and refund">](docs/live.webm) | [<img src="docs/demo.gif" width="360" alt="Staff check Visitor in and release the deposit">](docs/showup-narrated-720p.mp4) |
 
-**Live** uses testnet funds and a simulated camera. The [offline pitch](docs/DEMO_VIDEO.md) labels the simulation and archived testnet runs. Rebuild with `npm run record:pitch`.
+[Silent WebM](docs/demo.webm) · [Script](docs/DEMO_VIDEO.md) · [Release candidate](docs/release/SHIP3.md). The hosted guide predates the local verifier and report updates.
 
 [<img src="docs/screenshots/pass.png" height="154" alt="Simulated pass"> <img src="docs/screenshots/door.png" height="154" alt="Simulated door"> <img src="docs/screenshots/dashboard.png" height="154" alt="Simulated dashboard">](docs/OPERATIONS.md#from-rsvp-to-close)
 
@@ -48,8 +50,6 @@ sequenceDiagram
         H-->>S: Paid to hub for manual fund payout
     end
 ```
-
-If too few seats are locked at the start, ShowUp cancels all holds. Try **Minimum dashboard** with two of three required seats locked.
 
 ### Guest cost per 1 CKB deposit
 

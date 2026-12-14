@@ -1,5 +1,7 @@
 # ShowUp · CKBoost submission
 
+**[Watch the 2:40 narrated demo](../showup-narrated-720p.mp4)** · Local MP4 · upload pending. Add the public link to `VIDEO_URL` in [the video record](../narrated.json) after approval and upload.
+
 For “Share your project details”, choose one version per field. The short answers fit 300 characters each. Share the repository URL once with the judges. All file paths start at the repository root.
 
 ## Project name
@@ -149,21 +151,21 @@ I built ShowUp as a solo project under the handle mubudot.
 
 **Short**
 
-I used AI coding assistants to build ShowUp. Claude and Antigravity reviewed the code. Codex helped revise this submission. See docs/reviews/FIXES.md and docs/release/FIXES_submission.md.
+I used Codex and other coding assistants to build ShowUp. Claude and Antigravity reviewed it. ElevenLabs generated the English voiceover with Northbeam Narrator and eleven_multilingual_v2 (docs/DEMO_VIDEO.md).
 
 **Long**
 
-I used AI coding assistants to build ShowUp. Claude and Antigravity reviewed the code. The review notes in docs/reviews/FIXES.md show how I handled findings on late payments and seat limits, with regression tests for each. Claude also reviewed the submission, and Codex helped revise the answers and demo script (docs/release/FIXES_submission.md) and implemented the guided demo, report and anchor checks (docs/release/FIXES_ship2.md). FIXES12.md covers the local verifier. FIXES13.md documents the continuous offline recording.
+I used AI coding assistants to build ShowUp. Claude and Antigravity reviewed the code. The review notes in docs/reviews/FIXES.md show how I handled findings on late payments and seat limits, with regression tests for each. Claude also reviewed the submission, and Codex helped revise the answers and demo script (docs/release/FIXES_submission.md) and implemented the guided demo, report and anchor checks (docs/release/FIXES_ship2.md). See [the local verifier](FIXES12.md) and [continuous recording](FIXES13.md). ElevenLabs generated the English voiceover using Northbeam Narrator and eleven_multilingual_v2. [Round 14](../DEMO_VIDEO.md#narrated-cut) documents mixing and subtitle timing.
 
 ## How a judge can try it in one minute
 
 **Short**
 
-Open https://showup-fiber.pages.dev/ and follow Go through five steps. Check Alice in, advance, close, record the payout and verify the ledger. Open Event report or replay the archived testnet runs. Payments in the workshop are simulated. Reload to reset.
+Start with docs/showup-narrated-720p.mp4 (2:40, local, upload pending). Try https://showup-fiber.pages.dev/ and follow Go. Check Alice in, advance, close, record payout and verify the ledger. Payments are simulated. Reload to reset.
 
 **Long**
 
-Watch the 2:40 captioned screen recording in docs/demo.webm (1080p, 30 fps). Rebuild it offline with npm run record:pitch (docs/DEMO_VIDEO.md). The hosted guide predates the local file verifier and report updates.
+Watch the [narrated walkthrough](../showup-narrated-720p.mp4) or [silent 1080p version](../demo.webm). The [video notes](../DEMO_VIDEO.md) cover reproduction. The hosted guide predates the local file verifier and report updates.
 
 Open https://showup-fiber.pages.dev/ for the full simulated app (deployment checks in docs/release/SHIP1.md). For the shorter offline tour, download docs/showup.html and open it locally in Chrome. No installation, wallet or node is needed. Keep the same tab open.
 

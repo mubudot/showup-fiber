@@ -1,5 +1,5 @@
 // Optional check of the local narrated render (not tracked):
-//   node --test tests/pitch-voice-media.ts [media/showup-narrated.mp4]
+//   node tests/pitch-voice-media.ts [docs/showup-narrated-720p.mp4]
 // Re-verifies streams, duration, loudness and printable strings, then looks
 // for readable QR codes in two decoded samples a second.
 import assert from "node:assert/strict";
@@ -18,7 +18,8 @@ const file =
 test(
   "narrated render: streams, loudness and no readable QR",
   {
-    skip: !existsSync(file) && "no local render",
+    skip:
+      !process.argv.slice(2).length && !existsSync(file) && "no local render",
   },
   async () => {
     console.log(JSON.stringify(check(file)));

@@ -304,3 +304,43 @@ test("release notes remain discoverable and the two-meetup pilot is a proposal",
   ])
     assert.ok(pitch.includes(phrase), phrase);
 });
+
+test("the narrated local copy leads the submission and the status counts registered cases", async () => {
+  const { scanMedia } = await import("./pitch-proof.ts");
+  const { recordings } = await import("../web/recordings.ts");
+  const info = JSON.parse(readFileSync("docs/narrated.json", "utf8"));
+  assert.equal(scanMedia(info.file), info.sha256);
+  assert.equal(readFileSync(info.file).length, info.bytes);
+  assert.ok(info.bytes <= 20000000);
+  for (const file of [
+    "README.md",
+    "docs/DEMO_VIDEO.md",
+    "docs/release/SUBMISSION.md",
+  ]) {
+    const doc = readFileSync(file, "utf8");
+    assert.ok(doc.split("\n")[2].includes("showup-narrated-720p.mp4"));
+  }
+  const ai = readFileSync("docs/release/SUBMISSION.md", "utf8")
+    .split("## AI tools disclosure")[1]
+    .split("## How a judge")[0];
+  for (const block of ai.split("**Long**"))
+    for (const value of [
+      "ElevenLabs",
+      "Northbeam Narrator",
+      "eleven_multilingual_v2",
+      "DEMO_VIDEO.md",
+    ])
+      assert.ok(block.includes(value));
+  // Two parameterized declarations register one case per mode or replay.
+  const tests = readdirSync("tests")
+    .filter((s) => s.endsWith(".test.ts"))
+    .map((s) => readFileSync("tests/" + s, "utf8"))
+    .join("\n");
+  const count = tests.match(/^test\(/gm)!.length + recordings.length + 2;
+  assert.equal(tests.match(/^  test\(/gm)?.length, 2);
+  assert.ok(
+    readFileSync("STATUS.md", "utf8").includes(
+      "all " + count + " isolated tests",
+    ),
+  );
+});

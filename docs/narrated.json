@@ -1,0 +1,13 @@
+{
+  "file": "docs/showup-narrated-720p.mp4",
+  "source": "media/showup-narrated.mp4",
+  "sourceSha256": "b7bcd6d1f4053351ee78beeea67c1102b681dcaa0aaf255f97cb4aa45f48b003",
+  "sha256": "b1c03a3f7da344c2146d03a345404c73fd86eda79db9145e93de245154c9a46a",
+  "bytes": 12687645,
+  "frames": 4800,
+  "seconds": 160,
+  "cues": 32,
+  "lufs": -14,
+  "truePeakDbfs": -1.4,
+  "VIDEO_URL": null
+}

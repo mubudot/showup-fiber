@@ -1,6 +1,6 @@
 # ShowUp demo video · 2 minutes 40 seconds
 
-[Watch the captioned WebM](demo.webm) · [Six-second check-in](demo.gif) · [Try the hosted guide](https://showup-fiber.pages.dev/)
+**[Watch the 2:40 narrated demo](showup-narrated-720p.mp4)** · Local MP4 · upload pending · [Silent WebM](demo.webm) · [Six-second check-in](demo.gif) · [Try the hosted guide](https://showup-fiber.pages.dev/)
 
 ## Reproduce the offline recording
 
@@ -112,7 +112,7 @@ The [hosted release](release/SHIP1.md) predates the local **Verify a ledger** pa
 
 ## Narrated cut
 
-[docs/narration.json](narration.json) holds the spoken version of the script above, tightened to fit each chapter. Each line carries the shot it should land on. `node tests/pitch-voice.ts` takes one Northbeam Narrator clip per segment from `media/clips/` and splits each clip at its pauses. It places every line on its shot without retiming the video, then normalises the voice to -14 LUFS. It writes `media/showup-narrated.mp4` with the narration as subtitles in the caption band, a soft English track and an SRT copy. The silent captioned WebM above stays the published version.
+[docs/narration.json](narration.json) holds the spoken version of the script above, tightened to fit each chapter. Each line carries the shot it should land on. `node tests/pitch-voice.ts` takes one Northbeam Narrator clip per segment from `media/clips/` and splits each clip at its pauses. It places every line on its shot without retiming the video, then normalises the voice to -14 LUFS. It writes `media/showup-narrated.mp4` with the narration as subtitles in the caption band, a soft English track and an SRT copy. The full 1080p master stays untracked. The [local 720p copy](showup-narrated-720p.mp4) preserves the 32 subtitle cues. It is pending upload. See [file checks and VIDEO_URL](narrated.json).
 
 ## Fallbacks
 
@@ -133,3 +133,12 @@ The [hosted release](release/SHIP1.md) predates the local **Verify a ledger** pa
 - [x] Separate direct browser event, camera disclosure and manual payout
 - [x] Trust limits and simulation address in the closing captions
 - [x] Review the final crop for private data and check runtime against 02:40
+
+### Local viewing copy
+
+From the repository root, transcode the existing master without recording or synthesising speech. Check the result before replacing the digests.
+
+```sh
+ffmpeg -i media/showup-narrated.mp4 -map 0:v:0 -map 0:a:0 -map 0:s:0 -map_metadata -1 -vf scale=1280:720:flags=lanczos -c:v libx264 -preset medium -crf 27 -pix_fmt yuv420p -threads 6 -c:a aac -b:a 128k -c:s copy -metadata:s:s:0 language=eng -movflags +faststart docs/showup-narrated-720p.mp4
+node tests/pitch-voice-media.ts docs/showup-narrated-720p.mp4
+```
