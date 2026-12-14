@@ -1,6 +1,6 @@
 # ShowUp · CKBoost submission
 
-For “Share your project details”, choose one version per field. The short answers fit 300 characters each. Evidence links point to files in this repository.
+For “Share your project details”, choose one version per field. The short answers fit 300 characters each. Share the repository URL once with the judges. All file paths start at the repository root.
 
 ## Project name
 
@@ -16,11 +16,11 @@ ShowUp · Refundable RSVPs on Fiber
 
 **Short**
 
-Reserve a workshop seat with a Fiber deposit. Check in and the hold disappears. Miss the event and the hub can collect it.
+Reserve a workshop seat with a Fiber deposit. Check in and the hold is released. Miss the event and the organiser's node can collect the deposit.
 
 **Long**
 
-ShowUp lets guests RSVP for free, confirm a seat with a Fiber hold invoice and get their balance back at check-in without waiting for the organiser to send a refund.
+ShowUp lets guests RSVP for free, confirm a seat with a Fiber hold invoice and have the deposit released at check-in without waiting for the organiser to send a refund.
 
 ## Problem
 
@@ -32,7 +32,7 @@ A full signup list can still leave empty seats. Organisers need a reliable headc
 
 A workshop can fill its signup list days before the organiser needs a reliable headcount. Someone who changes plans has little reason to update a free RSVP. Collecting a deposit from everyone would leave the host with a refund to arrange for every attendee.
 
-ShowUp separates interest from confirmation. Guests can withdraw before the start. Only confirmed seats count towards the minimum needed to run a workshop. Whether this reduces empty seats is a [question for a pilot](docs/PITCH.md).
+ShowUp separates interest from confirmation. Guests can withdraw before the start. Only confirmed seats count towards the minimum needed to run a workshop. The pilot proposed in docs/PITCH.md would test whether this reduces empty seats.
 
 ## Target users
 
@@ -48,13 +48,13 @@ The first users are organisers of limited-seat CKB workshops who need to decide 
 
 **Short**
 
-The hub issues a hold invoice with a payment_hash. Guests pay directly or via Bottle. Check-in cancels the hold. A timely close can settle a no-show with the preimage. Both routes ran on testnet. The offline demos simulate Fiber.
+The organiser's node issues a hold invoice with a payment_hash. Guests pay directly or through a routing node called Bottle. Check-in cancels the hold. A timely close can settle a no-show with the preimage. Both routes ran on testnet. The offline demos simulate Fiber.
 
 **Long**
 
-[ShowUp generates](runtime.ts) a random preimage, seals it locally and sends its SHA-256 digest as payment_hash to new_invoice. A payer calls send_payment with the invoice. Alice has a direct channel to the hub. Bob reaches it through Bottle. The same hash links the ticket, channel transfers, hub invoice and payer session.
+ShowUp generates a random preimage and seals it locally (runtime.ts). It sends the SHA-256 digest as payment_hash to new_invoice. A payer calls send_payment with the invoice. Alice has a direct channel to the hub. Bob reaches it through a routing node called Bottle. The same hash links the ticket, channel transfers, hub invoice and payer session.
 
-The [engine](engine.ts) polls get_invoice. It awards a seat only when it sees Received before the start with capacity available. Check-in, early withdrawal or a missed minimum triggers cancel_invoice by hash. That releases the original hold. The payer can see Failed after cancellation, so check the restored balance too. At a timely close, settle_invoice supplies the hash and preimage for an eligible no-show. The hub receives the deposit.
+The event engine (engine.ts) polls get_invoice. It awards a seat only when it sees Received before the start with capacity available. Check-in, early withdrawal or a missed minimum triggers cancel_invoice by hash. That releases the original hold. The payer can see Failed after cancellation, so check the restored balance too. At a timely close, settle_invoice supplies the hash and preimage for an eligible no-show. The hub receives the deposit.
 
 The testnet runs below used real fnn nodes. The browser test supplied simulated camera frames. Both offline demos simulate payments and payout receipts while running real signature checks.
 
@@ -66,30 +66,30 @@ A React UI gives guests, door staff and organisers separate views. A Node.js and
 
 **Long**
 
-The [HTTP service](server.ts) routes guest, staff and organiser actions to one [event engine](engine.ts) per SQLite database. Separate private links limit each role. A watcher reconciles stored decisions with [Fiber RPCs](fiber.ts) across restarts. It clears the stored settlement secret when it commits a release and records settlement dispatch before sending the preimage.
+The HTTP service (server.ts) routes guest, staff and organiser actions to one event engine (engine.ts) per SQLite database. Separate private links limit each role. A watcher reconciles stored decisions with Fiber RPCs (fiber.ts) across restarts. It clears the stored settlement secret when it commits a release and records settlement dispatch before sending the preimage.
 
-For a fund payout, the operator pays a separate invoice outside ShowUp. The local dashboard reads the hub's payment result and records the receipt. ShowUp has no endpoint to send funds from the hub. The [full disk build](tests/build-disk.ts) runs the same engine with in-memory SQLite and simulated RPCs. The smaller [guided tour](docs/showup.html) models the workflow and shares the ledger verifier.
+For a fund payout, the operator pays a separate invoice outside ShowUp. The local dashboard reads the hub's payment result and records the receipt. ShowUp has no endpoint to send funds from the hub. The full disk build (tests/build-disk.ts) runs the same engine with in-memory SQLite and simulated RPCs. The smaller guided tour (docs/showup.html) models the workflow and shares the ledger verifier.
 
 ## Verified testnet evidence
 
 **Short**
 
-[E2E.md](E2E.md) logs a Bottle forfeit of 1 test CKB plus a 0.001 fee, payment_hash 0x713460f80bedfd25e9ce4f17bac3b335492117c5b9a2950d61dde0965cb2d739. [STORY.md](docs/STORY.md) logs a separate direct check-in, no-show and manual payout.
+E2E.md records a no-show payment routed through Bottle for 1 test CKB plus a 0.001 CKB routing fee. The payment hash was 0x713460f80bedfd25e9ce4f17bac3b335492117c5b9a2950d61dde0965cb2d739. docs/STORY.md logs a separate direct check-in, no-show and manual payout.
 
 **Long**
 
 Two runs on 14 December 2026 used fnn 0.10.1 and 1 test CKB per ticket. Times below are UTC. These are off-chain Fiber payment hashes. Neither report lists a CKB transaction ID.
 
-[Three-node HTTP run, 05:06:36.631](E2E.md). Both channel ends matched each ticket's hash and expiry.
+In the three-node HTTP run (05:06:36.631 UTC, E2E.md), both channel ends matched each ticket's hash and expiry.
 
-- **Alice direct, check-in** · `0xb5b2e54b3ac6f07b4c16115fd1697a8edd0285d9cd8e3e8b0fc87235eaaa0a89`. Hub Cancelled, payer Failed. Spendable balance went from 498 to 497 and back to 498 CKB.
-- **Bob via Bottle, no-show** · `0x713460f80bedfd25e9ce4f17bac3b335492117c5b9a2950d61dde0965cb2d739`. Hub Paid, payer Success. Bob's spendable balance fell from 497.998 to 496.997 CKB. The hub gained 1 CKB and routing cost Bob 0.001 CKB.
+- Alice direct, check-in · 0xb5b2e54b3ac6f07b4c16115fd1697a8edd0285d9cd8e3e8b0fc87235eaaa0a89. Hub Cancelled, payer Failed. Spendable balance went from 498 to 497 and back to 498 CKB.
+- Bob via Bottle, no-show · 0x713460f80bedfd25e9ce4f17bac3b335492117c5b9a2950d61dde0965cb2d739. Hub Paid, payer Success. Bob's spendable balance fell from 497.998 to 496.997 CKB. The hub gained 1 CKB and routing cost Bob 0.001 CKB.
 
-[Browser event log, 10:15–10:18](docs/STORY.md#payment-hashes-and-observations-utc), build `783c500`. Both guests used the same direct wallet. The camera was simulated.
+In the separate browser run (10:15–10:18 UTC, docs/STORY.md, build 783c500), both guests used the same direct wallet. The camera was simulated.
 
-- **Door** · `0xae8d0d8e0d695c9e06b886ebb85003b077defd0ea4f8859194241ebc1ab596db`. The hub reported Cancelled at 10:15:46.024. [Alice's balance](docs/screenshots/live-receipt.png) returned to 499 CKB.
-- **No-show** · `0xdf1f86ab24202d3a26899e752f71fbe532a84df92892fe20884e3488a48ef97d`. Close committed at 10:18:00.626. The hub reported Paid at 10:18:00.747.
-- **Manual payout** · `0x75f3a92e806ac6d5ee3e6b468e3bd872a1ad3d0b064dcc7f9a87a7bbd1912ea0`. An operator paid Alice as the stand-in fund from the hub. Both balances returned to their starting values by 10:18:02.335. The [dashboard](docs/screenshots/live-story.png) accepted the receipt at 10:18:02.526.
+- Door · 0xae8d0d8e0d695c9e06b886ebb85003b077defd0ea4f8859194241ebc1ab596db. The hub reported Cancelled at 10:15:46.024. Alice's balance returned to 499 CKB (docs/screenshots/live-receipt.png).
+- No-show · 0xdf1f86ab24202d3a26899e752f71fbe532a84df92892fe20884e3488a48ef97d. Close committed at 10:18:00.626. The hub reported Paid at 10:18:00.747.
+- Manual payout · 0x75f3a92e806ac6d5ee3e6b468e3bd872a1ad3d0b064dcc7f9a87a7bbd1912ea0. An operator paid Alice as the stand-in fund from the hub. Both balances returned to their starting values by 10:18:02.335. The dashboard accepted the receipt at 10:18:02.526 (docs/screenshots/live-story.png).
 
 ## Ledger verifiability
 
@@ -99,9 +99,9 @@ Find a ticket by payment hash. Verify the Ed25519 signature, linked checkpoints 
 
 **Long**
 
-The public ledger omits aliases. Each v3 snapshot signs the event terms, simulation flag, ticket outcomes, timelines, any payout record and the previous snapshot's hash. The [verifier](verify-ledger.ts) checks signatures, history and the SHA-256 match for supplied receipts. Save consecutive downloads as old.json and new.json and run `npm run verify -- old.json new.json`. Use an independently trusted signer pin and compare a payment with the sending node's get_payment result.
+The public ledger omits aliases. Each v3 snapshot signs the event terms, simulation flag, ticket outcomes, timelines, any payout record and the previous snapshot's hash. The verifier (verify-ledger.ts) checks signatures, history and the SHA-256 match for supplied receipts. Save consecutive downloads as old.json and new.json and run “npm run verify -- old.json new.json”. Use an independently trusted signer pin and compare a payment with the sending node's get_payment result.
 
-In the [direct browser run](docs/STORY.md#what-the-ledger-verified), the pinned checks passed from sequence 1 to 2. Changing the payout fee by one shannon in a copy caused rejection. The repo preserves hashes and a screenshot. The original snapshot is excluded and no anchor was published. A consistent ledger alone cannot prove attendance, completeness, actual payment amount or beneficiary identity.
+In the direct browser run (docs/STORY.md), the pinned checks passed from sequence 1 to 2. Changing the payout fee by one shannon in a copy caused rejection. The repo preserves hashes and a screenshot. The original snapshot is excluded and no anchor was published. A consistent ledger alone cannot prove attendance, completeness, actual payment amount or beneficiary identity.
 
 ## Limitations
 
@@ -111,9 +111,9 @@ Testnet CKB only. The operator controls preimages, staff can refuse check-in and
 
 **Long**
 
-Guests risk the deposit plus routing fees. A dishonest operator could settle holds or refuse scans. A door scan queued offline can be lost if the tab closes, and a scan delivered after close cannot protect a guest. A signed ledger cannot fix those [trust limits](THREAT_MODEL.md).
+Guests risk the deposit plus routing fees. A dishonest operator could settle holds or refuse scans. A door scan queued offline can be lost if the tab closes, and a scan delivered after close cannot protect a guest. A signed ledger cannot fix those trust limits (THREAT_MODEL.md).
 
-The prototype needs funded channels. A [stopped-engine probe](docs/FAILSAFE.md) recovered on one direct channel while the hub still showed Received. Offline-hub recovery remains untested. The [long-hold probes](docs/LONG_HOLD.md) cancelled immediately after acceptance. Physical camera use and the custom browser wallet remain untested. There is no deployed service, UDT support or measured reduction in no-shows.
+The prototype needs funded channels. In one direct test with ShowUp stopped and both nodes online, the payment failed after about four hours. The next balance check showed Alice had her full balance back while the hub invoice still read Received (docs/FAILSAFE.md). Offline-hub recovery remains untested. The long holds were cancelled immediately after acceptance (docs/LONG_HOLD.md). Physical camera use and the custom browser wallet remain untested. There is no deployed service, UDT support or measured reduction in no-shows.
 
 ## Roadmap
 
@@ -123,7 +123,7 @@ Pilot comparable workshops with and without deposits. Track drop-off, attendance
 
 **Long**
 
-Start with the [CKB community pilot](docs/PITCH.md). Count everyone who registers, including guests who leave before locking a deposit. Compare attendance, timely withdrawals, refilled seats, payment failures and staff time across similar sessions. A higher attendance rate among wallet users can hide lost participation.
+Start with the CKB community pilot proposed in docs/PITCH.md. Count everyone who registers, including guests who leave before locking a deposit. Compare attendance, timely withdrawals, refilled seats, payment failures and staff time across similar sessions. A higher attendance rate among wallet users can hide lost participation.
 
 Test a mobile wallet with visible fee and expiry limits, physical QR scanning and recovery during outages. Before considering real funds, work on independent check-in evidence, verifiable beneficiary receipts and reducing operator control over settlement. Evaluate stable-value assets for a wider audience.
 
@@ -151,13 +151,13 @@ I used AI coding assistants while building ShowUp. My total project spend was un
 
 **Short**
 
-Open [docs/showup.html](docs/showup.html) locally in Chrome. In Door, check in Alice only. In Dashboard, click Advance to event end, Close event, Record payout, then Verify ledger signature. The payments are simulated. Reload to reset.
+Open docs/showup.html locally in Chrome. In Door, check in Alice only. In Dashboard, click Advance to event end, Close event, Record payout, then Verify ledger signature. The payments are simulated. Reload to reset.
 
 **Long**
 
-Download [the guided tour](docs/showup.html) and open the file in a current Chrome browser. No installation, wallet or node is needed. Keep the same tab open.
+Download docs/showup.html and open it locally in Chrome. No installation, wallet or node is needed. Keep the same tab open.
 
-1. **0–15 seconds** · Choose **Door**. Click **Check in** beside Alice. Open **Alice** to see 1 CKB released at zero fee. Leave Bob unchecked.
-2. **15–30 seconds** · Return to **Dashboard**. Click **Advance to event end**, then **Close event**. Bob forfeits 1 CKB and pays a simulated 0.001 CKB routing fee.
-3. **30–45 seconds** · Click **Record payout**, then **Verify ledger signature**. Look for a valid signature, one forfeiture receipt and a verified payout preimage. The signature is real and the payments are simulated.
-4. **45–60 seconds** · Choose **Minimum**, then **Advance to event end**. Two seats were locked and three were required. Both holds are released. Reload to start again.
+1. 0–15 seconds · Choose Door. Click Check in beside Alice. Open Alice to see 1 CKB released at zero fee. Leave Bob unchecked.
+2. 15–30 seconds · Return to Dashboard. Click Advance to event end, then Close event. Bob forfeits 1 CKB and pays a simulated 0.001 CKB routing fee.
+3. 30–45 seconds · Click Record payout, then Verify ledger signature. Look for a valid signature, one forfeiture receipt and a verified payout preimage. The signature is real and the payments are simulated.
+4. 45–60 seconds · Choose Minimum, then Advance to event end. Two seats were locked and three were required. Both holds are released. Reload to start again.
