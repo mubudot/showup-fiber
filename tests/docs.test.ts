@@ -94,6 +94,8 @@ test("judge path stays short and carries custody warnings before the demo", () =
     "docs/STORY.md",
     "docs/LIVE.md",
     "docs/showup.html",
+    "npm run build:disk",
+    "dist/showup.html",
   ])
     assert.ok(top.includes(value), value);
   assert.ok(
@@ -142,6 +144,13 @@ test("RPC map links point at calls and every outcome links to evidence", () => {
     .filter((l) => l.startsWith("|"))
     .slice(2);
   assert.equal(rows.length, 6);
+  assert.match(
+    rows[0],
+    /Door scan.*docs\/LIVE.md.*3 ms.*11 ms.*docs\/STORY.md/,
+  );
+  const status = readFileSync("STATUS.md", "utf8").split("\n");
+  assert.ok(status.slice(0, 5).includes("## Verified"));
+  assert.ok(status.indexOf("## Round history") > status.indexOf("## Verified"));
   for (const row of rows)
     assert.match(
       row,

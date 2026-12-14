@@ -6,11 +6,13 @@ Free RSVPs leave organisers guessing how many guests will show up. A Fiber hold 
 
 **Live proof** · [Two tickets through payout](docs/STORY.md) · [Door refund](docs/LIVE.md) · [Missed minimum](docs/QUORUM_E2E.md) · [Stopped engine](docs/FAILSAFE.md)
 
-**[Try the offline tour](docs/showup.html)** · Download the HTML file and open it in a browser. Simulated Fiber, no install. Reload to reset.
+**Try the full app offline** · With Node 24, run `npm ci && npm run build:disk`, then open `dist/showup.html` directly in a browser. Or download the smaller [guided tour](docs/showup.html).
 
 | [Live testnet · fnn 0.10.1](docs/LIVE.md) · simulated camera | Simulated Fiber · full walkthrough |
 | --- | --- |
 | [<img src="docs/live.gif" width="360" alt="Live node panel, door result and refund">](docs/live.webm) | [<img src="docs/demo.gif" width="360" alt="Simulated Fiber ticket, door scan and refund">](docs/demo.webm) |
+
+**Live** uses testnet funds and a simulated camera. **Simulated Fiber** uses local balances that reset on reload in both disk demos.
 
 [<img src="docs/screenshots/pass.png" height="154" alt="Simulated pass"> <img src="docs/screenshots/door.png" height="154" alt="Simulated door"> <img src="docs/screenshots/dashboard.png" height="154" alt="Simulated dashboard">](docs/OPERATIONS.md#from-rsvp-to-close)
 
@@ -18,11 +20,11 @@ Free RSVPs leave organisers guessing how many guests will show up. A Fiber hold 
 
 1. In **Door**, check Alice in by alias. Open **Alice** to see the release. Leave Bob unscanned.
 2. In **Dashboard**, choose **Advance to event end**, **Close event**, then **Record payout**.
-3. **Verify ledger signature** checks a real signature on simulated receipts. Try **Minimum** to release both holds.
+3. **Verify ledger signature** checks a real signature on simulated receipts. Open **Minimum dashboard** and advance to release both holds.
 
 **Testnet only. The operator controls the preimages.** Staff can refuse scans. Guests risk the deposit plus fees. [Trust and recovery](THREAT_MODEL.md)
 
-For the full local simulation with Node 24, unset `SHOWUP_ORIGIN` and run `npm ci && npm run demo:sandbox`. [Full disk build and operations](docs/OPERATIONS.md)
+For the local server, unset `SHOWUP_ORIGIN` and run `npm ci && npm run demo:sandbox`. [Full disk build and operations](docs/OPERATIONS.md)
 
 ## How a seat works
 
@@ -51,7 +53,7 @@ Set a minimum to run a workshop. If too few seats are locked when it starts, Sho
 
 | Outcome | Net deposit / fee | Evidence on fnn 0.10.1 |
 | --- | --- | --- |
-| Door scan | 0 / 0 | [Direct HTTP check-in](E2E.md), restored within 121 ms |
+| Door scan | 0 / 0 | [Door UI](docs/LIVE.md), 3 ms cancel RPC, 11 ms to [hub confirmation](docs/STORY.md) |
 | Withdrawal before start | 0 / 0 expected | [Cancellation tested](docs/SPIKE_RESULTS.md), withdrawal UI simulated |
 | Missed minimum | 0 / 0 | [Direct and Bottle CLI payments](docs/QUORUM_E2E.md) |
 | Direct no-show | 1 / 0 | [Direct UI settlement](docs/STORY.md) |

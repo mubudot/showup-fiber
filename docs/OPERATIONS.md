@@ -6,9 +6,9 @@
 
 ## Try it in two minutes
 
-**No installation.** Save the [guided simulation](showup.html) and open it locally in a current browser. Use a browser that runs JavaScript on local files. Some phone file previews display only text. This small model supports one new alias, two seeded workshops, alias check-in, closing, simulated payout and downloadable v3 snapshots. It uses the shared verifier and a fresh Web Crypto Ed25519 signer. Reloading resets both events.
-
 **Full disk sandbox.** With Node 24 and dependencies installed, run `npm run build:disk` once and open or copy `dist/showup.html`. The resulting file needs no server or installation. It bundles the React UI, the same Engine, SQLite in memory, the simulated RPCs, the local workshop fixtures and vendor notices. Use the role bar within one tab. Private links expire on reload. Use a current browser with WebAssembly, gzip DecompressionStream and Web Crypto Ed25519. The two disk versions send no network requests. No simulated invoice is payable on a real node.
+
+**No installation.** Save the [guided simulation](showup.html) and open it locally in a current browser. Use a browser that runs JavaScript on local files. Some phone file previews display only text. This small model supports one new alias, two seeded workshops, alias check-in, closing, simulated payout and downloadable v3 snapshots. It uses the shared verifier and a fresh Web Crypto Ed25519 signer. Reloading resets both events.
 
 **Local server.** With Node 24, run these commands in the repository root.
 
@@ -19,9 +19,13 @@ npm run demo:mock
 
 Open the printed organiser, door, RSVP, ticket and node links. Watch Alice check in automatically after 30 seconds. Leave Bob unscanned to see his routed hold settle at close. The final table compares spendable balances before, during and after both holds. Add `-- --keep` to keep exploring after the table prints.
 
-- **Explore at your own pace.** Run `npm run demo:sandbox` instead for a local simulation on port 4173 (override with `PORT`). Registration stays open for 12 hours. Comet already checked in. Scan Alice or use the door list, leave Bob as a no-show, lock Nova’s free RSVP or register yourself. On the dashboard, **Advance to event end** ends registration immediately in this sandbox. Choose **Close event** to resolve the remaining holds. The **Minimum dashboard** link opens a second event with two deposits and three seats required. Advance that event to see both holds cancelled. Ctrl+C discards everything.
+- **Explore at your own pace.** Run `npm run demo:sandbox` instead for a local simulation on port 4173 (override with `PORT`). Switch between seeded tickets and staff views with **Demo roles**. Registration stays open for 12 hours. Comet already checked in. Scan Alice or use the door list, leave Bob as a no-show, lock Nova’s free RSVP or register yourself. On the dashboard, **Advance to event end** ends registration immediately in this sandbox. Choose **Close event** to resolve the remaining holds. The **Minimum dashboard** link opens a second event with two deposits and three seats required. Advance that event to see both holds cancelled. Ctrl+C discards everything.
 - **No nodes required.** This command explicitly enables `SHOWUP_MOCK_FIBER=1`. The amber **Simulated Fiber** badge marks an in-memory simulation. Use the demo wallets. Simulated invoices cannot be paid externally. Unset `SHOWUP_ORIGIN` first.
 - **Real testnet.** With the [three nodes configured](#run-locally), run `npm run demo`. **Bob spends 1 test CKB plus routing fees.** Preflight checks the chain, version, live peers, Bottle identity, ready channels and liquidity. Keep balances stable. The demo uses a temporary database. Only the RSVP link is public.
+
+### If the door loses connectivity
+
+Load the scanner while connected. [Amber scans](screenshots/door-offline.png) are queued in this tab. Leave it open and reconnect **before close**. Use **Retry now** to retry early. Check **Last 10 scans** for decisions and confirm **Released** against the roster. A queued scan alone cannot prevent a forfeit. With tab storage disabled, scanning is blocked. The disk sandbox runs locally even without a connection.
 
 ## Why Fiber hold invoices?
 
