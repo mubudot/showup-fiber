@@ -67,7 +67,7 @@ try {
   await page.getByText("RSVP for free").click();
   await page.getByText("Get deposit invoice").click();
   await page.getByText("Alice · direct").waitFor();
-  await page.setViewportSize({ ...desktop, height: 1130 });
+  await page.setViewportSize({ ...desktop, height: 1210 });
   await shot("lock");
   // A fixed dummy QR only in this disposable screenshot database.
   engine.db
@@ -96,11 +96,20 @@ try {
   engine.close(id, owner);
   await engine.sweep();
   await page.clock.setFixedTime(now);
-  await page.setViewportSize({ ...desktop, height: 1200 });
+  await page.setViewportSize({ ...desktop, height: 1110 });
   await page.goto(base + "manage/" + id + "/" + owner);
   await page.getByText("Closed", { exact: true }).waitFor();
-  await shot("dashboard");
   await engine.collectReceipts();
+  await page
+    .locator(".call")
+    .getByText(/settle_invoice/)
+    .waitFor();
+  await page.getByText(/Hub liquidity · ≈/).waitFor();
+  await page
+    .locator(".call")
+    .getByText(/0.001 CKB fee/)
+    .waitFor();
+  await shot("dashboard");
   await page.getByText("SHA-256 matches").waitFor();
   assert.deepEqual(errors, []);
   console.log("Captured five simulated screens in " + out);

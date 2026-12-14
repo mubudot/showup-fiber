@@ -577,7 +577,7 @@ export class Engine {
         (SELECT fee FROM tickets WHERE payment_hash=recent.payment_hash AND method IN ('settle_invoice','cancel_invoice')) fee FROM (
       SELECT *,row_number() OVER(PARTITION BY payment_hash,node,method,outcome ORDER BY seq DESC) AS n
       FROM rpc_log WHERE event=?
-    ) recent WHERE n=1 ORDER BY seq DESC LIMIT 24`,
+    ) recent WHERE n=1 ORDER BY method IN ('cancel_invoice','settle_invoice') DESC, seq DESC LIMIT 24`,
       )
       .all(id) as {
       seq: number;

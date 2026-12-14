@@ -226,7 +226,7 @@ export function Dashboard({
         <details open>
           <summary>Fiber activity</summary>
           <small>
-            Latest call per hash and outcome · recent requests since restart
+            Recent calls since restart · cancellations and settlements first
           </small>
           <div className="calls">
             {!activity?.length && <p>Waiting for a ticket request.</p>}

@@ -34,7 +34,7 @@ try {
     fund: "Workshop fund",
     start,
     end: start + hour,
-    capacity: 2,
+    capacity: 3,
     deposit: 1,
   });
   const { ticket } = engine.register(id, "Orbit");
@@ -112,7 +112,7 @@ try {
     4,
     "01 / Guest",
     "RSVP for free.",
-    "Comet wants the last seat. Orbit has already locked a deposit via Bottle.",
+    "Comet wants a seat. Orbit has already locked a deposit via Bottle.",
   );
   await page.getByText("RSVP for free").click();
   await page.getByText("Get deposit invoice").waitFor();
@@ -123,9 +123,10 @@ try {
     "A free RSVP records interest. Only a confirmed hold reserves a chair.",
   );
   await page.getByText("Get deposit invoice").click();
+  await page.getByText("Alice · direct").waitFor();
   await page
-    .getByText("Alice · direct")
-    .evaluate((el) => el.scrollIntoView({ block: "center" }));
+    .locator(".costs")
+    .evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 158));
   await shot(
     5,
     "03 / Guest",
@@ -140,12 +141,13 @@ try {
   const svg = await qr.evaluate((el) =>
     new XMLSerializer().serializeToString(el),
   );
+  const privateTicket = page.url();
   gifStart = seconds;
   await shot(
     3,
     "04 / Ticket",
     "Bring the QR.",
-    "Comet has the last seat. The door team can scan the ticket or check the guest in by alias.",
+    "Comet has a confirmed seat. The door team can scan the ticket or check the guest in by alias.",
   );
   await page.goto(base + "door/" + id + "/" + door);
   await page.getByText("Checked in 0 / 2").waitFor();
@@ -190,24 +192,46 @@ try {
     "Same ticket?",
     "A repeat scan flags the duplicate and leaves attendance unchanged.",
   );
-  gifEnd = seconds;
   await page.getByText("Stop camera").click();
   await page.getByText("Checked in 1 / 2").waitFor();
+  await page.goto(privateTicket);
+  await page.getByText(/Alice spendable/).waitFor();
+  await page.getByText("0 CKB routing fee").waitFor();
   await shot(
-    3,
-    "08 / Door",
-    "One guest in.",
-    "Orbit still has an active hold. The door stays open until close.",
+    4,
+    "08 / Guest",
+    "Back in the wallet.",
+    "Comet’s ticket shows the shared wallet’s spendable balance before and after cancellation.",
   );
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(base + "manage/" + id + "/" + owner);
   await page.getByText("Advance to event end").waitFor();
+  await page
+    .locator(".call")
+    .getByText(/cancel_invoice/)
+    .waitFor();
+  await page.getByText(/Hub liquidity · ≈/).waitFor();
+  async function frameDashboard() {
+    await page
+      .locator(".stats")
+      .evaluate((el) =>
+        window.scrollBy(0, el.getBoundingClientRect().top - 90),
+      );
+    const stats = await page.locator(".stats").boundingBox();
+    const activity = await page.locator(".diagnostics").boundingBox();
+    assert.ok(
+      stats && stats.y >= 73 && activity && activity.y + activity.height <= 800,
+    );
+  }
+  await page.getByText(/1 remaining × 1 CKB/).waitFor();
+  await frameDashboard();
   await shot(
     4,
     "09 / Organiser",
     "One deposit left to resolve.",
     "Comet’s 1 CKB is released. Orbit’s 1 CKB is still held.",
   );
+  gifEnd = seconds;
   await page.getByText("Advance to event end").click();
   await page.getByRole("button", { name: "Close event" }).click();
   await shot(
@@ -221,7 +245,12 @@ try {
     .getByText("Close event", { exact: true })
     .click();
   await page.getByText(/1 CKB collected on hub/).waitFor();
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.getByText("SHA-256 matches").waitFor();
+  await page
+    .locator(".call")
+    .getByText(/settle_invoice/)
+    .waitFor();
+  await frameDashboard();
   await shot(
     5,
     "11 / Organiser",
@@ -230,7 +259,7 @@ try {
   );
   await page.getByText("SHA-256 matches").waitFor();
   await page.getByText("Verify ledger signature").click();
-  await page.getByText(/Signature valid · 1 receipt/).waitFor();
+  await page.getByText(/Signature valid · 1 receipt.*Event closed/).waitFor();
   await page
     .getByText("SHA-256 matches")
     .evaluate((el) => el.scrollIntoView({ block: "center" }));

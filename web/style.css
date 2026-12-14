@@ -597,6 +597,7 @@ main > .card,
   border-radius: 10px;
 }
 .tabs button {
+  overflow-wrap: normal;
   background: transparent;
   color: var(--ink);
   border: none;
@@ -1002,13 +1003,13 @@ svg.qr {
   padding-bottom: 0;
 }
 .calls {
-  max-height: 154px;
+  max-height: 148px;
   overflow: auto;
 }
 .call {
   display: grid;
   gap: 4px 16px;
-  grid-template-columns: 110px 1fr 145px 120px;
+  grid-template-columns: 110px 1fr 235px 120px;
   padding: 8px 0;
   border-bottom: 1px solid var(--line);
   font-size: 14px;
@@ -1018,7 +1019,7 @@ svg.qr {
   font-family: monospace;
   text-decoration: underline;
 }
-@media (max-width: 780px) {
+@media (max-width: 860px) {
   .call {
     grid-template-columns: 1fr auto;
     font-size: 13px;
