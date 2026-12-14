@@ -4,10 +4,9 @@ A free workshop can fill its guest list and still have empty chairs. ShowUp lets
 
 **A hold, not a payment.** Fiber keeps the transfer in flight. Cancelling it releases the original funds without a second payment or a return route. After the event, the hub can collect eligible no-show deposits for the advertised fund.
 
-<p>
-  <img src="docs/screenshots/pass.png" width="205" alt="Locked mobile ticket with the door QR">
-  <img src="docs/screenshots/door.png" width="205" alt="Staff see the guest alias and refund after admission">
-</p>
+[![Simulated Fiber walkthrough from ticket QR to door refund and duplicate scan](docs/demo.gif)](docs/demo.webm)
+
+[Watch the full walkthrough (WebM)](docs/demo.webm) · Simulated Fiber, from free RSVP to no-show settlement. Regenerate both clips with `npm run record`, Chrome and FFmpeg.
 
 ## Try it in two minutes
 
@@ -58,11 +57,16 @@ The hub received 1 CKB. Bob paid another 0.001 CKB for routing. A [separate dire
 
 ## From RSVP to close
 
-These screens and the two mobile views above use simulated funds. Regenerate all five with `npm run screenshots` and installed Chrome.
+These screens use simulated funds. Regenerate all five with `npm run screenshots` and installed Chrome.
 
 | Register interest | Lock the deposit |
 | --- | --- |
 | ![Public RSVP and deposit terms](docs/screenshots/rsvp.png) | ![Private guest payment options](docs/screenshots/lock.png) |
+
+<p>
+  <img src="docs/screenshots/pass.png" width="205" alt="Locked mobile ticket with the door QR">
+  <img src="docs/screenshots/door.png" width="205" alt="Staff see the guest alias and refund after admission">
+</p>
 
 ![Organiser dashboard after close](docs/screenshots/dashboard.png)
 

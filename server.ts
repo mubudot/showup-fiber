@@ -150,6 +150,10 @@ export function app(
       )
         throw new Problem("Untrusted host or origin.", 403);
       const path = req.url!.split("?")[0];
+      if (path === "/favicon.ico") {
+        res.writeHead(204).end();
+        return;
+      }
       if (path.startsWith("/api/")) {
         if (hosted) {
           if (path === "/api/nodes")

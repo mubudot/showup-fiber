@@ -15,6 +15,7 @@
     "demo": "npm run build && node tests/demo.ts",
     "demo:mock": "npm run build && SHOWUP_MOCK_FIBER=1 node tests/demo.ts --mock",
     "demo:sandbox": "npm run build && SHOWUP_MOCK_FIBER=1 node tests/sandbox.ts",
+    "record": "npm run build && SHOWUP_MOCK_FIBER=1 node tests/record.ts",
     "screenshots": "npm run build && SHOWUP_MOCK_FIBER=1 node tests/screenshots.ts",
     "verify": "node tests/verify.ts"
   },
