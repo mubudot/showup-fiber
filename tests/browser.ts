@@ -9,7 +9,8 @@ import assert from "node:assert/strict";
 import { Engine } from "../engine.ts";
 import { app } from "../server.ts";
 import { simulator } from "./simulator.ts";
-import { MissingInvoice, rpc as live } from "../fiber.ts";
+import { releaseOutstanding } from "./walkthrough.ts";
+import { rpc as live } from "../fiber.ts";
 
 const browser = await chromium.launch({ channel: "chrome" });
 const dir = mkdtempSync(tmpdir() + "/showup-browser-");
@@ -239,20 +240,8 @@ try {
   );
 } finally {
   await browser.close();
-  for (const row of engine.db
-    .prepare(
-      "SELECT payment_hash FROM tickets WHERE payment_hash IS NOT NULL AND sent=0",
-    )
-    .all()) {
-    const params = { payment_hash: row.payment_hash };
-    const result = await rpc("hub", "get_invoice", params).catch((err) => {
-      if (err instanceof MissingInvoice) return { status: "Missing" };
-      throw err;
-    });
-    if (["Open", "Received"].includes(result.status))
-      await rpc("hub", "cancel_invoice", params);
-  }
   server.close();
-  await once(server, "close");
+  await server.drained;
+  await releaseOutstanding(dir, rpc);
   rmSync(dir, { recursive: true, force: true });
 }

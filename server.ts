@@ -184,12 +184,17 @@ export function app(engine: Engine, origin = process.env.SHOWUP_ORIGIN) {
       res.end(JSON.stringify({ error: problem.message }));
     }
   });
-  server.on("close", () => {
-    clearInterval(timer);
-    clearInterval(receiptTimer);
-    void Promise.allSettled([active, receipts]).then(() => engine.db.close());
+  const drained = new Promise<void>((resolve) => {
+    server.once("close", () => {
+      clearInterval(timer);
+      clearInterval(receiptTimer);
+      void Promise.allSettled([active, receipts]).then(() => {
+        engine.db.close();
+        resolve();
+      });
+    });
   });
-  return server;
+  return Object.assign(server, { drained });
 }
 if (import.meta.main) {
   if (process.env.SHOWUP_MOCK_FIBER === "1")

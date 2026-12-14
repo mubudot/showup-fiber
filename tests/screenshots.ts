@@ -106,6 +106,6 @@ try {
 } finally {
   await browser.close();
   server.close();
-  await once(server, "close");
+  await server.drained;
   rmSync(dir, { recursive: true, force: true });
 }

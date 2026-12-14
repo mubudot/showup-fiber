@@ -67,3 +67,65 @@ test("simulation requires explicit demo entry point and refuses hosted mode", ()
     assert.match(child.stderr, /SHOWUP_ORIGIN|requires real nodes/);
   }
 });
+
+test("offline preflight gives a single actionable line and cannot fall back to simulation", () => {
+  const env = { ...process.env };
+  delete env.SHOWUP_MOCK_FIBER;
+  delete env.SHOWUP_ORIGIN;
+  for (const name of ["HUB", "ALICE", "BOB"])
+    env["FIBER_" + name + "_URL"] = "http://localhost:1";
+  const child = spawnSync(process.execPath, ["tests/demo.ts"], {
+    env,
+    encoding: "utf8",
+    timeout: 8000,
+  });
+  assert.equal(child.status, 1);
+  assert.match(
+    child.stderr.trim(),
+    /^Demo stopped · (hub|alice|bob) · Node unavailable or timed out\.$/,
+  );
+});
+
+test("interrupted demo clears secrets before cleanup and skips dispatched settlements", async (t) => {
+  const { Engine, hour } = await import("../engine.ts");
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { DatabaseSync } = await import("node:sqlite");
+  const { releaseOutstanding } = await import("./walkthrough.ts");
+  const dir = mkdtempSync(tmpdir() + "/showup-interrupt-");
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const rpc = simulator(0);
+  const e = new Engine(dir, rpc);
+  const { id } = e.create({
+    start: Date.now() + hour,
+    end: Date.now() + 2 * hour,
+    title: "Test",
+    venue: "Studio",
+    capacity: 2,
+    deposit: 1,
+    fund: "Events",
+  });
+  const a = await e.confirm(e.register(id, "a").ticket);
+  const b = await e.confirm(e.register(id, "b").ticket);
+  e.db
+    .prepare(
+      "UPDATE tickets SET sent=1,status='Settling',secret=NULL WHERE payment_hash=?",
+    )
+    .run(b.payment_hash);
+  e.db.close();
+  const db = new DatabaseSync(dir + "/events.sqlite", { readOnly: true });
+  t.after(() => db.close());
+  const calls: string[] = [];
+  await releaseOutstanding(dir, async (n, m, p) => {
+    assert.equal(
+      db
+        .prepare("SELECT COUNT(*) n FROM tickets WHERE secret IS NOT NULL")
+        .get()!.n,
+      0,
+    );
+    assert.equal(p!.payment_hash, a.payment_hash);
+    calls.push(m);
+    return rpc(n, m, p);
+  });
+  assert.deepEqual(calls, ["get_invoice", "cancel_invoice"]);
+});

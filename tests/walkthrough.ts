@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import {
   ckb,
   paymentError,
+  MissingInvoice,
   type Channel,
   type NodeName,
   type Rpc,
@@ -94,6 +95,38 @@ export async function preflight(rpc: Rpc) {
   check(bob, bottle, "Bob → Bottle", ckb + ckb / 100);
   check(hub, bottle, "hub ← Bottle", ckb);
   return { hub: hub.id, alice: alice.id, bottle };
+}
+
+// The watcher has stopped before cleanup. Commit cancellation before RPC,
+// including on an interrupted run where the temporary database is retained.
+export async function releaseOutstanding(dir: string, rpc: Rpc) {
+  const db = new DatabaseSync(dir + "/events.sqlite");
+  try {
+    const rows = db
+      .prepare(
+        `UPDATE tickets SET secret=NULL,status='Refunding'
+      WHERE sent=0 AND payment_hash IS NOT NULL
+      AND status IN ('Issuing','Open','Locked','Refunding','Settling')
+      RETURNING payment_hash`,
+      )
+      .all();
+    let deferred = 0;
+    for (const { payment_hash } of rows) {
+      try {
+        const invoice = await rpc("hub", "get_invoice", { payment_hash });
+        if (["Received", "Open"].includes(invoice.status))
+          await rpc("hub", "cancel_invoice", { payment_hash });
+      } catch (err) {
+        if (!(err instanceof MissingInvoice)) deferred++;
+      }
+    }
+    if (deferred)
+      throw Error(
+        "Could not confirm all releases. Check the hub and payer channels.",
+      );
+  } finally {
+    db.close();
+  }
 }
 
 type Options = {
@@ -355,25 +388,8 @@ ${ledger.map((r: any) => "- " + r.status + " · " + r.payment_hash).join("\n")}
     success = true;
   } finally {
     server.close();
-    await once(server, "close");
-    await Promise.allSettled(engine.jobs.values());
-    if ((!success || keep) && !simulated) {
-      // Never reverse a dispatched or ambiguous settlement.
-      const db = new DatabaseSync(dir + "/events.sqlite", { readOnly: true });
-      try {
-        for (const { payment_hash } of db
-          .prepare(
-            "SELECT payment_hash FROM tickets WHERE sent=0 AND payment_hash IS NOT NULL AND status IN ('Issuing','Open','Locked','Refunding','Settling')",
-          )
-          .all()) {
-          const invoice = await rpc("hub", "get_invoice", { payment_hash });
-          if (["Received", "Open"].includes(invoice.status))
-            await rpc("hub", "cancel_invoice", { payment_hash });
-        }
-      } finally {
-        db.close();
-      }
-    }
+    await server.drained;
+    if (!simulated && (demo || !success)) await releaseOutstanding(dir, rpc);
     if (success || simulated) rmSync(dir, { recursive: true, force: true });
   }
 }
