@@ -523,6 +523,7 @@ try {
   await host.getByText("cancel_invoice", { exact: true }).first().waitFor();
   await fits(host);
   if (mock) {
+    await (await import("./door-browser.ts")).offlineDoor(browser);
     const { sandbox } = await import("./sandbox.ts");
     const demo = await sandbox(0, 0);
     try {

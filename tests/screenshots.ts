@@ -79,11 +79,17 @@ try {
   await page.locator(".admit svg").waitFor();
   await shot("pass");
   await page.goto(base + "door/" + id + "/" + door);
+  await page.getByLabel("Find a guest").waitFor();
+  await page.context().setOffline(true);
   await page.getByRole("button", { name: "Check in", exact: true }).click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Check in" })
     .click();
+  await page.locator(".overlay.queued").waitFor();
+  await page.locator(".overlay").waitFor({ state: "hidden" });
+  await shot("door-offline");
+  await page.context().setOffline(false);
   await page
     .locator(".overlay.success")
     .getByText(/Refunded in/)
@@ -121,7 +127,7 @@ try {
   await page.setViewportSize({ ...desktop, height: 1110 });
   await shot("timeline");
   assert.deepEqual(errors, []);
-  console.log("Captured six simulated screens in " + out);
+  console.log("Captured seven simulated screens in " + out);
 } finally {
   await browser.close();
   server.close();

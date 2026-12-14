@@ -178,7 +178,7 @@ test("interactive sandbox seeds all roles and only the organiser can advance", a
   assert.equal(engine.roster(id, owner).money.Forfeited, 2);
 });
 
-test("the normal web build excludes disk storage, crypto and simulation", async () => {
+test("the normal web build excludes disk storage, signing, encryption and simulation", async () => {
   const { build } = await import("esbuild");
   const bundle = await build({
     entryPoints: ["web/main.tsx"],
@@ -192,7 +192,7 @@ test("the normal web build excludes disk storage, crypto and simulation", async 
   for (const input of Object.keys(bundle.metafile.inputs))
     assert.doesNotMatch(
       input,
-      /disk-runtime|sql\.js|@noble|simulator\.ts|engine\.ts|workshops\.ts/,
+      /disk-runtime|sql\.js|@noble\/(?!hashes\/)|simulator\.ts|engine\.ts|workshops\.ts/,
     );
 });
 

@@ -54,11 +54,13 @@ export function useDiskApi(call: LocalApi) {
 export function go(path: string) {
   location.hash = path;
 }
-class AccessDenied extends Error {}
+export class AccessDenied extends Error {}
+export class RequestRejected extends Error {}
 export async function api(
   path: string,
   key = "",
   body?: Record<string, unknown>,
+  signal?: AbortSignal,
 ) {
   if (local) {
     try {
@@ -66,10 +68,13 @@ export async function api(
     } catch (err) {
       if ((err as { code?: number }).code === 403)
         throw new AccessDenied((err as Error).message);
+      if ([400, 404, 409].includes((err as { code: number }).code))
+        throw new RequestRejected((err as Error).message);
       throw err;
     }
   }
   const res = await fetch("/api/" + path, {
+    signal,
     method: body ? "POST" : "GET",
     headers: {
       "Content-Type": "application/json",
@@ -79,6 +84,8 @@ export async function api(
   });
   const data = await res.json();
   if (res.status === 403) throw new AccessDenied(data.error);
+  if ([400, 404, 409].includes(res.status) && typeof data.error === "string")
+    throw new RequestRejected(data.error);
   if (!res.ok) throw Error(data.error);
   return data;
 }

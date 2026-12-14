@@ -1,3 +1,4 @@
+import { fingerprint, useDoor, type Outcome } from "./door.ts";
 import { SaveEvent } from "./events.tsx";
 import { quorumTime, formatCKB } from "./format.ts";
 import { useState, useEffect, useRef } from "react";
@@ -614,42 +615,61 @@ function useDoorSound() {
   };
 }
 
-export function Door({
-  data: { event: e, guests, stats },
-  auth,
-  refresh,
-}: Props) {
+export function Door({ id, auth }: { id: string; auth: string }) {
   const [query, setQuery] = useState(""),
     [camera, setCamera] = useState(false),
     [filter, setFilter] = useState("Pending"),
-    [result, show] = useState<{ qr: string; cue: Cue; error?: string }>(),
+    [result, show] = useState<Outcome>(),
     [flash, setFlash] = useState(false);
   const sound = useDoorSound();
   const recent = useRef(new Map<string, number>());
-  const pending = useRef(false);
-  const { run, busy } = useAction();
-  const guest = guests.find((g) => g.qr === result?.qr);
+  const { roster, pending, log, blocked, denied, network, enqueue, retry } =
+    useDoor(id, auth, feedback);
+  useEffect(() => {
+    if (!result) return;
+    const timer = setTimeout(() => setFlash(false), 1550);
+    return () => clearTimeout(timer);
+  }, [result]);
+  function feedback(next: Outcome) {
+    show(next);
+    setFlash(true);
+    if (next.cue !== "queued") sound.play(next.cue);
+    navigator.vibrate?.(next.cue === "success" ? 80 : [50, 60, 50]);
+  }
+  if (denied !== undefined)
+    return (
+      <p role="alert">
+        Door access denied. Ask the organiser for a new staff link.
+        {denied > 0 && (
+          <>
+            {" "}
+            Rejected · link revoked ({denied} queued). Confirm attendance with
+            the organiser.
+          </>
+        )}
+        {blocked && " Queue storage unavailable."}
+      </p>
+    );
+  if (!roster)
+    return (
+      <p role="status">
+        {network} · Waiting for the door roster. {pending.length} queued.
+      </p>
+    );
+  const { event: e, guests, stats } = roster;
+  const byHash = new Map(guests.map((g) => [fingerprint(g.qr), g]));
+  const guest = result && byHash.get(result.hash);
+
   const matches = guests.filter(
     (g) =>
       (filter === "All" ||
         (filter === "Pending" ? g.status === "Locked" : g.checked !== null)) &&
       g.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
-  useEffect(() => {
-    if (!result) return;
-    const timer = setTimeout(() => setFlash(false), 1550);
-    return () => clearTimeout(timer);
-  }, [result]);
-  function feedback(qr: string, cue: Cue, error?: string) {
-    show({ qr, cue, error });
-    setFlash(true);
-    sound.play(cue);
-    navigator.vibrate?.(cue === "success" ? 80 : [50, 60, 50]);
-  }
   function check(qr: string) {
     const now = Date.now();
     if (
-      pending.current ||
+      blocked ||
       document.querySelector("dialog[open]") ||
       (recent.current.get(qr) ?? 0) > now
     )
@@ -657,18 +677,7 @@ export function Door({
     for (const [key, until] of recent.current)
       if (until <= now) recent.current.delete(key);
     recent.current.set(qr, now + 2000);
-    pending.current = true;
-    run(async () => {
-      try {
-        const response = await api("events/" + e.id + "/check", auth, { qr });
-        feedback(qr, response.duplicate ? "duplicate" : "success");
-        refresh();
-      } catch (err) {
-        feedback(qr, "failure", (err as Error).message);
-      } finally {
-        pending.current = false;
-      }
-    });
+    enqueue(qr);
   }
   return (
     <section className="narrow stack">
@@ -685,12 +694,48 @@ export function Door({
         >
           {sound.muted ? "Enable sound" : "Mute"}
         </button>
+        <small
+          className={
+            "connectivity " +
+            (network === "Online" && !blocked ? "ready" : "duplicate")
+          }
+        >
+          {disk ? "Local simulation" : network}
+          {blocked
+            ? " · scans not saved"
+            : pending.length
+              ? " · " + pending.length + " queued"
+              : ""}
+        </small>
         <progress
           aria-label="Attendance"
           value={stats["Checked in"]}
           max={e.count || 1}
         />
       </div>
+      {blocked && (
+        <p role="alert">
+          Tab storage unavailable. Scanning paused. Restore storage and reload
+          this door link.
+        </p>
+      )}
+      {pending.length > 0 && (
+        <aside className="card stack duplicate">
+          <b>Queued · not yet released</b>
+          <span>
+            Keep this tab open. Reconnect before close and confirm each refund.
+          </span>
+          {pending.map((s) => (
+            <div className="line" key={s.hash}>
+              <b>{byHash.get(s.hash)?.name ?? "Unknown ticket"}</b>
+              <time>{new Date(s.at).toLocaleTimeString()}</time>
+            </div>
+          ))}
+          <button className="sub" onClick={() => retry.current()}>
+            Retry now
+          </button>
+        </aside>
+      )}
       {e.closed ? (
         <p>Check-in has ended.</p>
       ) : e.quorum && e.quorum_count === null ? (
@@ -702,7 +747,7 @@ export function Door({
         <CameraView scan={check} stop={() => setCamera(false)} />
       ) : (
         <button
-          disabled={busy}
+          disabled={blocked}
           onClick={() => {
             sound.enable();
             setCamera(true);
@@ -712,7 +757,7 @@ export function Door({
           <Camera /> Scan a ticket
         </button>
       )}
-      {result && (
+      {result && (result.cue !== "queued" || flash) && (
         <div
           role="status"
           className={"scan " + result.cue + (flash ? " overlay" : "")}
@@ -723,11 +768,16 @@ export function Door({
           </strong>
           <b>
             {result.error ??
-              (result.cue === "duplicate"
-                ? "Already checked in"
-                : "Checked in")}
+              (result.cue === "queued"
+                ? "Queued · not yet released"
+                : result.cue === "duplicate"
+                  ? "Already checked in"
+                  : "Checked in")}
           </b>
-          {!result.error && (
+          {result.cue === "queued" && (
+            <span>Keep this tab open. Reconnect before close.</span>
+          )}
+          {!result.error && result.cue !== "queued" && (
             <span>
               {guest?.status === "Refunded" && guest.checked
                 ? "Refunded in " +
@@ -738,11 +788,36 @@ export function Door({
                 : "Release pending"}
             </span>
           )}
-          {!result.error && guest?.cancel_ms != null && (
-            <span>cancel_invoice · {guest.cancel_ms} ms</span>
-          )}
+          {!result.error &&
+            result.cue !== "queued" &&
+            guest?.cancel_ms != null && (
+              <span>cancel_invoice · {guest.cancel_ms} ms</span>
+            )}
         </div>
       )}
+      <details className="scan-log">
+        <summary>Last 10 scans · {log.length}</summary>
+        {!log.length && <small>Completed scans appear here.</small>}
+        {log.map((s, i) => {
+          const g = byHash.get(s.hash);
+          return (
+            <div className="entry" key={i}>
+              <b>
+                {g?.name ?? "Unknown ticket"} ·{" "}
+                {s.error ??
+                  (s.cue === "duplicate"
+                    ? "Already checked in"
+                    : g?.checked && g.status === "Refunded"
+                      ? "Released"
+                      : "Release pending")}
+              </b>
+              <small>
+                {new Date(s.at).toLocaleTimeString()} · {s.ms} ms to decision
+              </small>
+            </div>
+          );
+        })}
+      </details>
       <search>
         <label>
           Find a guest
@@ -779,7 +854,7 @@ export function Door({
               !e.closed &&
               (!e.quorum || e.quorum_count !== null) && (
                 <Confirm
-                  disabled={busy}
+                  disabled={blocked}
                   label="Check in"
                   detail={
                     "Check in " +

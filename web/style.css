@@ -1187,3 +1187,19 @@ html:has(.roles) {
     padding: 5px;
   }
 }
+
+.connectivity {
+  font:
+    700 14px DM,
+    sans-serif;
+  border-radius: 2em;
+  padding: 5px 10px;
+}
+.connectivity.ready {
+  background: #e0f5d7;
+  color: #2a5b23;
+}
+.scan.queued {
+  color: #543000;
+  background: #ffda7e;
+}
