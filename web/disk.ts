@@ -45,10 +45,6 @@ async function start() {
         paths["tUSD Door"] = "door/" + stable.id + "/" + data.door;
         refreshRoles();
       }
-      if (path.endsWith("/rsvp"))
-        paths[
-          path === "events/" + stable.id + "/rsvp" ? "tUSD ticket" : "My ticket"
-        ] = "ticket/" + data.ticket;
       if (path === "events")
         paths["My event"] = "manage/" + data.id + "/" + data.owner;
     }

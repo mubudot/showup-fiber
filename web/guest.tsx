@@ -94,7 +94,13 @@ function Terms({ e, t }: { e: Event; t?: Ticket }) {
     </div>
   );
 }
-export function RSVP({ e }: { e: Event }) {
+export function RSVP({
+  e,
+  onTicket,
+}: {
+  e: Event;
+  onTicket?: (path: string) => void;
+}) {
   const { run, error, busy } = useAction();
   const open = e.start - e.window * hour;
   const ended = Date.now() >= e.start || e.closed;
@@ -129,7 +135,9 @@ export function RSVP({ e }: { e: Event }) {
                   const result = await api("events/" + e.id + "/rsvp", "", {
                     name,
                   });
-                  go("ticket/" + result.ticket);
+                  const path = "ticket/" + result.ticket;
+                  onTicket?.(path);
+                  go(path);
                 });
               }}
             >

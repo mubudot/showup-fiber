@@ -261,13 +261,23 @@ function Create() {
     </div>
   );
 }
-function Page({ route }: { route: string }) {
+function Page({
+  route,
+  onTicket,
+}: {
+  route: string;
+  onTicket?: (path: string) => void;
+}) {
   const [page, id, key] = route.split("?")[0].split("/");
   if (page === "verify") return <Verify />;
   if (page === "events" && !disk) return <Events />;
   if (page === "nodes") return <Nodes />;
   if (page === "event")
-    return <Live<Event> path={"events/" + id}>{(e) => <RSVP e={e} />}</Live>;
+    return (
+      <Live<Event> path={"events/" + id}>
+        {(e) => <RSVP e={e} onTicket={onTicket} />}
+      </Live>
+    );
   if (page === "ticket")
     return (
       <Live<GuestTicket> path="ticket" auth={id} delay={750}>
@@ -285,13 +295,23 @@ function Page({ route }: { route: string }) {
     );
   return <Create />;
 }
-function App({ roles }: { roles?: Record<string, string> }) {
+function App({ roles: seeded }: { roles?: Record<string, string> }) {
+  // Keep the latest guest link in this tab, alongside the seeded role links.
+  const [tickets, setTickets] = useState<Record<string, string>>({});
+  const roles: Record<string, string> | undefined = seeded && {
+    ...seeded,
+    ...tickets,
+  };
   const [route, set] = useState(location.hash.slice(1));
   const stable =
     roles &&
     Object.keys(roles).some(
       (k) => k.startsWith("tUSD ") && roles[k] === route.split("?")[0],
     );
+  function rememberTicket(path: string) {
+    const role = stable ? "tUSD ticket" : "My ticket";
+    setTickets((prev) => ({ ...prev, [role]: path }));
+  }
   const verifying = route.split(/[/?]/)[0] === "verify";
   const replay = roles && route.split("?")[0].split("/")[0] === "replay";
   useEffect(() => {
@@ -404,7 +424,15 @@ function App({ roles }: { roles?: Record<string, string> }) {
           )}
       </header>
       <main tabIndex={-1}>
-        {replay ? <Replay /> : <Page route={route} key={route} />}
+        {replay ? (
+          <Replay />
+        ) : (
+          <Page
+            route={route}
+            key={route}
+            onTicket={roles ? rememberTicket : undefined}
+          />
+        )}
       </main>
       <footer>
         <span>

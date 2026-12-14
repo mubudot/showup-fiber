@@ -37,7 +37,9 @@ export async function stableFlow(page: Page) {
     .getByText(/10 tUSD/)
     .first()
     .waitFor();
-  const opening = JSON.parse(await download(".ledger > .line button"));
+  const opening = JSON.parse(
+    await download(".ledger > .line :is(button, a[download])"),
+  );
   assert.equal(opening.payload.version, 4);
   await role("tUSD RSVP");
   await page.getByLabel("Door alias").fill("Visitor");
@@ -87,6 +89,8 @@ export async function stableFlow(page: Page) {
   ])
     assert.ok(body.includes(text), text);
   assert.doesNotMatch(body, /shannon|\bCKB\b/i);
+  const pdf = await page.pdf({ format: "A4", preferCSSPageSize: true });
+  assert.equal(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)?.length, 1);
   const final = JSON.parse(await download(".report a[download]"));
   assert.equal((await verifyLedger(final)).receipts, 1);
   assert.equal(final.payload.payout.amount, 5000000);
@@ -95,7 +99,9 @@ export async function stableFlow(page: Page) {
   await role("tUSD minimum");
   await button("Advance to event end").click();
   await page.getByText(/Quorum releases 2/).waitFor();
-  const missed = JSON.parse(await download(".ledger > .line button"));
+  const missed = JSON.parse(
+    await download(".ledger > .line :is(button, a[download])"),
+  );
   assert.equal(missed.payload.version, 4);
   assert.deepEqual(
     missed.payload.rows.map((r: { status: string }) => r.status),
