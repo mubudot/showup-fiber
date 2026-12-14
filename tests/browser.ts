@@ -500,6 +500,15 @@ try {
       assert.ok(addr && typeof addr === "object");
       const local = "http://localhost:" + addr.port;
       await host.goto(local);
+      await guest.goto(local + "/#" + demo.paths.Alice);
+      await guest.getByRole("button", { name: "Can’t make it" }).click();
+      await guest
+        .getByRole("dialog")
+        .getByRole("button", { name: "Can’t make it" })
+        .click();
+      await guest.getByText("0 CKB routing fee").waitFor();
+      await guest.locator(".timeline").getByText("Payer · Failed").waitFor();
+      await fits(guest);
       // Pay outside the app's demo wallet API. The hub can refund this
       // invoice, but it cannot attribute a fee or payer balance to the guest.
       const external = demo.engine.register(demo.id, "Visitor").ticket;

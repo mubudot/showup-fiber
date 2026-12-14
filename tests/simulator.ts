@@ -23,6 +23,7 @@ type Hold = {
 
 // No network fallback. Every instance starts with independent channel balances.
 export function simulator(latency = 100, now = Date.now) {
+  const payoutSeed = randomBytes(32);
   const payouts = new Map<string, string>();
   const holds = new Map<string, Hold>();
   const peers = { hub: ["alice", "bottle"], alice: ["hub"], bob: ["bottle"] };
@@ -93,7 +94,10 @@ export function simulator(latency = 100, now = Date.now) {
           String(p.invoice),
         );
         if (!match) throw Error("Unknown simulated invoice.");
-        const proof = randomBytes(32),
+        const proof = createHash("sha256")
+            .update(payoutSeed)
+            .update(match[0])
+            .digest(),
           payment_hash =
             "0x" + createHash("sha256").update(proof).digest("hex");
         payouts.set(payment_hash, "0x" + proof.toString("hex"));

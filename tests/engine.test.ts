@@ -1338,7 +1338,7 @@ test("local payout requires final forfeits, a native invoice and a successful ma
   assert.equal(race.filter((r) => r.status === "fulfilled").length, 1);
   await assert.rejects(record(), /already/);
   assert.deepEqual(restart().event(id).payout, {
-    ...{ payment_hash },
+    payment_hash,
     amount: 2e8,
     fee: 1,
     payment_preimage: result.payment_preimage,
@@ -1373,7 +1373,9 @@ test("signed checkpoints persist, reuse identical views and append late receipts
   await e.recordPayout(id, owner, "simulated-payout-" + id + "-3");
   const paid = e.signedLedger(id);
   assert.equal(paid.payload.seq, 4);
-  const { verifyLedger } = await import("../verify-ledger.ts");
+  const { verifyLedger, verifyExtension } = await import("../verify-ledger.ts");
+  await verifyExtension(closed, proof);
+  await verifyExtension(proof, paid);
   assert.match(
     (await verifyLedger(paid)).timing,
     /Simulated Fiber .*payout preimage verified/,
@@ -1384,4 +1386,26 @@ test("signed checkpoints persist, reuse identical views and append late receipts
   assert.deepEqual(next.signedLedger(id), paid);
   assert.deepEqual(next.signedLedger(id, 1), first);
   assert.throws(() => next.signedLedger(id, 5), /not found/);
+});
+
+test("one beneficiary receipt cannot cover two different events", async (t) => {
+  const { engine: e, id, owner, ticket, advance, input } = setup(t);
+  e.rpc = (await import("./simulator.ts")).simulator(0);
+  const second = e.create(input);
+  for (const key of [ticket, e.register(second.id, "guest").ticket]) {
+    await e.confirm(key);
+    await e.pay(key, "alice");
+    await e.sweep();
+  }
+  advance(2);
+  e.close(id, owner);
+  e.close(second.id, second.owner);
+  await e.sweep();
+  const invoice = "simulated-payout-" + id + "-4";
+  await e.recordPayout(id, owner, invoice);
+  await assert.rejects(
+    e.recordPayout(second.id, second.owner, invoice),
+    /already/,
+  );
+  assert.equal(e.event(second.id).payout, null);
 });
