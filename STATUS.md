@@ -1,6 +1,6 @@
 # ShowUp status · 2026-12-14
 
-The [improvement report](IMPROVE1.md) covers the local walkthrough, mobile flow, organiser tools, signed receipts and verification. The local fix pass covers both reviews' P0 and P1 findings. See [FIXES.md](FIXES.md) for the evidence, corrected claims and remaining limits. The opted-in [hosted demo configuration](DEPLOY.md) was exercised locally. Nothing was deployed, pushed or posted.
+The [improvement report](docs/reviews/IMPROVE1.md) covers the local walkthrough, mobile flow, organiser tools, signed receipts and verification. The local fix pass covers both reviews' P0 and P1 findings. See [FIXES.md](docs/reviews/FIXES.md) for the evidence, corrected claims and remaining limits. The opted-in [hosted demo configuration](DEPLOY.md) was exercised locally. Nothing was deployed, pushed or posted.
 
 ## Verified
 

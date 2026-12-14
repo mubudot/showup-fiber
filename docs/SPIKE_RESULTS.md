@@ -16,4 +16,4 @@ Payer status uses `get_payment.last_updated_at` minus action start on the same h
 - Cancellation gave seller `Cancelled` and payer `Failed / InvoiceCancelled`. Spendable = `local_balance - offered_tlc_balance`. Local stayed at 500 during the hold. Offered returned to zero. Final `RemoveAckConfirmed` rows can remain in `pending_tlcs`.
 - Settlement gave `Paid / Success`, matching preimage and +1 CKB to seller on each route. Both public legs carried the same hash. Bottle charged 0.001 CKB on settlement and zero on cancellation.
 
-Archived results from the initial protocol probe. For corrected timeout behaviour see [the later review](../FIXES.md).
+Archived results from the initial protocol probe. For corrected timeout behaviour see [the expiry probe](FAILSAFE.md).

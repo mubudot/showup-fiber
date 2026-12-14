@@ -14,3 +14,7 @@ keys/
 node-data/
 *.secret
 *.keystore
+
+# Local judge notes and cross-review inputs
+/docs/reviews/JUDGE*.md
+/docs/reviews/REVIEW*.md

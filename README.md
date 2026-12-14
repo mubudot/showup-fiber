@@ -2,7 +2,7 @@
 
 A free workshop can fill its guest list and still have empty chairs. ShowUp lets anyone register interest, then asks guests to lock a small CKB deposit to claim a seat. Scan at the door and the balance becomes spendable again.
 
-**A hold, not a payment.** Fiber keeps the transfer in flight. Cancelling it releases the original funds without a second payment or a return route. After the event, the hub can collect eligible no-show deposits for the advertised fund.
+**A refundable hold.** Fiber keeps the transfer in flight. Cancelling it releases the original funds without a second payment or a return route. After the event, the hub can collect eligible no-show deposits for the advertised fund.
 
 [![Simulated Fiber walkthrough from ticket QR to door refund and duplicate scan](docs/demo.gif)](docs/demo.webm)
 
@@ -22,6 +22,19 @@ Open the printed organiser, door, RSVP, ticket and node links. Watch Alice check
 - **Explore at your own pace.** Run `npm run demo:sandbox` instead for a local simulation on port 4173 (override with `PORT`). Registration stays open for 12 hours. Comet already checked in. Scan Alice or use the door list, leave Bob as a no-show, lock Nova’s free RSVP or register yourself. On the dashboard, **Advance to event end** ends registration immediately in this sandbox. Choose **Close event** to resolve the remaining holds. Ctrl+C discards everything.
 - **No nodes required.** This command explicitly enables `SHOWUP_MOCK_FIBER=1`. The amber **Simulated Fiber** badge marks an in-memory simulation. Use the demo wallets. Simulated invoices cannot be paid externally. Unset `SHOWUP_ORIGIN` first.
 - **Real testnet.** With the [three nodes configured](#run-locally), run `npm run demo`. **Bob spends 1 test CKB plus routing fees.** Preflight checks the chain, version, live peers, Bottle identity, ready channels and liquidity. Keep balances stable. The demo uses a temporary database. Only the RSVP link is public.
+
+## Why Fiber hold invoices?
+
+Start with CKB meetups and hackathons where guests already have funded channels. A host can distinguish interest from commitment before ordering meals or booking another room. Whether deposits actually reduce empty seats is a pilot question.
+
+| Deposit method | When the guest attends | Cost and constraints |
+| --- | --- | --- |
+| ShowUp on Fiber | Cancel the original hold at the door | Zero net debit in [both tested routes](docs/SPIKE_RESULTS.md). Holds tie up liquidity. The operator controls settlement. |
+| Card charge and refund | Return the captured charge | [Stripe’s standard US pricing](https://stripe.com/pricing) retains the original processing fee. |
+| Card authorisation | Release an uncaptured hold | [Manual capture](https://docs.stripe.com/payments/place-a-hold-on-a-payment-method) is a close alternative for card users. The organiser must respect the authorisation deadline. |
+| L1 contract escrow | Spend the escrowed output under the contract rules | On-chain funding and release need confirmation and transaction fees. Batching can spread costs. Attendance still needs a trusted signal. |
+
+**Illustrative event.** Fifty $10 US domestic online card charges cost $29.50 at 2.9% + $0.30 each, even if all are refunded. That calculation applies to captured charges only. At our measured testnet rates, 45 cancellations and five routed forfeits of 1 CKB each would put 5 CKB on the hub and cost those five payers a combined 0.005 CKB in routing fees. This compares workflows, without assigning a dollar value to test CKB. [Pilot economics and wallet roadmap](docs/PITCH.md)
 
 ## How a seat works
 
@@ -123,4 +136,4 @@ The [direct probe and recovery procedure](docs/FAILSAFE.md) document an **unreso
 - `npm run browser` uses installed Chrome, a simulated camera and a live 1 test CKB direct refund. Set SHOWUP_MOCK_FIBER=1 for an isolated browser run.
 - `npm run e2e` updates [E2E.md](E2E.md) with real HTTP, channel and ledger checks. **Bob spends 1 test CKB plus fees.** Keep other channel balances stable. Bottle must be the only common router. The default identity check uses the tested Bottle fingerprint. Set BOTTLE_PUBKEY to pin another verified Bottle identity.
 - The watcher runs every 600 ms when idle. Run one process per database. Preserve the private data directory across restarts. SHOWUP_DATA defaults to `data`. Keep separate backups of the database and engine key. The engine refuses to replace a missing key.
-- Default mode is localhost only and assumes trusted users. See [the capped demo guide](DEPLOY.md) before considering a hosted instance. [Review findings](FIXES.md) and [current status](STATUS.md) describe coverage and limitations.
+- Default mode is localhost only and assumes trusted users. See [the capped demo guide](DEPLOY.md) before considering a hosted instance. [Review findings](docs/reviews/FIXES.md) and [current status](STATUS.md) describe coverage and limitations.
