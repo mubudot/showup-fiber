@@ -13,6 +13,13 @@ import { simulator } from "./simulator.ts";
 import { releaseOutstanding } from "./walkthrough.ts";
 import { rpc as live } from "../fiber.ts";
 
+const capture = process.argv.includes("--live-evidence");
+if (
+  capture &&
+  (process.env.SHOWUP_MOCK_FIBER === "1" ||
+    process.env.SHOWUP_ORIGIN !== undefined)
+)
+  throw Error("Live evidence needs private testnet nodes.");
 const browser = await chromium.launch({ channel: "chrome" });
 const dir = mkdtempSync(tmpdir() + "/showup-browser-");
 const mock = process.env.SHOWUP_MOCK_FIBER === "1";
@@ -109,6 +116,15 @@ try {
   }
   await fits(guest);
   await guest.getByText("Demo wallet", { exact: true }).click();
+  async function balance() {
+    const { channels } = await live("alice", "list_channels", {});
+    assert.equal(channels.length, 1);
+    const [c] = channels;
+    assert.equal(c.state.state_name, "ChannelReady");
+    assert.equal(Number(c.offered_tlc_balance), 0);
+    return Number(c.local_balance);
+  }
+  const before = capture ? await balance() : 0;
   await guest.getByText("Alice · direct").click();
   const qr = guest.locator(".admit svg");
   await qr.waitFor();
@@ -120,6 +136,26 @@ try {
     }),
     "Door QR above fold",
   );
+  if (capture) {
+    const nodes = await page();
+    await nodes.setViewportSize({ width: 1280, height: 800 });
+    await nodes.goto(origin + "/#nodes");
+    await nodes
+      .locator(".nodes")
+      .getByText(/Outgoing holds 1 CKB/)
+      .waitFor();
+    assert.equal(await nodes.locator(".net").innerText(), "Fiber testnet");
+    assert.equal(
+      await nodes
+        .locator(".nodes")
+        .getByText(/fnn 0.10.1/)
+        .count(),
+      3,
+    );
+    await nodes.evaluate(() => document.fonts.ready);
+    await nodes.screenshot({ path: dir + "/nodes.png" });
+    await nodes.close();
+  }
   await guest.getByRole("button", { name: "Enlarge ticket QR" }).click();
   const enlarged = guest.getByRole("dialog", { name: "Full screen ticket" });
   assert.ok((await enlarged.locator("svg").boundingBox())!.width > 300);
@@ -207,6 +243,16 @@ try {
       );
       throw err;
     });
+  if (capture) {
+    await door
+      .locator(".overlay.success")
+      .getByText(/cancel_invoice/)
+      .waitFor();
+    await door.screenshot({
+      path: dir + "/door.png",
+      style: "video { visibility:hidden !important; }",
+    });
+  }
   await guest.getByText("Refunded", { exact: true }).first().waitFor();
   if (mock) {
     await guest.getByText(/Alice spendable · 499 → 500 CKB/).waitFor();
@@ -224,6 +270,29 @@ try {
   assert.equal(await door.locator("body").getAttribute("data-lock"), "held");
   await door.getByText("Stop camera").click();
   await door.waitForFunction(() => document.body.dataset.lock === "released");
+  if (capture) {
+    await guest.getByText(/Alice spendable/).waitFor();
+    const ticket = engine.ticket(guest.url().split("/").pop()!);
+    const params = { payment_hash: ticket.payment_hash };
+    const payer = await live("alice", "get_payment", params);
+    assert.equal(payer.status, "Failed");
+    assert.equal(Number(payer.fee), 0);
+    assert.equal(
+      (await live("hub", "get_invoice", params)).status,
+      "Cancelled",
+    );
+    assert.equal(ticket.held_balance, before - 1e8);
+    assert.equal(ticket.final_balance, before);
+    assert.equal(await balance(), before);
+    console.log(
+      new Date(),
+      params.payment_hash,
+      before / 1e8,
+      ticket.timeline.steps,
+    );
+    await guest.evaluate(() => window.scrollTo(0, 0));
+    await guest.screenshot({ path: dir + "/receipt.png" });
+  }
   await host.getByText("Guest list · 0 / 1").waitFor();
   await host
     .locator(".call")
@@ -530,6 +599,7 @@ try {
     }
   }
   assert.deepEqual(errors, []);
+  if (capture) await (await import("./live-media.ts")).liveMedia(browser, dir);
   console.log(
     "Mobile flow, CLI, door QR decode and " +
       (mock ? "simulated" : "real") +

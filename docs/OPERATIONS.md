@@ -45,7 +45,7 @@ Set a minimum from 1 to capacity, or leave it at zero for ordinary events. For a
 | Alice direct | Refunded | 642 ms | 109 ms | 121 ms | 498 → 497 → 498 |
 | Bob via Bottle | Forfeited | 1,777 ms | 625 ms | 1,043 ms | 497.998 → 496.997 → 496.997 |
 
-The hub received 1 CKB. Bob paid another 0.001 CKB for routing. A [separate direct and routed probe](SPIKE_RESULTS.md) observed zero net debit on both cancellations.
+The [live browser refund](LIVE.md) and [external CLI quorum run](QUORUM_E2E.md) used separate holds. In the HTTP run the hub received 1 CKB. Bob paid another 0.001 CKB for routing. A [separate direct and routed probe](SPIKE_RESULTS.md) observed zero net debit on both cancellations.
 
 ## From RSVP to close
 

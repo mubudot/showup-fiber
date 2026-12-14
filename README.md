@@ -2,7 +2,9 @@
 
 A free RSVP shows interest. A Fiber hold reserves a seat and a door scan releases the deposit without a second payment.
 
-[<img src="docs/demo.gif" width="540" alt="Simulated Fiber ticket, door scan and refund">](docs/demo.webm)
+| [Live testnet · fnn 0.10.1](docs/LIVE.md) · simulated camera | Simulated Fiber · full walkthrough |
+| --- | --- |
+| [<img src="docs/live.gif" width="360" alt="Live node panel, door result and refund">](docs/live.webm) | [<img src="docs/demo.gif" width="360" alt="Simulated Fiber ticket, door scan and refund">](docs/demo.webm) |
 
 [<img src="docs/screenshots/pass.png" height="154" alt="Simulated pass"> <img src="docs/screenshots/door.png" height="154" alt="Simulated door"> <img src="docs/screenshots/dashboard.png" height="154" alt="Simulated dashboard">](docs/OPERATIONS.md#from-rsvp-to-close)
 

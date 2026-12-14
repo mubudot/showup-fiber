@@ -87,6 +87,13 @@ test("judge path stays short and carries custody warnings before the demo", () =
     /Testnet only.*operator controls the preimages[\s\S]*npm ci && npm run demo:sandbox/,
   );
   assert.ok(!readme.includes("fnn-cli payment send_payment"));
+  for (const name of ["live", "demo"])
+    for (const ext of ["gif", "webm"]) {
+      const path = "docs/" + name + "." + ext;
+      assert.ok(readme.includes(path));
+      assert.ok(readFileSync(path).length > 0);
+    }
+  assert.match(readme, /Live testnet .*simulated camera .*Simulated Fiber/);
 });
 
 test("RPC map links point at calls and every outcome links to evidence", () => {
