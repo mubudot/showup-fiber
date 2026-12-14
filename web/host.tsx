@@ -715,7 +715,9 @@ export function Door({ id, auth }: { id: string; auth: string }) {
         <small
           className={
             "connectivity " +
-            (network === "Online" && !blocked ? "ready" : "duplicate")
+            (network === "Online" && !blocked && !pending.length
+              ? "ready"
+              : "duplicate")
           }
         >
           {disk ? "Local simulation" : network}

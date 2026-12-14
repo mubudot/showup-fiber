@@ -251,7 +251,7 @@ function Page({ route }: { route: string }) {
         {(t, refresh) => <Pass t={t} auth={id} refresh={refresh} />}
       </Live>
     );
-  if (page === "door") return <Door id={id} auth={key} />;
+  if (page === "door") return <Door id={id} auth={key ?? ""} />;
   if (page === "manage")
     return (
       <Live<Roster> path={"events/" + id + "/manage"} auth={key} delay={800}>

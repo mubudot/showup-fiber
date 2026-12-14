@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import type { Browser } from "playwright-core";
+import { camera } from "./camera.ts";
 import { sandbox } from "./sandbox.ts";
 import { advanceEvent } from "./workshops.ts";
 
@@ -49,9 +50,20 @@ export async function offlineDoor(browser: Browser) {
     await p.locator(".entry").getByText(name, { exact: true }).waitFor();
   }
   try {
+    await p.goto(base + paths.Alice);
+    const svg = await p
+      .locator(".admit svg")
+      .evaluate((el) => new XMLSerializer().serializeToString(el));
     await p.goto(base + paths.Door);
     await offline();
-    await queue("Alice");
+    await camera(p, svg);
+    await p.getByRole("button", { name: "Scan a ticket" }).click();
+    await p.locator(".overlay.queued").getByText("Alice").waitFor();
+    assert.equal(await p.locator(".scan.success").count(), 0);
+    // Leave the same QR in frame beyond the camera debounce.
+    await p.waitForTimeout(2300);
+    await p.getByText("Stop camera").click();
+    await p.getByText("Offline · 1 queued").waitFor();
     await queue("Bob");
     await p.getByText("Offline · 2 queued").waitFor();
     const saved = await p.evaluate(() => JSON.stringify(sessionStorage));
@@ -65,7 +77,15 @@ export async function offlineDoor(browser: Browser) {
     p.on("request", (r) => {
       if (r.url().endsWith("/check")) sent.push(r.postDataJSON().qr);
     });
+    // A network interface can be up before the app is reachable.
+    await p.route("**/roster", (route) =>
+      route.fulfill({ status: 503, json: { error: "Unavailable" } }),
+    );
     await context.setOffline(false);
+    await p.getByText("Degraded · 2 queued").waitFor();
+    assert.equal(sent.length, 0);
+    await p.unroute("**/roster");
+    await p.getByText("Retry now").click();
     await p.getByText("Checked in 3 / 3").waitFor();
     await p.locator(".scan-log summary").click();
     await p
@@ -126,6 +146,8 @@ export async function offlineDoor(browser: Browser) {
       .waitFor();
     assert.equal(sent.length, 3);
     assert.equal(engine.roster(id, next.door).stats["Checked in"], 4);
+    await p.goto(base + "door/" + id);
+    await p.getByText(/Door access denied/).waitFor();
     await p.addInitScript(() =>
       Object.defineProperty(window, "sessionStorage", {
         get() {
@@ -134,9 +156,21 @@ export async function offlineDoor(browser: Browser) {
       }),
     );
     await p.goto("about:blank");
-    await p.goto(base + paths["Minimum door"]);
+    const standby = engine.create({
+      title: "Standby",
+      venue: "Studio",
+      fund: "Fund",
+      start: Date.now() + 3600000,
+      end: Date.now() + 7200000,
+      capacity: 2,
+      deposit: 1,
+    });
+    await p.goto(base + "door/" + standby.id + "/" + standby.door);
     await offline();
     await p.getByText("Offline · scans not saved").waitFor();
+    assert.ok(
+      await p.getByRole("button", { name: "Scan a ticket" }).isDisabled(),
+    );
     assert.deepEqual(errors, []);
   } finally {
     await p.close();

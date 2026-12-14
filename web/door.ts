@@ -69,7 +69,7 @@ export function useDoor(
   const [log, setLog] = useState<Outcome[]>([]);
   const retry = useRef(() => {});
   const feedback = useEffectEvent(report);
-  const warned = useRef<Scan | undefined>(undefined);
+  const warned = useRef(new WeakSet<Scan>());
   const online = () => disk || navigator.onLine;
 
   function enqueue(qr: string) {
@@ -90,7 +90,7 @@ export function useDoor(
       return;
     }
     if (!online() || network === "Degraded" || queue.scans.length > 1) {
-      warned.current = scan;
+      warned.current.add(scan);
       report({ ...scan, cue: "queued", ms: 0 });
     }
     retry.current();
@@ -212,8 +212,8 @@ export function useDoor(
         again = false;
         setNetwork(online() ? "Degraded" : "Offline");
         const scan = queue.scans[0];
-        if (scan && warned.current !== scan) {
-          warned.current = scan;
+        if (scan && !warned.current.has(scan)) {
+          warned.current.add(scan);
           feedback({ ...scan, cue: "queued", ms: 0 });
         }
       } finally {
