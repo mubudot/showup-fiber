@@ -28,3 +28,19 @@ Chrome verified the pinned v3 signer, the chain from sequence 1 to 2, the forfei
 The round-five CLI subsequently matched the sequence-2 commitment `87ad99c079c6a4493cad254f29ba283cbf8a71ce635bb976044f63d64aa63cdd` for public event ID `hNthA7QpqnklHcNR3ZsHj0pY5Q4xEokQ`. No anchor was posted. This is a local comparison against the original snapshot.
 
 The repository retains the [verification screen](screenshots/live-story.png) and hashes. The original snapshot contains payment preimages and signing metadata and is excluded. These observations cannot independently establish the beneficiary’s identity or the amount received. See [trust limits](../THREAT_MODEL.md).
+
+## Reproducible simulation · separate from the live event above
+
+Run `npm run story -- --mock` to regenerate this page and the [balance data](story/mock.json). The command preserves the dated testnet account above. It runs the event engine with a fixed clock and simulated Fiber, without a browser or a connection to nodes.
+
+| Simulated step | Fixture time (UTC) | Alice spendable | Bob spendable | Hub direct | Hub via Bottle |
+| --- | --- | --- | --- | --- | --- |
+| Opening balances | 10:00:00 | 500 | 500 | 500 | 500 |
+| Alice locks directly | 10:00:01 | 499 | 500 | 500 | 500 |
+| Bob locks via Bottle | 10:00:02 | 499 | 498.999 | 500 | 500 |
+| Alice checks in | 11:00:00 | 500 | 498.999 | 500 | 500 |
+| Bob forfeits at close | 12:00:00 | 500 | 498.999 | 500 | 501 |
+
+Balances are in CKB. Bob pays 0.001 CKB in simulated routing fees. The hub gains 1 CKB. The simulator supplies a matching payout receipt at zero fee without transferring funds, so the table ends at settlement.
+
+The pinned v3 verifier and CLI checked sequence 1 → 2, 1 forfeiture receipt and the payout preimage. Increasing the signed payout fee by one shannon caused verification to fail. Each run uses fresh signing material and discards the private database, invoices and signed snapshots.

@@ -60,7 +60,7 @@ Set a minimum to run a workshop. If too few seats are locked when it starts, Sho
 | No-show via Bottle | 1 / 0.001 | [Routed HTTP settlement](E2E.md) |
 | Engine stopped | 0 / 0 in one test | [Early ExpiryTooSoon](docs/FAILSAFE.md), 499 CKB restored while hub still read Received |
 
-The [live payout](docs/STORY.md) moved 1 CKB from the hub to Alice as the stand-in fund at zero fee. The app recorded the external payment.
+The [live payout](docs/STORY.md) moved 1 CKB from the hub to Alice as the stand-in fund at zero fee. Run `npm run story -- --mock` to regenerate the report with a separate simulated Bottle forfeit.
 
 ### Fiber RPC map
 

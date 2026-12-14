@@ -1,0 +1,56 @@
+{
+  "mode": "simulated",
+  "unit": "shannons",
+  "balances": [
+    {
+      "step": "Opening balances",
+      "utc": "2027-01-01T10:00:00.000Z",
+      "alice": 50000000000,
+      "bob": 50000000000,
+      "hubDirect": 50000000000,
+      "hubRouted": 50000000000
+    },
+    {
+      "step": "Alice locks directly",
+      "utc": "2027-01-01T10:00:01.000Z",
+      "alice": 49900000000,
+      "bob": 50000000000,
+      "hubDirect": 50000000000,
+      "hubRouted": 50000000000
+    },
+    {
+      "step": "Bob locks via Bottle",
+      "utc": "2027-01-01T10:00:02.000Z",
+      "alice": 49900000000,
+      "bob": 49899900000,
+      "hubDirect": 50000000000,
+      "hubRouted": 50000000000
+    },
+    {
+      "step": "Alice checks in",
+      "utc": "2027-01-01T11:00:00.000Z",
+      "alice": 50000000000,
+      "bob": 49899900000,
+      "hubDirect": 50000000000,
+      "hubRouted": 50000000000
+    },
+    {
+      "step": "Bob forfeits at close",
+      "utc": "2027-01-01T12:00:00.000Z",
+      "alice": 50000000000,
+      "bob": 49899900000,
+      "hubDirect": 50000000000,
+      "hubRouted": 50100000000
+    }
+  ],
+  "payerFees": 100000,
+  "receipts": 1,
+  "payoutRecord": {
+    "amount": 100000000,
+    "fee": 0
+  },
+  "sequence": [
+    1,
+    2
+  ]
+}

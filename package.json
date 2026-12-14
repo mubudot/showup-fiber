@@ -18,6 +18,7 @@
     "record": "npm run build && SHOWUP_MOCK_FIBER=1 node tests/record.ts",
     "screenshots": "npm run build && SHOWUP_MOCK_FIBER=1 node tests/screenshots.ts",
     "verify": "node tests/verify.ts",
+    "story": "node tests/story.ts",
     "build:disk": "node tests/build-disk.ts",
     "browser:disk": "npm run build:disk && node tests/disk.ts",
     "build:tour": "node tests/build-tour.ts",

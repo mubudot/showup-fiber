@@ -1,7 +1,15 @@
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import {
+  existsSync,
+  mkdtempSync,
+  rmSync,
+  readFileSync,
+  readdirSync,
+} from "node:fs";
 import { dirname, resolve } from "node:path";
 
 test("published documentation links and embedded media resolve locally", () => {
@@ -182,4 +190,38 @@ test("the downloadable tour is current, self-contained and clearly simulated", a
   assert.match(html, /Simulated Fiber.*Resets on reload/);
   assert.match(html, /default-src 'none'/);
   assert.doesNotMatch(html, /<(?:script|img|link) [^>]*(?:src|href)=/i);
+});
+
+test("the story CLI reproduces the report and shannon data with fresh ephemeral signers", (t) => {
+  const dir = mkdtempSync(tmpdir() + "/showup-report-");
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, [resolve("tests/story.ts"), ...args], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+  assert.equal(run("--live").status, 1);
+  assert.ok(!existsSync(resolve(dir, "docs")));
+  for (const args of [["--mock"], []]) {
+    const result = run(...args);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Simulated Fiber/);
+    for (const name of ["docs/STORY.md", "docs/story/mock.json"])
+      assert.equal(
+        readFileSync(resolve(dir, name), "utf8"),
+        readFileSync(name, "utf8"),
+      );
+  }
+  const data = JSON.parse(
+    readFileSync(resolve(dir, "docs/story/mock.json"), "utf8"),
+  );
+  assert.equal(data.mode, "simulated");
+  assert.deepEqual(data.sequence, [1, 2]);
+  assert.equal(data.payerFees, 100000);
+  assert.deepEqual(data.payoutRecord, { amount: 100000000, fee: 0 });
+  assert.equal(data.balances.at(-1).bob, 49899900000);
+  assert.doesNotMatch(
+    JSON.stringify(data),
+    /preimage|publicKey|payment_hash|invoice|signature/,
+  );
 });
