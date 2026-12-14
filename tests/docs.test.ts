@@ -147,3 +147,11 @@ test("live round trip separates the simulated camera and independent hub payment
   assert.equal(new Set(story.match(/0x[0-9a-f]{64}/g)).size, 3);
   assert.ok(readFileSync("docs/screenshots/live-story.png").length > 0);
 });
+
+test("the downloadable tour is current, self-contained and clearly simulated", async () => {
+  const html = readFileSync("docs/showup.html", "utf8");
+  assert.equal(html, await (await import("./build-tour.ts")).tour());
+  assert.match(html, /Simulated Fiber.*Resets on reload/);
+  assert.match(html, /default-src 'none'/);
+  assert.doesNotMatch(html, /<(?:script|img|link) [^>]*(?:src|href)=/i);
+});
