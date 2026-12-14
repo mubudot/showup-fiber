@@ -164,12 +164,16 @@ function Payment({
       {mode === "Demo wallet" ? (
         <>
           <small>Custodial testnet wallets · shared funds</small>
-          {t.wallet ? (
-            <p role="status">
+          {t.fail_reason && (
+            <p role="alert">
+              {t.fail_reason}{" "}
               {t.failed
-                ? "Could not verify payment. Check the node before trying another method."
-                : "Waiting for the hub to receive your deposit…"}
+                ? "Retry or switch wallets."
+                : "Checking payment status…"}
             </p>
+          )}
+          {t.wallet && !t.failed ? (
+            <p role="status">Waiting for the hub to receive your deposit…</p>
           ) : (
             <div className="buttons">
               <button disabled={busy} onClick={() => pay("alice")}>

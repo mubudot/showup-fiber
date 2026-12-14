@@ -406,3 +406,47 @@ test("ledger hides chronology and distinguishes unpaid cancellation, withdrawal 
     ledger.map((r) => r.status === "Refunded"),
   );
 });
+
+test("demo failures surface the route error and allow a single concurrent switch only after verification", async (t) => {
+  const { engine: e, ticket, states } = setup(t);
+  const invoice = await e.confirm(ticket);
+  const rpc = e.rpc;
+  const sent: string[] = [];
+  let prior = "Inflight";
+  e.rpc = async (node, method, args) => {
+    if (method === "send_payment") {
+      sent.push(node);
+      if (node === "bob") throw Error("No path found for private details");
+      return { status: "Inflight" };
+    }
+    if (method === "get_payment") return { status: prior };
+    return rpc(node, method, args);
+  };
+  const first = await e.pay(ticket, "bob");
+  assert.equal(first.fail_reason, "No path found.");
+  await e.sweep();
+  await e.pay(ticket, "alice");
+  assert.deepEqual(sent, ["bob"]);
+  prior = "Unknown";
+  await e.sweep();
+  assert.equal(e.ticket(ticket).failed, 1);
+  states.set(invoice.payment_hash!, "Received");
+  await assert.rejects(e.pay(ticket, "alice"), /unavailable/);
+  states.set(invoice.payment_hash!, "Open");
+  await Promise.all([e.pay(ticket, "alice"), e.pay(ticket, "alice")]);
+  assert.deepEqual(sent, ["bob", "alice"]);
+  assert.equal(e.ticket(ticket).failed, 0);
+  assert.equal(e.ticket(ticket).fail_reason, null);
+});
+test("asynchronous payer failure reports its cause", async (t) => {
+  const { engine: e, ticket } = setup(t);
+  await e.confirm(ticket);
+  const rpc = e.rpc;
+  e.rpc = async (n, m, a) =>
+    m === "get_payment"
+      ? { status: "Failed", failed_error: "Insufficient balance" }
+      : rpc(n, m, a);
+  await e.pay(ticket, "alice");
+  await e.sweep();
+  assert.equal(e.ticket(ticket).fail_reason, "Insufficient channel balance.");
+});

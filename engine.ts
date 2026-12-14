@@ -10,6 +10,7 @@ import {
   ckb,
   hex,
   MissingInvoice,
+  paymentError,
   rpc,
   type Rpc,
   type Wallet,
@@ -89,6 +90,7 @@ type Row = {
   finished: number | null;
   wallet: Wallet | null;
   failed: number;
+  fail_reason: string | null;
   sent: number;
   received: number | null;
   withdrawn: number;
@@ -137,6 +139,7 @@ export class Engine {
         addColumn("sent", "INTEGER DEFAULT 0");
         this.db.exec("UPDATE tickets SET sent=1 WHERE status='Settling'");
       }
+      addColumn("fail_reason", "TEXT");
       addColumn("received", "INTEGER");
       addColumn("withdrawn", "INTEGER DEFAULT 0");
       this.db.exec(
@@ -344,18 +347,47 @@ export class Engine {
       "Unknown demo wallet.",
       400,
     );
-    if (row.wallet || row.locked) return this.ticket(ticket);
-    requireThat(
-      row.status === "Open" && this.now() < this.event(row.event).start,
-      "Invoice unavailable.",
-    );
-    // Persist before send. Never auto-replay a possibly accepted payment.
-    this.db.prepare("UPDATE tickets SET wallet=? WHERE id=?").run(wallet, id);
+    if (this.sending.has(id) || row.locked || (row.wallet && !row.failed))
+      return this.ticket(ticket);
     this.sending.add(id);
     try {
-      await this.rpc(wallet, "send_payment", { invoice: row.invoice });
-    } catch {
-      this.db.prepare("UPDATE tickets SET failed=1 WHERE id=?").run(id);
+      requireThat(row.status === "Open", "Invoice unavailable.");
+      const params = { payment_hash: row.payment_hash };
+      if (row.wallet) {
+        const prior = await this.rpc(row.wallet, "get_payment", params);
+        requireThat(
+          ["Failed", "Unknown"].includes(prior.status),
+          "Previous payment is still pending.",
+        );
+      }
+      const hub = await this.rpc("hub", "get_invoice", params);
+      const current = this.row(id);
+      const event = this.event(current.event);
+      requireThat(
+        hub.status === "Open" &&
+          current.status === "Open" &&
+          this.now() < event.start &&
+          event.count < event.capacity,
+        "Invoice or seat unavailable.",
+      );
+      // Persist before send. Never auto-replay a possibly accepted payment.
+      this.db
+        .prepare(
+          "UPDATE tickets SET wallet=?,failed=0,fail_reason=NULL WHERE id=?",
+        )
+        .run(wallet, id);
+      try {
+        const sent = await this.rpc(wallet, "send_payment", {
+          invoice: row.invoice,
+        });
+        if (sent.status === "Failed") throw Error(sent.failed_error);
+      } catch (err) {
+        // A transport failure can hide a successful send. Only the watcher
+        // enables retry, after checking the payer and the open invoice.
+        this.db
+          .prepare("UPDATE tickets SET fail_reason=? WHERE id=?")
+          .run(paymentError(err), id);
+      }
     } finally {
       this.sending.delete(id);
     }
@@ -556,7 +588,19 @@ export class Engine {
       if (status === "Open" && r.wallet && !r.failed && !this.sending.has(id)) {
         const result = await this.rpc(r.wallet, "get_payment", params);
         if (result.status === "Failed" || result.status === "Unknown")
-          this.db.prepare("UPDATE tickets SET failed=1 WHERE id=?").run(id);
+          this.db
+            .prepare(
+              "UPDATE tickets SET failed=1,fail_reason=COALESCE(fail_reason,?) WHERE id=? AND status='Open' AND wallet=?",
+            )
+            .run(
+              result.failed_error
+                ? paymentError(result.failed_error)
+                : result.status === "Unknown"
+                  ? "No payment session found."
+                  : "Payment failed.",
+              id,
+              r.wallet,
+            );
       }
       return;
     }
