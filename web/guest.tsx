@@ -342,7 +342,12 @@ export function Pass({
         {error}
         <div className="buttons">
           <CopyButton text={location.href} label="Save private link" />
-          <a className="sub" href={link("event/" + e.id)}>
+          <a
+            className="sub"
+            href={link("event/" + e.id)}
+            target="_blank"
+            rel="noopener"
+          >
             Public ledger
           </a>
         </div>

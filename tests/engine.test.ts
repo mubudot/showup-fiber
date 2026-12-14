@@ -450,3 +450,20 @@ test("asynchronous payer failure reports its cause", async (t) => {
   await e.sweep();
   assert.equal(e.ticket(ticket).fail_reason, "Insufficient channel balance.");
 });
+
+test("door staff can admit but cannot manage, close, or scan another event", async (t) => {
+  const { engine: e, id, owner, lock, advance, input, restart } = setup(t);
+  const door = e.roster(id, owner, true).door!;
+  assert.notEqual(owner, door);
+  assert.ok(!JSON.stringify(e.event(id)).includes(door));
+  assert.equal(e.roster(id, door).door, undefined);
+  assert.throws(() => e.roster(id, door, true));
+  assert.throws(() => e.roster(e.create(input).id, door));
+  const qr = await lock();
+  const next = restart();
+  advance(2);
+  assert.throws(() => next.close(id, door), /organiser/);
+  assert.equal(next.check(id, door, qr).duplicate, false);
+  assert.equal(next.check(id, door, qr).duplicate, true);
+  next.close(id, owner);
+});

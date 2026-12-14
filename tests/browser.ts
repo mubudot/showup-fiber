@@ -61,10 +61,13 @@ try {
   const svg = await qr.evaluate((el) =>
     new XMLSerializer().serializeToString(el),
   );
-  await host.getByText("Door scanner").click();
-  await host.getByLabel("Find a guest").fill("Guest");
-  await host.getByRole("button", { name: "Check in" }).waitFor();
-  await host.evaluate(async (svg) => {
+  const door = await page();
+  const scanner = await host.getByText("Door scanner").getAttribute("href");
+  assert.ok(scanner && !scanner.includes(host.url().split("/").pop()!));
+  await door.goto(scanner);
+  await door.getByLabel("Find a guest").fill("Guest");
+  await door.getByRole("button", { name: "Check in" }).waitFor();
+  await door.evaluate(async (svg) => {
     // Rasterise the actual ticket SVG without any network request.
     const el = new DOMParser().parseFromString(
       svg,
@@ -88,20 +91,23 @@ try {
       return stream;
     };
   }, svg);
-  await host.getByRole("button", { name: "Scan a ticket" }).click();
-  await host
+  await door.getByRole("button", { name: "Scan a ticket" }).click();
+  await door
     .getByText(/Refunded in/)
     .waitFor()
     .catch(async (err) => {
       console.log(
         "Camera state",
-        await host.evaluate(() => document.querySelector("video")?.readyState),
+        await door.evaluate(() => document.querySelector("video")?.readyState),
         errors,
       );
       throw err;
     });
   await guest.getByText("Refunded", { exact: true }).first().waitFor();
-  await fits(host);
+  await fits(door);
+  await door.getByText(/Already checked in/).waitFor();
+  assert.ok(await door.locator("video").isVisible());
+  await door.getByText("Stop camera").click();
   await host.getByText("Node panel").click();
   await host.getByText("cancel_invoice", { exact: true }).first().waitFor();
   await fits(host);

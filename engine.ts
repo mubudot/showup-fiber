@@ -3,6 +3,8 @@ import {
   createCipheriv,
   createDecipheriv,
   createHash,
+  createHmac,
+  timingSafeEqual,
   randomBytes,
 } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -112,6 +114,7 @@ export class Engine {
       writeFileSync(keyfile, randomBytes(32), { mode: 0o600, flag: "wx" });
     }
     this.key = readFileSync(keyfile);
+    if (this.key.length !== 32) throw Error("Invalid engine key length");
     this.rpc = call;
     this.now = now;
     this.db = new DatabaseSync(dir + "/events.sqlite");
@@ -214,7 +217,26 @@ export class Engine {
         label(input.fund, 80),
         window,
       );
-    return { id, owner };
+    return { id, owner, door: this.doorToken(id) };
+  }
+  // Domain separation gives existing events a stable, independent credential too.
+  private doorToken(id: string) {
+    return createHmac("sha256", this.key)
+      .update("showup:door:" + id)
+      .digest()
+      .subarray(0, 24)
+      .toString("base64url");
+  }
+  private doorEvent(id: string, auth: string) {
+    return this.event(
+      id,
+      timingSafeEqual(
+        Buffer.from(digest(auth)),
+        Buffer.from(digest(this.doorToken(id))),
+      )
+        ? undefined
+        : auth,
+    );
   }
   event(id: string, owner?: string) {
     const e = this.db.prepare("SELECT * FROM events WHERE id=?").get(id) as
@@ -223,7 +245,7 @@ export class Engine {
     const { owner: hash, ...data } = e;
     if (owner !== undefined)
       requireThat(
-        hash === digest(owner),
+        timingSafeEqual(Buffer.from(hash), Buffer.from(digest(owner))),
         "Use your private organiser link.",
         403,
       );
@@ -250,8 +272,8 @@ export class Engine {
       .all(id) as { payment_hash: string; status: Status; checked: number }[];
     return rows.map((r) => ({ ...r, checked: Boolean(r.checked) }));
   }
-  roster(id: string, owner: string) {
-    const event = this.event(id, owner);
+  roster(id: string, auth: string, manage = false) {
+    const event = manage ? this.event(id, auth) : this.doorEvent(id, auth);
     const guests = this.db
       .prepare(
         "SELECT name,qr,status,checked,locked,finished,withdrawn FROM tickets WHERE event=? ORDER BY rowid",
@@ -260,7 +282,12 @@ export class Engine {
       Row,
       "name" | "qr" | "status" | "checked" | "locked" | "finished" | "withdrawn"
     >[];
-    return { event, guests, ledger: this.ledger(id) };
+    return {
+      event,
+      guests,
+      ledger: this.ledger(id),
+      door: manage ? this.doorToken(id) : undefined,
+    };
   }
   register(event: string, name: unknown) {
     const e = this.event(event);
@@ -411,14 +438,23 @@ export class Engine {
     } else this.finish(id, "Withdrawn");
     return this.ticket(ticket);
   }
-  check(id: string, owner: string, qr: unknown) {
-    const e = this.event(id, owner);
+  check(id: string, auth: string, qr: unknown) {
+    const e = this.doorEvent(id, auth);
     requireThat(typeof qr === "string", "Scan a ShowUp ticket.", 400);
+    requireThat(
+      !qr.startsWith("fibt1") || qr.length === 32,
+      "Payment invoice. Scan the door ticket instead.",
+      400,
+    );
     const r = this.db
       .prepare("SELECT * FROM tickets WHERE event=? AND qr=?")
       .get(id, qr) as Row | undefined;
     requireThat(r, "Ticket does not match this event.", 404);
     if (r.checked) return { checked: r.checked, duplicate: true };
+    requireThat(
+      !["Issuing", "Open"].includes(r.status),
+      "Deposit unconfirmed. Wait for the door QR and scan again.",
+    );
     requireThat(
       !e.closed && r.status === "Locked" && this.now() < r.deadline!,
       "No active hold for this ticket.",

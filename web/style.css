@@ -758,3 +758,23 @@ dialog::backdrop {
     font-size: 14px;
   }
 }
+.scan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 16px;
+  border-radius: 12px;
+  font-weight: 700;
+}
+.duplicate {
+  color: #734304;
+  background: #fff1c6;
+}
+.failure {
+  background: #ffe2da;
+}
+.failure p {
+  margin: 0;
+}

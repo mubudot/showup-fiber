@@ -28,6 +28,7 @@ async function api(engine: Engine, req: IncomingMessage, path: string) {
     if (resource === "events" && id) {
       if (!action) return engine.event(id);
       if (action === "ledger") return engine.ledger(id);
+      if (action === "manage") return engine.roster(id, auth, true);
       if (action === "roster") return engine.roster(id, auth);
     }
     if (path === "/api/ticket") return engine.ticket(auth);

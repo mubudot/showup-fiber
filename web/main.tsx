@@ -202,7 +202,11 @@ function Page({ route }: { route: string }) {
     );
   if (page === "manage" || page === "door")
     return (
-      <Live<Roster> path={"events/" + id + "/roster"} auth={key} delay={800}>
+      <Live<Roster>
+        path={"events/" + id + (page === "door" ? "/roster" : "/manage")}
+        auth={key}
+        delay={800}
+      >
         {(data, refresh) =>
           page === "door" ? (
             <Door data={data} auth={key} refresh={refresh} />

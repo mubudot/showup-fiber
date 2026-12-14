@@ -1,5 +1,11 @@
 import { useState, useEffect, useRef } from "react";
-import { Camera, CheckCircle2, ScanLine, ArrowLeft, Radio } from "lucide-react";
+import {
+  Camera,
+  CheckCircle2,
+  ScanLine,
+  AlertCircle,
+  Radio,
+} from "lucide-react";
 import jsQR from "jsqr";
 import type { panel } from "../fiber.ts";
 import {
@@ -17,7 +23,7 @@ import {
 
 type Props = { data: Roster; auth: string; refresh: () => void };
 export function Dashboard({
-  data: { event: e, guests, ledger },
+  data: { event: e, guests, ledger, door },
   auth,
   refresh,
 }: Props) {
@@ -37,6 +43,7 @@ export function Dashboard({
     Expired: guests.filter((g) => g.status === "Expired").length,
     Forfeited: guests.filter((g) => g.status === "Forfeited").length,
   };
+  const scanner = link("door/" + e.id + "/" + door);
   const url = link("event/" + e.id);
   return (
     <>
@@ -49,17 +56,19 @@ export function Dashboard({
         </p>
       </Heading>
       <div className="buttons">
-        <a className="button" href={"#door/" + e.id + "/" + auth}>
+        <a className="button" href={scanner} target="_blank" rel="noopener">
           <ScanLine /> Door scanner
         </a>
+        <CopyButton text={scanner} label="Copy door link" />
         <CopyButton text={url} label="Copy RSVP link" />
-        <a className="sub" href={url}>
+        <a className="sub" href={url} target="_blank" rel="noopener">
           RSVP page
         </a>
         <CopyButton text={location.href} label="Private dashboard link" />
       </div>
       <p className="hint">
-        Save your private dashboard link. Only share the RSVP link.
+        Save your private dashboard link. Share the door link only with staff
+        and the RSVP link with guests.
       </p>
       <div className="stats">
         {Object.entries(stats).map(([name, value]) => (
@@ -147,10 +156,7 @@ function CameraView({
           canvas.width,
           canvas.height,
         );
-        if (code) {
-          callback.current(code.data);
-          return;
-        }
+        if (code) callback.current(code.data);
       }
       timer = window.setTimeout(read, 150);
     }
@@ -198,47 +204,61 @@ function CameraView({
   );
 }
 export function Door({ data: { event: e, guests }, auth, refresh }: Props) {
-  const [query, set] = useState(""),
-    [camera, start] = useState(false),
-    [last, select] = useState(""),
-    [duplicate, repeat] = useState(false);
+  const [query, setQuery] = useState(""),
+    [camera, setCamera] = useState(false),
+    [last, setLast] = useState(""),
+    [duplicate, setDuplicate] = useState(false);
+  const recent = useRef(new Map<string, number>());
+  const pending = useRef(false);
   const { run, error, busy } = useAction();
   const guest = guests.find((g) => g.qr === last);
   function check(qr: string) {
-    start(false);
-    select(qr);
-    repeat(false);
+    const now = Date.now();
+    if (pending.current || (recent.current.get(qr) ?? 0) > now) return;
+    for (const [key, until] of recent.current)
+      if (until <= now) recent.current.delete(key);
+    recent.current.set(qr, now + 2000);
+    pending.current = true;
+    setLast("");
     run(async () => {
-      const response = await api("events/" + e.id + "/check", auth, { qr });
-      repeat(response.duplicate);
-      refresh();
+      try {
+        const response = await api("events/" + e.id + "/check", auth, { qr });
+        setDuplicate(response.duplicate);
+        setLast(qr);
+        refresh();
+        navigator.vibrate?.(response.duplicate ? [50, 60, 50] : 80);
+      } finally {
+        pending.current = false;
+      }
     });
   }
   return (
     <section className="narrow stack">
-      <a href={"#manage/" + e.id + "/" + auth}>
-        <ArrowLeft /> Dashboard
-      </a>
       <Heading tag="Door scanner" title={e.title} />
       {e.closed ? (
         <p>Check-in has ended.</p>
       ) : camera ? (
-        <CameraView scan={check} stop={() => start(false)} />
+        <CameraView scan={check} stop={() => setCamera(false)} />
       ) : (
         <button
           disabled={busy}
           onClick={() => {
-            start(true);
-            select("");
+            setCamera(true);
+            setLast("");
           }}
         >
           <Camera /> Scan a ticket
         </button>
       )}
-      {error ||
-        (guest && (
-          <div role="status" className="success">
-            <CheckCircle2 />
+      {error ? (
+        <div className="scan failure">{error}</div>
+      ) : (
+        guest && (
+          <div
+            role="status"
+            className={duplicate ? "scan duplicate" : "scan success"}
+          >
+            {duplicate ? <AlertCircle /> : <CheckCircle2 />}
             <b>{guest.name}</b> {duplicate ? "Already checked in · " : ""}
             {guest.status === "Refunded" && guest.checked
               ? "Refunded in " + (guest.finished! - guest.checked) + " ms"
@@ -246,7 +266,8 @@ export function Door({ data: { event: e, guests }, auth, refresh }: Props) {
                 ? "Checked in · " + guest.status
                 : "Ticket read · verifying…"}
           </div>
-        ))}
+        )
+      )}
       <search>
         <label>
           Find a guest
@@ -254,7 +275,7 @@ export function Door({ data: { event: e, guests }, auth, refresh }: Props) {
             type="search"
             placeholder="Search by alias"
             value={query}
-            onChange={(e) => set(e.target.value)}
+            onChange={(e) => setQuery(e.target.value)}
           />
         </label>
       </search>
