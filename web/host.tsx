@@ -186,8 +186,9 @@ export function Dashboard({
             Checked in · {stats["Checked in"]} / {e.count}
           </h2>
           <small>
-            {stats["Door refunds"]} door refunds · {stats["Withdrawal refunds"]}{" "}
-            withdrawal refunds · {stats["Other refunds"]} other refunds
+            Released at door {stats["Door refunds"]} · Withdrawals{" "}
+            {stats["Withdrawal refunds"]} · Other releases{" "}
+            {stats["Other refunds"]}
           </small>
         </div>
         <div>

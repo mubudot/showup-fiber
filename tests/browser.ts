@@ -158,7 +158,22 @@ try {
       ctx.fillStyle = path.getAttribute("fill")!;
       ctx.fill(new Path2D(path.getAttribute("d")!));
     }
+    // Track stream reuse and exercise wake lock release even in headless Chrome.
+    const state = document.body.dataset;
+    Object.defineProperty(navigator, "wakeLock", {
+      value: {
+        request: async () => {
+          state.lock = "held";
+          return {
+            release: async () => {
+              state.lock = "released";
+            },
+          };
+        },
+      },
+    });
     navigator.mediaDevices.getUserMedia = async () => {
+      state.streams = String(Number(state.streams ?? 0) + 1);
       const stream = canvas.captureStream(10);
       setInterval(() => {
         ctx.fillStyle = "#fff";
@@ -192,7 +207,10 @@ try {
     .waitFor();
   assert.equal(await door.locator(".entry").count(), 0);
   assert.ok(await door.locator("video").isVisible());
+  assert.equal(await door.locator("body").getAttribute("data-streams"), "1");
+  assert.equal(await door.locator("body").getAttribute("data-lock"), "held");
   await door.getByText("Stop camera").click();
+  await door.waitForFunction(() => document.body.dataset.lock === "released");
   await host.getByText("Guest list · 0 / 1").waitFor();
   await host.getByLabel("Ticket status").selectOption("Checked in");
   await host.getByText("Guest list · 1 / 1").waitFor();

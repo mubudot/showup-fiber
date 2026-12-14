@@ -181,7 +181,11 @@ function Payment({
   const simulated = network === "Simulated Fiber";
   function duration(wallet: "alice" | "bob") {
     const minutes = Math.ceil(expiryLimit(t.delta, wallet) / 60000);
-    return Math.floor(minutes / 60) + " h " + (minutes % 60) + " min";
+    return (
+      Math.floor(minutes / 60) +
+      " h" +
+      (minutes % 60 ? " " + (minutes % 60) + " min" : "")
+    );
   }
   return (
     <div className="card stack">
@@ -194,8 +198,8 @@ function Payment({
           routing fees.
         </p>
         <p>
-          Demo wallets cap the fee at 0.01 CKB. Both testnet routes cost zero on
-          cancellation. Other wallets set their own fees.
+          Demo wallets cap routing fees at 0.01 CKB. In our testnet runs, both
+          cancellations cost zero. Other wallets set their own fees.
         </p>
         <small>
           Maximum demo lock from payment · Alice {duration("alice")} · Bob{" "}

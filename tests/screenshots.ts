@@ -67,6 +67,7 @@ try {
   await page.getByText("RSVP for free").click();
   await page.getByText("Get deposit invoice").click();
   await page.getByText("Alice · direct").waitFor();
+  await page.setViewportSize({ ...desktop, height: 1130 });
   await shot("lock");
   // A fixed dummy QR only in this disposable screenshot database.
   engine.db
@@ -95,7 +96,7 @@ try {
   engine.close(id, owner);
   await engine.sweep();
   await page.clock.setFixedTime(now);
-  await page.setViewportSize(desktop);
+  await page.setViewportSize({ ...desktop, height: 1200 });
   await page.goto(base + "manage/" + id + "/" + owner);
   await page.getByText("Closed", { exact: true }).waitFor();
   await shot("dashboard");
