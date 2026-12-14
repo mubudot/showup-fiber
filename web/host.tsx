@@ -70,8 +70,8 @@ export function Dashboard({
           </p>
           {!e.closed && (
             <small>
-              Close from {when(e.end)}. Scans stay open until then and until you
-              close.
+              Close from {when(e.end)}. Late arrivals can check in until you
+              close or their hold expires.
             </small>
           )}
         </div>

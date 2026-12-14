@@ -1,0 +1,125 @@
+// Real Alice hold, with the rendered ticket fed back as a camera frame.
+import { chromium, type Page } from "playwright-core";
+import { once } from "node:events";
+import { tmpdir } from "node:os";
+import { mkdtempSync, rmSync } from "node:fs";
+import assert from "node:assert/strict";
+import { Engine } from "../engine.ts";
+import { app } from "../server.ts";
+import { rpc } from "../fiber.ts";
+
+const browser = await chromium.launch({ channel: "chrome" });
+const dir = mkdtempSync(tmpdir() + "/showup-browser-");
+const engine = new Engine(dir);
+const server = app(engine).listen(0, "localhost");
+await once(server, "listening");
+const address = server.address();
+assert.ok(address && typeof address === "object");
+const origin = "http://localhost:" + address.port;
+const errors: string[] = [];
+async function page() {
+  const p = await browser.newPage({ viewport: { width: 390, height: 830 } });
+  p.setDefaultTimeout(12000);
+  p.on("pageerror", (e) => errors.push(e.name));
+  return p;
+}
+async function fits(p: Page) {
+  assert.ok(
+    await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    "Horizontal overflow",
+  );
+}
+try {
+  const host = await page();
+  await host.goto(origin);
+  await host.getByLabel("Event name").fill("Fiber Builders Night");
+  await host.getByLabel("Venue or meeting place").fill("Studio");
+  await host.getByLabel("Deposit per guest").fill("1");
+  await fits(host);
+  await host.getByRole("button", { name: "Create event" }).click();
+  const url = await host.getByText("RSVP page").getAttribute("href");
+  await fits(host);
+  const guest = await page();
+  await guest.goto(url!);
+  await guest.getByLabel("Door alias").fill("Guest");
+  await fits(guest);
+  await guest.getByRole("button", { name: "RSVP for free" }).click();
+  await guest.getByText("Get deposit invoice").click();
+  await guest.getByRole("button", { name: "Fiber node" }).click();
+  const invoice = await guest.getByLabel("Testnet invoice").inputValue();
+  assert.ok(invoice.length > 200);
+  assert.equal(
+    await guest.getByLabel("fnn-cli command").inputValue(),
+    "fnn-cli payment send_payment --invoice " + invoice,
+  );
+  await fits(guest);
+  await guest.getByText("Demo wallet", { exact: true }).click();
+  await guest.getByText("Alice · direct").click();
+  const qr = guest.locator(".admit svg");
+  await qr.waitFor();
+  await fits(guest);
+  const svg = await qr.evaluate((el) =>
+    new XMLSerializer().serializeToString(el),
+  );
+  await host.getByText("Door scanner").click();
+  await host.getByLabel("Find a guest").fill("Guest");
+  await host.getByRole("button", { name: "Check in" }).waitFor();
+  await host.evaluate(async (svg) => {
+    // Rasterise the actual ticket SVG without any network request.
+    const el = new DOMParser().parseFromString(
+      svg,
+      "image/svg+xml",
+    ).documentElement;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 480;
+    const ctx = canvas.getContext("2d")!;
+    const n = Number(el.getAttribute("viewBox")!.split(" ")[2]);
+    ctx.scale(480 / n, 480 / n);
+    for (const path of el.querySelectorAll("path")) {
+      ctx.fillStyle = path.getAttribute("fill")!;
+      ctx.fill(new Path2D(path.getAttribute("d")!));
+    }
+    navigator.mediaDevices.getUserMedia = async () => {
+      const stream = canvas.captureStream(10);
+      setInterval(() => {
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, 1, 1);
+      }, 100);
+      return stream;
+    };
+  }, svg);
+  await host.getByRole("button", { name: "Scan a ticket" }).click();
+  await host
+    .getByText(/Refunded in/)
+    .waitFor()
+    .catch(async (err) => {
+      console.log(
+        "Camera state",
+        await host.evaluate(() => document.querySelector("video")?.readyState),
+        errors,
+      );
+      throw err;
+    });
+  await guest.getByText("Refunded", { exact: true }).first().waitFor();
+  await fits(host);
+  await host.getByText("Node panel").click();
+  await host.getByText("cancel_invoice", { exact: true }).first().waitFor();
+  await fits(host);
+  assert.deepEqual(errors, []);
+  console.log(
+    "Six mobile screens, CLI, door QR decode and real direct refund passed.",
+  );
+} finally {
+  await browser.close();
+  for (const row of engine.db
+    .prepare("SELECT payment_hash FROM tickets WHERE secret IS NOT NULL")
+    .all()) {
+    const params = { payment_hash: row.payment_hash };
+    const result = await rpc("hub", "get_invoice", params);
+    if (["Open", "Received"].includes(result.status))
+      await rpc("hub", "cancel_invoice", params);
+  }
+  server.close();
+  await once(server, "close");
+  rmSync(dir, { recursive: true, force: true });
+}

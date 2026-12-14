@@ -212,3 +212,32 @@ test("expired, unpaid and free reservations cannot be forfeited", async (t) => {
   assert.equal(e.ticket(b.ticket).status, "Withdrawn");
   assert.ok(!calls.includes("settle_invoice"));
 });
+
+test("withdrawal of a locked ticket frees capacity and a private link cannot be scanned", async (t) => {
+  const { engine: e, id, ticket, lock, owner } = setup(t);
+  await lock();
+  e.register(id, "second");
+  e.withdraw(ticket);
+  await e.sweep();
+  assert.equal(e.event(id).count, 1);
+  const next = e.register(id, "replacement");
+  assert.equal(e.event(id).count, 2);
+  assert.throws(() => e.check(id, owner, next.ticket));
+});
+test("a concurrent send is never replayed or marked failed by an early poll", async (t) => {
+  const { engine: e, ticket, calls } = setup(t);
+  await e.confirm(ticket);
+  await Promise.all([e.pay(ticket, "alice"), e.sweep(), e.pay(ticket, "bob")]);
+  assert.equal(calls.filter((m) => m === "send_payment").length, 1);
+  assert.equal(e.ticket(ticket).wallet, "alice");
+});
+test("a late close never releases a preimage after expiry", async (t) => {
+  const { engine: e, lock, id, owner, advance, ticket, calls } = setup(t);
+  await lock();
+  advance(2);
+  e.close(id, owner);
+  advance(3);
+  await e.sweep();
+  assert.equal(e.ticket(ticket).status, "Refunded");
+  assert.ok(!calls.includes("settle_invoice"));
+});

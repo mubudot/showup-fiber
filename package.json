@@ -10,7 +10,8 @@
     "start": "npm run build && node server.ts",
     "check": "tsc --noEmit",
     "test": "node --test tests/*.test.ts",
-    "e2e": "node tests/e2e.ts"
+    "e2e": "node tests/e2e.ts",
+    "browser": "npm run build && node tests/browser.ts"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "5.3.1",

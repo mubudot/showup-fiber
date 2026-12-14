@@ -10,3 +10,7 @@ nodes/
 *.log
 coverage/
 test-results/
+keys/
+node-data/
+*.secret
+*.keystore

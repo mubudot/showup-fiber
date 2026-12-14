@@ -95,6 +95,7 @@ export class Engine {
   rpc: Rpc;
   now: () => number;
   jobs = new Map<string, Promise<void>>();
+  sending = new Set<string>();
   constructor(dir = "data", call: Rpc = rpc, now = Date.now) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const keyfile = dir + "/engine.key";
@@ -198,7 +199,7 @@ export class Engine {
       );
     const { count } = this.db
       .prepare(
-        "SELECT COUNT(*) count FROM tickets WHERE event=? AND status NOT IN ('Withdrawn','Expired')",
+        "SELECT COUNT(*) count FROM tickets WHERE event=? AND status NOT IN ('Withdrawn','Expired') AND NOT (status='Refunded' AND checked IS NULL)",
       )
       .get(id)!;
     return { ...data, count: Number(count) };
@@ -311,10 +312,13 @@ export class Engine {
     );
     // Persist before send. Never auto-replay a possibly accepted payment.
     this.db.prepare("UPDATE tickets SET wallet=? WHERE id=?").run(wallet, id);
+    this.sending.add(id);
     try {
       await this.rpc(wallet, "send_payment", { invoice: row.invoice });
     } catch {
       this.db.prepare("UPDATE tickets SET failed=1 WHERE id=?").run(id);
+    } finally {
+      this.sending.delete(id);
     }
     return this.ticket(ticket);
   }
@@ -471,9 +475,9 @@ export class Engine {
       this.db
         .prepare("UPDATE tickets SET status=? WHERE id=?")
         .run(status === "Received" ? "Locked" : "Open", id);
-      if (status === "Open" && r.wallet && !r.failed) {
+      if (status === "Open" && r.wallet && !r.failed && !this.sending.has(id)) {
         const result = await this.rpc(r.wallet, "get_payment", params);
-        if (result.status === "Failed")
+        if (result.status === "Failed" || result.status === "Unknown")
           this.db.prepare("UPDATE tickets SET failed=1 WHERE id=?").run(id);
       }
       return;

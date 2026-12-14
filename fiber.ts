@@ -39,6 +39,11 @@ async function call(
   if (error) {
     if (method === "get_invoice" && error.message === "invoice not found")
       throw new MissingInvoice();
+    if (
+      method === "get_payment" &&
+      error.message.includes("Payment session not found")
+    )
+      return { status: "Unknown" };
     throw new Error("Fiber rejected " + method);
   }
   return result;
