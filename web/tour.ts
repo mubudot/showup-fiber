@@ -97,7 +97,12 @@ async function snapshot(w: Workshop) {
     event: w.id,
     seq: (old?.payload.seq ?? 0) + 1,
     prev: old ? await headHash(old) : null,
-    generated_at: Date.now(),
+    generated_at: Math.max(
+      Date.now(),
+      w.closed ?? 0,
+      w.payout?.recorded_at ?? 0,
+      old?.payload.generated_at ?? 0,
+    ),
     closed: w.closed,
     deposit: 1,
     fund: "Workshop fund",
@@ -275,7 +280,7 @@ async function act(action: string) {
         amount,
         fee: 0,
         payment_preimage,
-        recorded_at: Date.now(),
+        recorded_at: Math.max(Date.now(), current.closed),
       };
     } else if (cmd === "verify" || cmd === "download") {
       const head = await snapshot(current);

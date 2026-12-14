@@ -58,6 +58,7 @@ try {
     await click("Advance to event end");
     await click("Close event");
     await page.getByText(/0.001 CKB payer fee/).waitFor();
+    await page.clock.setFixedTime(first.payload.generated_at - 60000);
     await click("Record payout");
     await click("Verify ledger signature");
     await page.getByText(/Payout preimage verified/).waitFor();
