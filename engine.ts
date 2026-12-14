@@ -187,7 +187,11 @@ export class Engine {
       // Legacy Settling rows may already have released their preimages.
       if (!columns.some((c) => c.name === "sent")) {
         addColumn("sent", "INTEGER DEFAULT 0");
-        this.db.exec("UPDATE tickets SET sent=1 WHERE status='Settling'");
+        this.db.exec(`
+          UPDATE tickets SET sent=1,secret=NULL WHERE status='Settling';
+          UPDATE tickets SET status='Refunding',secret=NULL
+          WHERE status='Locked' AND locked >= (SELECT start FROM events WHERE id=tickets.event);
+        `);
       }
       addColumn("delta", "INTEGER");
       addColumn("incoming_expiry", "INTEGER");
@@ -507,7 +511,11 @@ export class Engine {
   withdraw(ticket: string) {
     const id = digest(ticket),
       r = this.row(id);
-    if (terminal.includes(r.status) || r.status === "Refunding")
+    if (
+      terminal.includes(r.status) ||
+      r.status === "Refunding" ||
+      r.status === "Settling"
+    )
       return this.ticket(ticket);
     requireThat(
       this.now() < this.event(r.event).start,
@@ -561,24 +569,19 @@ export class Engine {
     if (e.closed) return e;
     const { id } = e;
     const now = this.now();
-    requireThat(this.now() >= e.end, "Wait until the scheduled end to close.");
+    requireThat(now >= e.end, "Wait until the scheduled end to close.");
     // Only previously confirmed holds qualify. Unknown or late payments fail back.
     this.db.exec("BEGIN IMMEDIATE");
     try {
-      this.db
-        .prepare("UPDATE events SET closed=? WHERE id=?")
-        .run(this.now(), id);
+      this.db.prepare("UPDATE events SET closed=? WHERE id=?").run(now, id);
       this.db
         .prepare(
           `UPDATE tickets SET status=CASE
     WHEN status='Registered' THEN 'Expired'
-    WHEN status='Locked' AND checked IS NULL AND deadline>? THEN 'Settling'
+    WHEN status='Locked' AND checked IS NULL AND ? < ? AND deadline>? THEN 'Settling'
     ELSE 'Refunding' END WHERE event=? AND status IN ('Registered','Issuing','Open','Locked')`,
         )
-        .run(
-          now >= e.cutoff ? Number.MAX_SAFE_INTEGER : now + settleMargin,
-          id,
-        );
+        .run(now, e.cutoff, now + settleMargin, id);
       this.db
         .prepare(
           "UPDATE tickets SET secret=NULL WHERE event=? AND status='Refunding'",
@@ -588,7 +591,7 @@ export class Engine {
         .prepare(
           "UPDATE tickets SET finished=? WHERE event=? AND status='Expired' AND finished IS NULL",
         )
-        .run(this.now(), id);
+        .run(now, id);
       this.db.exec("COMMIT");
     } catch (err) {
       this.db.exec("ROLLBACK");
@@ -675,7 +678,9 @@ export class Engine {
       r.wallet ? expiry(r.wallet, "Outbound").catch(() => null) : null,
     ]);
     this.db
-      .prepare("UPDATE tickets SET incoming_expiry=?,payer_expiry=? WHERE id=?")
+      .prepare(
+        "UPDATE tickets SET incoming_expiry=COALESCE(?,incoming_expiry),payer_expiry=COALESCE(?,payer_expiry) WHERE id=?",
+      )
       .run(incoming, payer, r.id);
   }
   async reconcile(id: string) {
@@ -751,7 +756,8 @@ export class Engine {
           "UPDATE tickets SET status='Locked',locked=COALESCE(locked,?) WHERE id=?",
         )
         .run(now, id);
-      if (!r.incoming_expiry) await this.recordExpiry(r);
+      if (!r.incoming_expiry || (r.wallet && !r.failed && !r.payer_expiry))
+        await this.recordExpiry(r);
       return;
     } else {
       this.db.prepare("UPDATE tickets SET status=? WHERE id=?").run("Open", id);

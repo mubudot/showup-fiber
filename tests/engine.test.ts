@@ -534,3 +534,48 @@ test("auto-close settles after one hour, manual opt-out releases after cutoff an
     assert.equal(calls.includes("settle_invoice"), settled);
   }
 });
+
+test("migration releases legacy late locks and treats old settlement attempts as irreversible", async (t) => {
+  const {
+    engine: e,
+    ticket,
+    lock,
+    advance,
+    id,
+    owner,
+    restart,
+    calls,
+    input,
+    states,
+  } = setup(t);
+  await lock();
+  const another = e.create(input);
+  const late = e.register(another.id, "late").ticket;
+  const inv = await e.confirm(late);
+  states.set(inv.payment_hash!, "Received");
+  await e.sweep();
+  advance(2);
+  e.close(id, owner);
+  e.db
+    .prepare("UPDATE tickets SET locked=? WHERE event=?")
+    .run(input.start, another.id);
+  e.db.exec(
+    "ALTER TABLE tickets DROP COLUMN sent; ALTER TABLE events DROP COLUMN auto_close",
+  );
+  const next = restart();
+  assert.equal(next.event(another.id).auto_close, null);
+  assert.equal(next.ticket(late).status, "Refunding");
+  assert.equal(
+    next.db
+      .prepare("SELECT count(*) n FROM tickets WHERE secret IS NOT NULL")
+      .get()!.n,
+    0,
+  );
+  await next.sweep();
+  assert.equal(next.ticket(late).status, "Refunded");
+  assert.equal(next.ticket(ticket).status, "Settling");
+  assert.deepEqual(
+    calls.filter((m) => m === "settle_invoice" || m === "cancel_invoice"),
+    ["cancel_invoice"],
+  );
+});
