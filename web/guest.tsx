@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { calendar } from "./calendar.ts";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   Check,
@@ -289,6 +290,9 @@ export function Pass({
   const e = t.event,
     now = Date.now(),
     opens = e.start - e.window * hour;
+  useEffect(() => {
+    if (t.qr) window.scrollTo(0, 0);
+  }, [t.qr]);
   const act = (path: string, body = {}) =>
     run(async () => {
       await api("ticket/" + path, auth, body);
@@ -320,7 +324,7 @@ export function Pass({
     Withdrawn: "Your reservation was withdrawn.",
   };
   return (
-    <div className="layout">
+    <div className={t.qr ? "layout locked" : "layout"}>
       <section className="stack">
         <Heading tag={t.name + " / Private ticket"} title={e.title} />
         <div className="line">
@@ -388,6 +392,18 @@ export function Pass({
         {error}
         <div className="buttons">
           <CopyButton text={location.href} label="Save private link" />
+          {active && (
+            <a
+              className="sub"
+              download="showup.ics"
+              href={
+                "data:text/calendar;charset=utf-8," +
+                encodeURIComponent(calendar(e))
+              }
+            >
+              Add to calendar
+            </a>
+          )}
           <a
             className="sub"
             href={link("event/" + e.id)}
@@ -399,20 +415,23 @@ export function Pass({
         </div>
         <small>Keep this link to return to your ticket.</small>
         {t.payment_hash && (
-          <section className="card stack">
-            <h2>Verify yourself</h2>
-            <small>
-              Run on the sending node. Shared demo wallets need operator access.
-              A released hold can show Failed.
-            </small>
-            <code>{verify}</code>
-            <CopyButton text={verify} label="Copy verification command" />
-            <CopyButton text={t.payment_hash} label="Copy payment hash" />
-          </section>
+          <details className="card">
+            <summary>Verify yourself</summary>
+            <div className="stack">
+              <small>
+                Run on the sending node. Shared demo wallets need operator
+                access. A released hold can show Failed.
+              </small>
+              <code>{verify}</code>
+              <CopyButton text={verify} label="Copy verification command" />
+              <CopyButton text={t.payment_hash} label="Copy payment hash" />
+            </div>
+          </details>
         )}
         {active && now < e.start && (
           <Confirm
             label="Can’t make it"
+            disabled={busy}
             detail="Give up your seat and release any active hold. This ticket won’t work at the door."
             accept={() => act("withdraw")}
           />

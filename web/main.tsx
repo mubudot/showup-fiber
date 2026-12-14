@@ -141,8 +141,11 @@ function Create() {
               </label>
             </div>
             <small>
-              About ${(event.deposit * 0.005).toFixed(2)} per seat ·
-              Illustrative price
+              {Number.isSafeInteger(event.deposit) && event.deposit > 0
+                ? "About $" +
+                  (event.deposit * 0.005).toFixed(2) +
+                  " per seat · Illustrative price"
+                : "Enter a whole CKB amount"}
             </small>
             <div className="pair">
               <label>

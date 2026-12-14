@@ -37,6 +37,9 @@ try {
   await host.goto(origin);
   await host.getByLabel("Event name").fill("Fiber Builders Night");
   await host.getByLabel("Venue or meeting place").fill("Studio");
+  await host.getByLabel("Deposit per guest").fill("");
+  await host.getByText("Enter a whole CKB amount").waitFor();
+  assert.doesNotMatch(await host.locator("main").innerText(), /NaN/);
   await host.getByLabel("Deposit per guest").fill("1");
   await fits(host);
   await host.getByRole("button", { name: "Create event" }).click();
@@ -61,7 +64,20 @@ try {
   await guest.getByText("Alice · direct").click();
   const qr = guest.locator(".admit svg");
   await qr.waitFor();
+  await guest.evaluate(() => document.fonts.ready);
+  assert.ok(
+    await qr.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return box.top >= 0 && box.bottom <= innerHeight && scrollY === 0;
+    }),
+    "Door QR above fold",
+  );
+  const download = guest.waitForEvent("download");
+  await guest.getByText("Add to calendar").click();
+  assert.equal((await download).suggestedFilename(), "showup.ics");
   await guest.getByText(/Payer TLC expires/).waitFor();
+  assert.ok(await guest.locator("code").first().isHidden());
+  await guest.getByText("Verify yourself").click();
   await guest.getByText(/fnn-cli payment get_payment --payment-hash/).waitFor();
   await fits(guest);
   const svg = await qr.evaluate((el) =>

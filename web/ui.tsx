@@ -246,7 +246,9 @@ export function Poster({
         <div className="meta">
           <CalendarDays />
           {when(e.start)} –{" "}
-          {date(e.end) === date(e.start) ? time(e.end) : when(e.end)}
+          {Number.isFinite(e.end) && date(e.end) === date(e.start)
+            ? time(e.end)
+            : when(e.end)}
         </div>
         <div className="meta">
           <MapPin />
@@ -258,7 +260,12 @@ export function Poster({
           <>
             <div>
               <div className="mono">RETURNABLE DEPOSIT</div>
-              <strong>{e.deposit} CKB</strong>
+              <strong>
+                {Number.isSafeInteger(e.deposit) && e.deposit > 0
+                  ? e.deposit
+                  : "—"}{" "}
+                CKB
+              </strong>
             </div>
             <div className="barcode" aria-hidden="true" />
           </>

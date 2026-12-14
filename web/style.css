@@ -865,3 +865,33 @@ code {
   width: 72px;
   height: 72px;
 }
+
+@media (max-width: 879px) {
+  .locked aside {
+    display: contents;
+  }
+  .locked .pass {
+    grid-row: 1;
+  }
+  .locked .art {
+    height: 82px;
+    margin-block: 12px;
+  }
+  .locked .seal {
+    width: 58px;
+  }
+  .locked .print h2 {
+    font-size: 32px;
+    margin-bottom: 12px;
+  }
+  .locked .print h2,
+  .locked .meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: block;
+  }
+  .locked .meta svg {
+    margin-right: 6px;
+  }
+}
