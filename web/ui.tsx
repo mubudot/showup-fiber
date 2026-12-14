@@ -457,3 +457,59 @@ export function Ledger({ rows, id }: { rows: Roster["ledger"]; id: string }) {
     </section>
   );
 }
+
+export function Liquidity({
+  seats,
+  deposit,
+  id,
+  auth,
+}: {
+  seats: number;
+  deposit: number;
+  id?: string;
+  auth?: string;
+}) {
+  const need = seats * deposit;
+  if (!Number.isSafeInteger(need) || need < 0) return null;
+  return (
+    <Live<{ inbound: number | null }>
+      path={id ? "events/" + id + "/inbound" : "inbound"}
+      auth={auth}
+      delay={10000}
+    >
+      {({ inbound }) => {
+        const low = inbound !== null && inbound < need;
+        return (
+          <div className={"liquidity" + (low ? " low" : "")}>
+            <div className="line">
+              <b>
+                Hub liquidity ·{" "}
+                {inbound === null
+                  ? "unavailable"
+                  : "≈ " + inbound + " CKB inbound"}
+              </b>
+              <small>
+                {seats} remaining × {deposit} CKB = {need} CKB needed
+              </small>
+            </div>
+            {inbound !== null && need > 0 && (
+              <progress
+                aria-label="Estimated inbound coverage"
+                max={need}
+                value={Math.min(inbound, need)}
+              />
+            )}
+            {low && (
+              <b role="status">
+                Low inbound liquidity for the remaining seats.
+              </b>
+            )}
+            <small>
+              Ready CKB channels combined. Individual routes may have less.
+            </small>
+          </div>
+        );
+      }}
+    </Live>
+  );
+}

@@ -45,6 +45,14 @@ try {
   await host.getByText("Enter a whole CKB amount").waitFor();
   assert.doesNotMatch(await host.locator("main").innerText(), /NaN/);
   await host.getByLabel("Deposit per guest").fill("1");
+  if (mock) {
+    await host.getByLabel("Capacity").fill("1001");
+    await host
+      .locator(".liquidity.low")
+      .getByText(/Low inbound liquidity/)
+      .waitFor();
+    await host.getByLabel("Capacity").fill("30");
+  }
   await fits(host);
   await host.getByRole("button", { name: "Create event" }).click();
   const url = await host.getByText("RSVP page").getAttribute("href");
@@ -184,6 +192,13 @@ try {
   await door.getByText("Stop camera").click();
   await door.waitForFunction(() => document.body.dataset.lock === "released");
   await host.getByText("Guest list · 0 / 1").waitFor();
+  await host
+    .locator(".call")
+    .getByText(/cancel_invoice/)
+    .waitFor();
+  assert.match(await host.locator(".calls").innerText(), /hub · \d+ ms/);
+  await host.getByText(/29 remaining × 1 CKB = 29 CKB needed/).waitFor();
+  await fits(host);
   await host.getByLabel("Ticket status").selectOption("Checked in");
   await host.getByText("Guest list · 1 / 1").waitFor();
   const exportFile = host.waitForEvent("download");
@@ -294,6 +309,7 @@ try {
         0,
       );
     } finally {
+      await Promise.all([host.close(), guest.close(), ledger.close()]);
       demo.server.close();
       await demo.server.drained;
     }

@@ -17,6 +17,7 @@ import {
   Heading,
   network,
   Ledger,
+  Liquidity,
   Quorum,
   link,
   Live,
@@ -143,7 +144,7 @@ function GuestList({ guests }: { guests: Roster["guests"] }) {
   );
 }
 export function Dashboard({
-  data: { event: e, guests, ledger, door, stats, money },
+  data: { event: e, guests, ledger, door, stats, money, activity },
   auth,
   refresh,
 }: Props) {
@@ -214,6 +215,41 @@ export function Dashboard({
           </small>
         </div>
       </div>
+      <section className="card diagnostics">
+        <Liquidity
+          seats={e.closed || now >= e.start ? 0 : e.capacity - e.count}
+          deposit={e.deposit}
+          id={e.id}
+          auth={auth}
+        />
+        <details open>
+          <summary>Fiber activity</summary>
+          <small>
+            Latest call per hash and outcome · recent requests since restart
+          </small>
+          <div className="calls">
+            {!activity?.length && <p>Waiting for a ticket request.</p>}
+            {activity?.map((a) => (
+              <div key={a.seq} className="call">
+                <time>{new Date(a.at).toLocaleTimeString()}</time>
+                <b>
+                  {a.method} → {a.outcome}
+                </b>
+                <span>
+                  {a.node} · {a.ms} ms
+                </span>
+                <a
+                  href={url + "?hash=" + a.payment_hash}
+                  target="_blank"
+                  rel="noopener"
+                >
+                  {a.payment_hash.slice(0, 10)}…
+                </a>
+              </div>
+            ))}
+          </div>
+        </details>
+      </section>
       <div className="buttons">
         <a className="button" href={scanner} target="_blank" rel="noopener">
           <ScanLine /> Door scanner
@@ -233,8 +269,8 @@ export function Dashboard({
         <div>
           <h2>{e.fund}</h2>
           <p>
-            {stats.Forfeited * e.deposit} CKB collected on hub · {e.deposit} CKB
-            per no-show
+            {stats.Forfeited * e.deposit} CKB collected on hub · owed to fund,
+            manual payout · {e.deposit} CKB per no-show
           </p>
           {!e.closed && (
             <small>
@@ -581,6 +617,9 @@ export function Door({
                   " CKB"
                 : "Release pending"}
             </span>
+          )}
+          {!result.error && guest?.cancel_ms != null && (
+            <span>cancel_invoice · {guest.cancel_ms} ms</span>
           )}
         </div>
       )}

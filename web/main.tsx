@@ -17,6 +17,7 @@ import {
   network,
   hour,
   Live,
+  Liquidity,
   Poster,
   useAction,
   type Roster,
@@ -144,11 +145,12 @@ function Create() {
             </div>
             <small>
               {Number.isSafeInteger(event.deposit) && event.deposit > 0
-                ? "About $" +
-                  (event.deposit * 0.005).toFixed(2) +
-                  " per seat · Illustrative price"
+                ? "Whole test CKB · no fiat value"
                 : "Enter a whole CKB amount"}
             </small>
+            {!hosted && event.capacity > 0 && event.deposit > 0 && (
+              <Liquidity seats={event.capacity} deposit={event.deposit} />
+            )}
             <label>
               Minimum seats to run
               <input
