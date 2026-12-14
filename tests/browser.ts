@@ -247,6 +247,18 @@ try {
   await ledger.locator(".match").getByText("Refunded").waitFor();
   await ledger.getByText("Verify ledger signature").click();
   await ledger.getByText(/Signature valid · 0 receipts verified/).waitFor();
+  await ledger
+    .getByText(/Unconfirmed signer .*Generated .*Event open/)
+    .waitFor();
+  await ledger.getByText("Pin expected signer key").click();
+  const trusted = ledger.getByLabel("Trusted public key");
+  await trusted.fill("wrong");
+  await ledger.getByText("Verify ledger signature").click();
+  await ledger.getByText(/Verification failed/).waitFor();
+  await trusted.fill(engine.ledgerKey);
+  await ledger.getByText("Verify ledger signature").click();
+  await ledger.getByText(/Pinned signer verified/).waitFor();
+  await ledger.getByText("Copy verification command").waitFor();
   await ledger.route(
     "**/ledger.json",
     async (route) => {
@@ -274,7 +286,10 @@ try {
   const signed = JSON.parse(
     readFileSync(await (await snapshot).path(), "utf8"),
   );
-  assert.deepEqual(signed, engine.signedLedger(url!.split("/").pop()!));
+  assert.equal(signed.payload.version, 2);
+  assert.equal(signed.payload.closed, null);
+  assert.equal(signed.payload.event, url!.split("/").pop()!);
+  assert.deepEqual(signed.payload.rows, engine.ledger(signed.payload.event));
   const published = await (await fetch(origin + "/api/ledger-key")).json();
   assert.equal(published.publicKey, signed.publicKey);
   const file = await (await snapshot).path();

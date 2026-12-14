@@ -4,7 +4,7 @@ import { verifyLedger } from "../verify-ledger.ts";
 try {
   const snapshot = JSON.parse(readFileSync(process.argv[2], "utf8"));
   const pin = process.env.SHOWUP_LEDGER_KEY;
-  const { fingerprint, receipts } = await verifyLedger(
+  const { fingerprint, receipts, timing } = await verifyLedger(
     snapshot,
     undefined,
     pin,
@@ -20,7 +20,8 @@ try {
       snapshot.payload.rows.length +
       " invoices · " +
       receipts +
-      " receipts verified",
+      " receipts verified · " +
+      timing,
   );
 } catch {
   console.error(

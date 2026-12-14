@@ -23,6 +23,14 @@ export async function receiptMatches(hash: string, proof: string) {
   return "0x" + (await sha256(bytes)) === hash;
 }
 
+function timestamp(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value <= 8.64e15
+  );
+}
 export async function verifyLedger(
   { payload, publicKey, signature }: Snapshot,
   expected?: string,
@@ -30,14 +38,25 @@ export async function verifyLedger(
 ) {
   if (pin && pin !== publicKey) throw Error("Unexpected signer.");
   if (
-    payload.version !== 1 ||
+    (payload.version !== 1 && payload.version !== 2) ||
     typeof payload.event !== "string" ||
     !/^[\w-]{32}$/.test(payload.event) ||
     (expected !== undefined && expected !== payload.event) ||
     !Array.isArray(payload.rows)
   )
     throw Error("Invalid event or version.");
+  if (
+    payload.version === 2 &&
+    (Object.keys(payload).join(",") !==
+      "version,event,generated_at,closed,rows" ||
+      !timestamp(payload.generated_at) ||
+      (payload.closed !== null &&
+        (!timestamp(payload.closed) || payload.closed > payload.generated_at)))
+  )
+    throw Error("Invalid snapshot metadata.");
   const der = decode(publicKey);
+  if (btoa(String.fromCharCode(...der)) !== publicKey)
+    throw Error("Invalid public key encoding.");
   const key = await crypto.subtle.importKey("spki", der, "Ed25519", false, [
     "verify",
   ]);
@@ -71,5 +90,13 @@ export async function verifyLedger(
       receipts++;
     }
   }
-  return { fingerprint: await sha256(der), receipts };
+  const timing =
+    payload.version === 1
+      ? "Legacy v1 · no timestamp or closure claim"
+      : "Generated " +
+        new Date(payload.generated_at).toISOString() +
+        (payload.closed === null
+          ? " · Event open"
+          : " · Event closed " + new Date(payload.closed).toISOString());
+  return { fingerprint: await sha256(der), receipts, timing };
 }

@@ -18,9 +18,21 @@ export function ledgerSigner(key: Buffer) {
     .toString("base64");
   return {
     publicKey,
-    snapshot(event: string, rows: ReturnType<Engine["ledger"]>) {
+    snapshot(
+      event: string,
+      rows: ReturnType<Engine["ledger"]>,
+      meta?: { generated_at: number; closed: number | null },
+    ) {
       // Fixed field order, sorted rows and no optional formatting.
-      const payload = { version: 1, event, rows };
+      const payload = meta
+        ? {
+            version: 2 as const,
+            event,
+            generated_at: meta.generated_at,
+            closed: meta.closed,
+            rows,
+          }
+        : { version: 1 as const, event, rows };
       const signature = sign(
         null,
         Buffer.from(JSON.stringify(payload)),

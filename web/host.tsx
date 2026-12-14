@@ -343,7 +343,7 @@ export function Dashboard({
       </section>
       {error}
       <GuestList guests={guests} />
-      <Ledger id={e.id} rows={ledger} />
+      <Ledger id={e.id} closed={e.closed} rows={ledger} />
     </>
   );
 }

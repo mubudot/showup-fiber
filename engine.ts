@@ -407,7 +407,10 @@ export class Engine {
     return this.signer.publicKey;
   }
   signedLedger(id: string) {
-    return this.signer.snapshot(id, this.ledger(id));
+    return this.signer.snapshot(id, this.ledger(id), {
+      generated_at: this.now(),
+      closed: this.event(id).closed,
+    });
   }
   ledger(id: string) {
     this.event(id);

@@ -355,12 +355,26 @@ function Receipt({ hash, proof }: { hash: string; proof: string }) {
     </details>
   );
 }
-export function Ledger({ rows, id }: { rows: Roster["ledger"]; id: string }) {
+export function Ledger({
+  rows,
+  id,
+  closed,
+}: {
+  rows: Roster["ledger"];
+  id: string;
+  closed: number | null;
+}) {
   const [initial] = useState(
     () => new URLSearchParams(location.hash.split("?")[1]).get("hash") ?? "",
   );
   const [query, set] = useState(initial);
-  const [verified, report] = useState<{ text: string; rows: string }>();
+  const [pin, setPin] = useState("");
+  const [verified, report] = useState<{
+    text: string;
+    rows: string;
+    closed?: number | null;
+    key: string;
+  }>();
   const { busy, error, run } = useAction();
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -370,15 +384,24 @@ export function Ledger({ rows, id }: { rows: Roster["ledger"]; id: string }) {
     report(undefined);
     const snapshot = await api("events/" + id + "/ledger.json");
     try {
-      const { fingerprint, receipts } = await verifyLedger(snapshot, id);
+      const { fingerprint, receipts, timing } = await verifyLedger(
+        snapshot,
+        id,
+        pin.trim(),
+      );
       report({
         text:
           "Signature valid · " +
           receipts +
           (receipts === 1 ? " receipt" : " receipts") +
-          " verified · Unconfirmed signer SHA-256 " +
+          " verified · " +
+          (pin.trim() ? "Pinned signer verified" : "Unconfirmed signer") +
+          " SHA-256 " +
           fingerprint.slice(0, 16) +
-          "…",
+          "… · " +
+          timing,
+        key: snapshot.publicKey,
+        closed: snapshot.payload.closed,
         rows: JSON.stringify(snapshot.payload.rows),
       });
     } catch (err) {
@@ -390,7 +413,7 @@ export function Ledger({ rows, id }: { rows: Roster["ledger"]; id: string }) {
           "Ed25519 unavailable. Download the snapshot and use npm run verify.",
         );
       throw Error(
-        "Verification failed. Check the event, signature and receipts.",
+        "Verification failed. Check the signer, event, signature and receipts.",
       );
     }
   }
@@ -417,13 +440,48 @@ export function Ledger({ rows, id }: { rows: Roster["ledger"]; id: string }) {
         Check these rows against a signed snapshot. Verify the signer
         independently. A signature cannot prove attendance or payout.
       </p>
+      <details>
+        <summary>Pin expected signer key</summary>
+        <label>
+          Trusted public key (base64)
+          <input
+            autoCapitalize="none"
+            spellCheck={false}
+            autoComplete="off"
+            disabled={busy}
+            value={pin}
+            onChange={(ev) => {
+              setPin(ev.target.value);
+              report(undefined);
+            }}
+          />
+        </label>
+        <small>
+          Get this key independently from the organiser. A matching signature
+          cannot rule out replay.
+        </small>
+        {verified && (
+          <>
+            <code>{verified.key}</code>
+            <CopyButton
+              text={
+                "SHOWUP_LEDGER_KEY=" +
+                verified.key +
+                " npm run verify -- showup-ledger.json"
+              }
+              label="Copy verification command"
+            />
+          </>
+        )}
+      </details>
       <button className="sub" disabled={busy} onClick={() => run(verify)}>
         Verify ledger signature
       </button>
       {error}
       {verified && (
         <p role="status">
-          {verified.rows === JSON.stringify(rows)
+          {(verified.closed === undefined || verified.closed === closed) &&
+          verified.rows === JSON.stringify(rows)
             ? verified.text
             : "Ledger differs from the verified snapshot. Refresh and verify again."}
         </p>

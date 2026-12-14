@@ -55,3 +55,51 @@ test("a correctly signed false receipt fails both CLI and browser verification",
   });
   assert.equal(child.status, 1);
 });
+
+test("v2 binds valid UTC generation and closure while CLI and browser retain v1", async (t) => {
+  const dir = mkdtempSync(tmpdir() + "/showup-v2-");
+  t.after(() => rmSync(dir, { recursive: true }));
+  const signer = ledgerSigner(randomBytes(32));
+  const id = randomBytes(24).toString("base64url");
+  const meta = { generated_at: 2000, closed: 1000 };
+  const doc = signer.snapshot(id, [], meta);
+  assert.match(
+    (await verifyLedger(doc, id, signer.publicKey)).timing,
+    /Generated .*Event closed/,
+  );
+  for (const field of ["generated_at", "closed"]) {
+    const modified = structuredClone(doc);
+    Object.assign(modified.payload, { [field]: 1500 });
+    await assert.rejects(verifyLedger(modified), /signature/);
+  }
+  for (const invalid of [
+    { generated_at: -1 },
+    { generated_at: 1.5 },
+    { generated_at: 9e15 },
+    { closed: 2001 },
+    { closed: "1" },
+    { closed: undefined },
+    { closed: false },
+  ]) {
+    const signed = signer.snapshot(id, [], {
+      ...meta,
+      ...invalid,
+    } as typeof meta);
+    await assert.rejects(verifyLedger(signed), /metadata/);
+  }
+  await assert.rejects(verifyLedger(doc, id, "wrong"));
+  for (const snapshot of [
+    signer.snapshot(id, []),
+    doc,
+    signer.snapshot(id, [], { ...meta, closed: null }),
+  ]) {
+    const path = dir + "/snapshot.json";
+    writeFileSync(path, JSON.stringify(snapshot));
+    const run = spawnSync(process.execPath, ["tests/verify.ts", path], {
+      encoding: "utf8",
+      env: { ...process.env, SHOWUP_LEDGER_KEY: signer.publicKey },
+    });
+    assert.equal(run.status, 0);
+    assert.ok(run.stdout.includes((await verifyLedger(snapshot)).timing));
+  }
+});
