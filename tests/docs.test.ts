@@ -137,3 +137,13 @@ test("RPC map links point at calls and every outcome links to evidence", () => {
   for (const name of ["dashboard", "door", "pass"])
     assert.ok(doc.includes("docs/screenshots/" + name + ".png"));
 });
+
+test("live round trip separates the simulated camera and independent hub payment", () => {
+  const story = readFileSync("docs/STORY.md", "utf8");
+  assert.match(story, /camera input was simulated/);
+  assert.match(story, /operator-side RPC outside ShowUp/);
+  assert.match(story, /same direct Alice wallet/);
+  assert.match(story, /pinned v3 signer/);
+  assert.equal(new Set(story.match(/0x[0-9a-f]{64}/g)).size, 3);
+  assert.ok(readFileSync("docs/screenshots/live-story.png").length > 0);
+});

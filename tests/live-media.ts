@@ -73,7 +73,7 @@ export async function liveMedia(browser: Browser, dir: string) {
     "-i",
     "live.webm",
     "-filter_complex",
-    "fps=2,scale=808:-2:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=bayer",
+    "fps=2,scale=804:-2:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=bayer",
     "-loop",
     "0",
     "live.gif",

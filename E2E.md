@@ -1,4 +1,4 @@
-# ShowUp · three-node testnet run
+# Three-node HTTP run · pre-UI, 05:06 UTC
 
 2026-12-14T05:06:36.631Z · fnn v0.10.1 · 1 test CKB each
 
