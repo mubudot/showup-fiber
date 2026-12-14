@@ -1,3 +1,4 @@
+import { AnchorRow } from "./anchor.tsx";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -150,6 +151,7 @@ function Player({ run }: { run: (typeof recordings)[number] }) {
           ))}
         </ol>
         <small>Source · {run.source}</small>
+        {run.name === "Direct payout" && <AnchorRow live />}
       </aside>
     </div>
   );

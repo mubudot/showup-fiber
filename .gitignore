@@ -18,3 +18,4 @@ node-data/
 # Local judge notes and cross-review inputs
 /docs/reviews/JUDGE*.md
 /docs/reviews/REVIEW*.md
+/REVIEW*.md

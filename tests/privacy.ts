@@ -1,3 +1,4 @@
+import archive from "../docs/anchor.json" with { type: "json" };
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -12,7 +13,7 @@ const patterns = {
   credential:
     /PRIVATE\s+KEY-----|\b(?:gh[pousr]_|github_pat_|sk-|AKIA|xox[baprs]-)[\w-]{12,}|(?:password|api[_-]?key|secret|private[_-]?key)["']?\s*[:=]\s*["'][\w+/=-]{12,}|Bearer [\w.-]{16,}/i,
   transport:
-    /FIBER_\w+_URL|https?:\/\/localhost|fib[td]1[a-z0-9]{60,}|#(?:manage|door|ticket)\/[\w-]{16,}/i,
+    /FIBER_\w+_URL|https?:\/\/localhost|(?:fib[tdm]|ck[bt])1[a-z0-9]{40,}|#(?:manage|door|ticket)\/[\w-]{16,}/i,
 };
 // Only public payment hashes from the dated reports may enter the player.
 const payments = new Set(
@@ -26,6 +27,11 @@ const payments = new Set(
   ),
 );
 assert.equal(payments.size, 7);
+const published = new Set([
+  ...payments,
+  archive.tx.slice(2),
+  archive.mock.tx.slice(2),
+]);
 const curve = new Set(
   Object.values(ed25519.Point.CURVE()).map((n) => n.toString(16)),
 );
@@ -37,11 +43,22 @@ export function inspect(label: string, text: string) {
     if (value.includes(":") && isIPv6(value))
       throw Error(label + " contains possible address");
   for (const [value] of text.matchAll(/(?<![\da-f])[\da-f]{64}(?![\da-f])/gi))
-    if (!curve.has(value) && !(label === "js" && payments.has(value)))
+    if (!curve.has(value) && !(label === "js" && published.has(value)))
       throw Error(label + " contains unreviewed 32-byte value");
 }
 
-export function scan(html: string) {
+export function scan(html: string, mode: "disk" | "tour" = "disk") {
+  if (mode === "tour") {
+    inspect("tour", html);
+    assert.ok(
+      html.includes("default-src 'none'") && html.includes("Guided simulation"),
+    );
+    assert.doesNotMatch(
+      html,
+      /<script[^>]+src=|fetch\(|XMLHttpRequest|WebSocket/i,
+    );
+    return createHash("sha256").update(html).digest("hex");
+  }
   inspect("HTML", html);
   assert.ok(
     html.includes("default-src 'none'") &&
@@ -95,8 +112,13 @@ export function scan(html: string) {
   });
   return createHash("sha256").update(html).digest("hex");
 }
-if (import.meta.main)
+if (import.meta.main) {
+  console.log(
+    "Lite tour · SHA-256",
+    scan(readFileSync("docs/showup.html", "utf8"), "tour"),
+  );
   console.log(
     "Privacy scan passed · SHA-256",
     scan(readFileSync("dist/showup.html", "utf8")),
   );
+}

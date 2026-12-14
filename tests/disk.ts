@@ -1,3 +1,4 @@
+import archive from "../docs/anchor.json" with { type: "json" };
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -100,7 +101,23 @@ try {
       .getByText(/Manual payout preimage verified/)
       .waitFor();
     assert.equal(await page.locator(".liquidity").count(), 0);
+    async function anchored(record: typeof archive.mock) {
+      const row = page.locator(".archive-anchor");
+      await row
+        .getByText(/anchored on CKB testnet/)
+        .or(row.filter({ hasText: /anchored on CKB testnet/ }))
+        .waitFor();
+      assert.ok(
+        (await row.innerText()).includes(record.block.toLocaleString("en-US")),
+      );
+      assert.equal(
+        await row.locator("a").getAttribute("href"),
+        "https://pudge.explorer.nervos.org/transaction/" + record.tx,
+      );
+    }
+    await anchored(archive.mock);
     await guide.getByRole("link").click();
+    await anchored(archive);
     await page.locator(".replay").waitFor();
     for (const hash of ["#replay/", "#replay?ref=test"]) {
       await page.goto(url + hash);

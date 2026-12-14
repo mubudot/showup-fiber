@@ -1,3 +1,4 @@
+import { AnchorRow } from "./anchor.tsx";
 import { formatCKB } from "./format.ts";
 import { rememberHead } from "./continuity.ts";
 import {
@@ -745,6 +746,11 @@ export function Ledger({
                 </li>
                 {verified.commitment && (
                   <li>✓ Commitment calculated · compare independently below</li>
+                )}
+                {network === "Simulated Fiber" && (
+                  <li>
+                    <AnchorRow />
+                  </li>
                 )}
               </ul>
               <small>{verified.timestamps}</small>
