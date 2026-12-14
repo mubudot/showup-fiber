@@ -1030,3 +1030,49 @@ svg.qr {
     grid-area: 2 / 2;
   }
 }
+.exposure,
+.outcome {
+  display: grid;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.outcome {
+  padding: 24px;
+  border-radius: 14px;
+}
+.outcome.released {
+  background: #b3f59f;
+  color: #173911;
+}
+.outcome.collected {
+  background: #fff1ce;
+}
+.enlarge,
+.enlarge:hover {
+  display: block;
+  padding: 0;
+  border: none;
+  background: white;
+  cursor: zoom-in;
+  margin: auto;
+}
+.fullqr[open] {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  background: white;
+  color: black;
+  border: none;
+  border-radius: 0;
+  font-size: 24px;
+}
+.fullqr svg {
+  width: min(94vw, 68dvh, 520px);
+  height: auto;
+}

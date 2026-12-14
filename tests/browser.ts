@@ -62,8 +62,25 @@ try {
   await guest.getByLabel("Door alias").fill("Guest");
   await fits(guest);
   await guest.getByRole("button", { name: "RSVP for free" }).click();
+  const requested = Date.now();
   await guest.getByText("Get deposit invoice").click();
   await guest.getByText("What this costs you").waitFor();
+  const limits = await guest
+    .locator(".exposure time")
+    .evaluateAll((els) =>
+      els.map((el) => Date.parse(el.getAttribute("datetime")!)),
+    );
+  const delta = engine.ticket(guest.url().split("/").pop()!).delta!;
+  assert.equal(limits[1] - limits[0], 4 * 3600000);
+  assert.ok(
+    limits[0] >= requested + delta + 4 * 3600000 &&
+      limits[0] <= Date.now() + delta + 4 * 3600000,
+  );
+  assert.ok(
+    await guest
+      .locator(".exposure")
+      .evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
+  );
   await guest.getByRole("button", { name: "Fiber node" }).click();
   const invoice = await guest.getByLabel("Testnet invoice").inputValue();
   if (mock) assert.match(invoice, /^simulated-/);
@@ -74,6 +91,12 @@ try {
     ["Direct channel to hub", 4],
     ["Via one router", 8],
   ] as const) {
+    await guest
+      .getByRole("button", {
+        name: hours === 4 ? "Direct (+4 h)" : "One router (+8 h)",
+      })
+      .click();
+    assert.equal(await guest.locator("textarea[rows='4']").count(), 1);
     assert.equal(
       await guest.getByLabel(label).inputValue(),
       "fnn-cli payment send_payment --invoice " +
@@ -97,6 +120,11 @@ try {
     }),
     "Door QR above fold",
   );
+  await guest.getByRole("button", { name: "Enlarge ticket QR" }).click();
+  const enlarged = guest.getByRole("dialog", { name: "Full screen ticket" });
+  assert.ok((await enlarged.locator("svg").boundingBox())!.width > 300);
+  await fits(guest);
+  await enlarged.getByText("Done").click();
   const download = guest.waitForEvent("download");
   await guest.getByText("Add to calendar").click();
   assert.equal((await download).suggestedFilename(), "showup.ics");
@@ -180,6 +208,11 @@ try {
       throw err;
     });
   await guest.getByText("Refunded", { exact: true }).first().waitFor();
+  if (mock) {
+    await guest.getByText(/Alice spendable · 499 → 500 CKB/).waitFor();
+    await guest.getByText("0 CKB routing fee").waitFor();
+    await fits(guest);
+  }
   await fits(door);
   await door
     .locator(".overlay.duplicate")

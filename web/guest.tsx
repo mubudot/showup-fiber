@@ -1,6 +1,6 @@
 import { expiryLimit, paymentCommand } from "../payment.ts";
 import { calendar } from "./calendar.ts";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Check,
@@ -43,36 +43,34 @@ function Terms({ e, t }: { e: Event; t?: Ticket }) {
         <LockKeyhole />
         <p>
           If you miss check-in, the hub collects your deposit for{" "}
-          <b>{e.fund}</b> at close. Payout is manual. Check-in can end from{" "}
-          {when(e.end)}.{" "}
+          <b>{e.fund}</b> at close. Payout is manual.
+        </p>
+      </div>
+      <div>
+        <Clock />
+        <p>
+          {t?.payer_expiry && (
+            <b>Your channel lists expiry at {when(t.payer_expiry)}. </b>
+          )}
+          If ShowUp stops, automatic return is unverified. Channel recovery may
+          take longer and incur on-chain fees.
+        </p>
+      </div>
+      <details>
+        <summary>Fiber hold details</summary>
+        <p>
+          Check-in can end from {when(e.end)}.{" "}
           {e.auto_close
             ? "Auto-close at " + when(e.auto_close) + "."
             : "Manual close only."}{" "}
           The watcher requests cancellation after {when(e.cutoff)} if still
           open.
         </p>
-      </div>
-      <div>
-        <Clock />
         <p>
-          {t?.payer_expiry ? (
-            <b>
-              Your payment channel lists an expiry of {when(t.payer_expiry)}
-              .{" "}
-            </b>
-          ) : (
-            <>
-              Your balance may be locked for up to 14 days from payment. Check
-              your sending channel for its expiry.{" "}
-            </>
-          )}
-          If ShowUp stops, automatic return is unverified. Channel recovery may
-          take longer and incur on-chain fees.
+          Other wallets may lock funds for up to 14 days from payment. Check
+          your sending channel for its actual expiry.
         </p>
-      </div>
-      {t?.delta && (
-        <details>
-          <summary>Fiber hold details</summary>
+        {t?.delta && (
           <p>
             Requested final delta from payment is {Math.ceil(t.delta / 1000)}{" "}
             seconds.
@@ -81,8 +79,8 @@ function Terms({ e, t }: { e: Event; t?: Ticket }) {
             )}
             {t.payer_expiry && <> Payer TLC expires {when(t.payer_expiry)}.</>}
           </p>
-        </details>
-      )}
+        )}
+      </details>
     </div>
   );
 }
@@ -185,12 +183,21 @@ function Payment({
   const preflight = useAction();
   const [checked, setChecked] = useState("");
   const simulated = network === "Simulated Fiber";
-  function duration(wallet: "alice" | "bob") {
-    const minutes = Math.ceil(expiryLimit(t.delta, wallet) / 60000);
+  const [route, selectRoute] = useState<"direct" | "routed">("direct");
+  const command = paymentCommand(invoice, t.delta, route);
+  const now = Date.now();
+  function budget(wallet: "alice" | "bob") {
+    const until = now + expiryLimit(t.delta, wallet);
     return (
-      Math.floor(minutes / 60) +
-      " h" +
-      (minutes % 60 ? " " + (minutes % 60) + " min" : "")
+      <time dateTime={new Date(until).toISOString()}>
+        {new Date(Math.ceil(until / 60000) * 60000).toLocaleString("en-US", {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        })}
+      </time>
     );
   }
   return (
@@ -199,17 +206,22 @@ function Payment({
       <div className="costs">
         <b>What this costs you</b>
         <p>
-          Check in at the door or withdraw before the start to release{" "}
-          {t.event.deposit} CKB. Miss check-in and you risk the deposit plus
-          routing fees.
+          Scan in at the door or withdraw before start to release{" "}
+          {t.event.deposit} CKB. A no-show risks the deposit plus fees (demo cap
+          0.01 CKB).
         </p>
-        <p>
-          Demo wallets cap routing fees at 0.01 CKB. In our testnet runs, both
-          cancellations cost zero. Other wallets set their own fees.
-        </p>
+        {mode === "Browser (experimental)" ? (
+          <b>Check your wallet’s expiry and fee before sending.</b>
+        ) : (
+          <p className="exposure">
+            <b>Hold limits if paid now</b>
+            <span>Direct · {budget("alice")}</span>
+            <span>One router · {budget("bob")}</span>
+          </p>
+        )}
         <small>
-          Maximum demo lock from payment · Alice {duration("alice")} · Bob{" "}
-          {duration("bob")}. Offline recovery can take longer.
+          Channel expiry limits aren’t refund deadlines. Recovery can take
+          longer and cost fees.
         </small>
       </div>
       <div className="tabs">
@@ -298,23 +310,29 @@ function Payment({
             route and fee before sending. The expiry limit does not force a
             route.
           </small>
-          {(["direct", "routed"] as const).map((route) => {
-            const command = paymentCommand(invoice, t.delta, route);
-            return (
-              <div key={route} className="stack">
-                <label>
-                  {route === "direct"
-                    ? "Direct channel to hub (+4 h)"
-                    : "Via one router (+8 h)"}
-                  <textarea rows={4} readOnly value={command} />
-                </label>
-                <CopyButton
-                  text={command}
-                  label={"Copy " + route + " command"}
-                />
-              </div>
-            );
-          })}
+          <div className="tabs">
+            <button
+              aria-pressed={route === "direct"}
+              onClick={() => selectRoute("direct")}
+            >
+              Direct (+4 h)
+            </button>
+            <button
+              aria-pressed={route === "routed"}
+              onClick={() => selectRoute("routed")}
+            >
+              One router (+8 h)
+            </button>
+          </div>
+          <label>
+            {route === "direct" ? "Direct channel to hub" : "Via one router"}
+            <textarea rows={4} readOnly value={command} />
+          </label>
+          <CopyButton
+            key={route}
+            text={command}
+            label={"Copy " + route + " command"}
+          />
         </>
       ) : (
         <>
@@ -372,12 +390,14 @@ export function Pass({
   refresh: () => void;
 }) {
   const { busy, run, error } = useAction();
+  const dialog = useRef<HTMLDialogElement>(null);
   const e = t.event,
     now = Date.now(),
     opens = e.start - e.window * hour;
   useEffect(() => {
-    if (t.qr) window.scrollTo(0, 0);
-  }, [t.qr]);
+    if (t.qr || t.status === "Refunded" || t.status === "Forfeited")
+      window.scrollTo(0, 0);
+  }, [t.qr, t.status]);
   const act = (path: string, body = {}) =>
     run(async () => {
       await api("ticket/" + path, auth, body);
@@ -435,8 +455,50 @@ export function Pass({
             ? "Confirmation closed. Late payments will be cancelled."
             : notes[t.status]}
         </p>
-        {t.checked && t.finished && t.status === "Refunded" && (
-          <p>Refunded in {t.finished - t.checked} ms · Hub confirmation</p>
+        {(t.status === "Refunded" || t.status === "Forfeited") && (
+          <div
+            role="status"
+            className={
+              "outcome " + (t.status === "Refunded" ? "released" : "collected")
+            }
+          >
+            <h2>
+              {e.deposit} CKB{" "}
+              {t.status === "Refunded" ? "released" : "forfeited"}
+            </h2>
+            {t.fee !== null && <b>{t.fee / 1e8} CKB routing fee</b>}
+            {t.checked && t.finished && (
+              <span>
+                Refunded in {t.finished - t.checked} ms · Hub confirmation
+              </span>
+            )}
+            {t.wallet &&
+              t.held_balance !== null &&
+              t.final_balance !== null && (
+                <>
+                  <b>
+                    {t.wallet === "alice" ? "Alice" : "Bob"} spendable ·{" "}
+                    {t.held_balance / 1e8} → {t.final_balance / 1e8} CKB
+                  </b>
+                  <small>
+                    {network === "Simulated Fiber" ? "Simulated" : "Shared"}{" "}
+                    channel observations. Other payments can affect balances.
+                  </small>
+                </>
+              )}
+            {(!t.wallet || t.failed === 1) && (
+              <>
+                <span>
+                  Check your node for{" "}
+                  {t.status === "Refunded"
+                    ? "Failed and restored spendable funds"
+                    : "Success and the routing fee"}
+                  .
+                </span>
+                <CopyButton text={verify} label="Copy get_payment command" />
+              </>
+            )}
+          </div>
         )}
         {t.locked && (
           <div className="steps">
@@ -535,16 +597,41 @@ export function Pass({
         <Poster e={e}>
           {t.qr ? (
             <div className="admit">
-              <QRCodeSVG
-                title="Check-in ticket"
-                marginSize={4}
-                size={190}
-                value={t.qr}
-              />
+              <button
+                className="enlarge"
+                aria-label="Enlarge ticket QR"
+                onClick={() => dialog.current?.showModal()}
+              >
+                <QRCodeSVG
+                  title="Check-in ticket"
+                  marginSize={4}
+                  size={190}
+                  value={t.qr}
+                />
+              </button>
               <strong>{t.name}</strong>
+              <small>Tap QR to enlarge</small>
             </div>
           ) : undefined}
         </Poster>
+        {t.qr && (
+          <dialog
+            ref={dialog}
+            className="fullqr"
+            aria-label="Full screen ticket"
+          >
+            <strong>{t.name}</strong>
+            <QRCodeSVG
+              value={t.qr}
+              marginSize={4}
+              size={340}
+              title="Enlarged ticket QR"
+            />
+            <form method="dialog">
+              <button>Done</button>
+            </form>
+          </dialog>
+        )}
         {active && <Terms e={e} t={t} />}
       </aside>
     </div>
