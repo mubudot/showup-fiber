@@ -1,3 +1,11 @@
+import {
+  type Asset,
+  decimals,
+  scale,
+  script,
+  matches,
+  units,
+} from "./assets.ts";
 import type { Head } from "./ledger.ts";
 import {
   database,
@@ -66,7 +74,7 @@ export type Payout = {
   payment_preimage: string;
   recorded_at: number;
 };
-function shannons(value: unknown) {
+function baseAmount(value: unknown) {
   const n =
     typeof value === "number" ||
     (typeof value === "string" && /^(0x[0-9a-f]+|[0-9]+)$/i.test(value))
@@ -83,6 +91,9 @@ export type EventData = {
   end: number;
   capacity: number;
   deposit: number;
+  asset: Asset;
+  asset_decimals: number;
+  udt_script: string | null;
   fund: string;
   window: number;
   closed: number | null;
@@ -165,10 +176,10 @@ function timeline(r: Stamps) {
     side: r.payer_expiry ? "Payer" : "Hub",
   };
 }
-function spendable(c: Channel) {
+function spendable(c: Channel, asset: Asset) {
   const value = Number(c.local_balance) - Number(c.offered_tlc_balance);
   return c.state?.state_name === "ChannelReady" &&
-    !c.funding_udt_type_script &&
+    matches(asset, c.funding_udt_type_script) &&
     Number.isSafeInteger(value) &&
     value >= 0
     ? value
@@ -257,6 +268,9 @@ export class Engine {
       const eventColumns = this.db.prepare("PRAGMA table_info(events)").all();
       for (const [name, spec] of [
         ["time_zone", "TEXT"],
+        ["asset", "TEXT NOT NULL DEFAULT 'CKB'"],
+        ["asset_decimals", "INTEGER NOT NULL DEFAULT 8"],
+        ["udt_script", "TEXT"],
         ["auto_close", "INTEGER"],
         ["door_epoch", "INTEGER NOT NULL DEFAULT 0"],
         ["quorum", "INTEGER NOT NULL DEFAULT 0"],
@@ -304,7 +318,25 @@ export class Engine {
       .all())
       this.reveal(row as Row);
   }
+  private get simulatedAssets() {
+    return (
+      !this.hosted && "simulated" in this.rpc && this.rpc.simulated === true
+    );
+  }
   create(input: Record<string, unknown>) {
+    const { asset = "CKB" } = input;
+    requireThat(
+      asset === "CKB" || (asset === "tUSD" && this.simulatedAssets),
+      "tUSD is available only in the simulator.",
+      400,
+    );
+    requireThat(
+      !["udt_script", "udt_type_script", "asset_decimals", "decimals"].some(
+        (k) => k in input,
+      ),
+      "Asset parameters are fixed.",
+      400,
+    );
     const {
       start,
       end,
@@ -349,8 +381,8 @@ export class Engine {
       typeof deposit === "number" &&
         Number.isSafeInteger(deposit) &&
         deposit > 0 &&
-        Number.isSafeInteger(deposit * ckb),
-      "Enter a positive whole CKB deposit.",
+        Number.isSafeInteger(deposit * scale(asset)),
+      "Enter a positive whole " + asset + " deposit.",
       400,
     );
     requireThat(
@@ -393,7 +425,7 @@ export class Engine {
       owner = token();
     this.db
       .prepare(
-        "INSERT INTO events(id,owner,title,venue,start,end,capacity,deposit,fund,window,auto_close,quorum,time_zone) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO events(id,owner,title,venue,start,end,capacity,deposit,fund,window,auto_close,quorum,time_zone,asset,asset_decimals,udt_script) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
       )
       .run(
         id,
@@ -409,6 +441,9 @@ export class Engine {
         autoClose ? end + hour : null,
         quorum,
         timeZone,
+        asset,
+        decimals(asset),
+        asset === "CKB" ? null : JSON.stringify(script(asset)),
       );
     return { id, owner, door: this.doorToken(id) };
   }
@@ -440,6 +475,13 @@ export class Engine {
     const e = this.db.prepare("SELECT * FROM events WHERE id=?").get(id) as
       (EventData & { owner: string; door_epoch: number }) | undefined;
     requireThat(e, "Event not found.", 404);
+    requireThat(
+      (e.asset === "CKB" || (e.asset === "tUSD" && this.simulatedAssets)) &&
+        e.asset_decimals === decimals(e.asset) &&
+        e.udt_script ===
+          (e.asset === "CKB" ? null : JSON.stringify(script(e.asset))),
+      "Unsupported event asset.",
+    );
     const { owner: hash, door_epoch, ...data } = e;
     if (owner !== undefined)
       requireThat(
@@ -489,10 +531,10 @@ export class Engine {
       rows.every((row) => terminal.includes(row.status)),
       "Wait for all pending invoices.",
     );
-    const minimum =
-      rows.filter((row) => row.status === "Forfeited").length *
-      event.deposit *
-      ckb;
+    const minimum = Number(
+      BigInt(rows.filter((row) => row.status === "Forfeited").length) *
+        units(event.deposit, event.asset),
+    );
     requireThat(
       Number.isSafeInteger(minimum) && minimum > 0,
       "No payable forfeits or total out of range.",
@@ -508,7 +550,8 @@ export class Engine {
     requireThat(
       parsed?.currency === "Fibt" &&
         parsed.signature &&
-        !parsed.udt_type_script &&
+        matches(event.asset, parsed.udt_type_script) &&
+        !("udt_script" in parsed) &&
         typeof payment_hash === "string" &&
         /^0x[0-9a-f]{64}$/.test(payment_hash) &&
         Array.isArray(attrs) &&
@@ -520,10 +563,10 @@ export class Engine {
             !("udt_script" in a) &&
             !("udt_type_script" in a),
         ),
-      "Use a signed SHA-256 testnet CKB invoice.",
+      "Use a signed SHA-256 " + event.asset + " invoice.",
       400,
     );
-    const amount = shannons(parsed.amount);
+    const amount = baseAmount(parsed.amount);
     requireThat(
       amount !== null && amount >= minimum,
       "Invoice must cover all forfeits.",
@@ -535,14 +578,15 @@ export class Engine {
       "Cannot use a ticket invoice.",
     );
     const result = await this.rpc("hub", "get_payment", { payment_hash });
-    const fee = shannons(result?.fee),
+    const fee = baseAmount(result?.fee),
       proof = result?.payment_preimage;
     requireThat(
       result?.payment_hash === payment_hash &&
         result.status === "Success" &&
         fee !== null &&
-        (result.amount === undefined || shannons(result.amount) === amount) &&
-        !result.udt_type_script,
+        (result.amount === undefined || baseAmount(result.amount) === amount) &&
+        matches(event.asset, result.udt_type_script) &&
+        !("udt_script" in result),
       "No matching successful hub payment.",
     );
     requireThat(
@@ -586,13 +630,14 @@ export class Engine {
   private checkpoint(id: string, write: boolean) {
     this.db.exec(write ? "BEGIN IMMEDIATE" : "BEGIN");
     try {
-      const { closed, deposit, fund, payout } = this.event(id);
+      const { closed, deposit, fund, payout, asset } = this.event(id);
       const rows = this.ledger(id);
       const view = {
         closed,
         deposit,
         fund,
         simulated: "simulated" in this.rpc,
+        ...(asset === "tUSD" ? { asset } : {}),
         payout,
       };
       const state = digest(JSON.stringify({ ...view, rows }));
@@ -680,8 +725,10 @@ export class Engine {
           payment_hash,
         }).catch(() => null);
         const refund = r.status === "Refunded";
+        const { asset } = this.event(r.event);
         if (
           result?.payment_hash !== payment_hash ||
+          !matches(asset, result.udt_type_script) ||
           result.status !== (refund ? "Failed" : "Success")
         )
           return;
@@ -690,7 +737,7 @@ export class Engine {
             "UPDATE tickets SET payer_at=? WHERE payment_hash=? AND payer_at IS NULL",
           )
           .run(this.now(), payment_hash);
-        const fee = shannons(result.fee);
+        const fee = baseAmount(result.fee);
         if (fee !== null)
           this.db
             .prepare(
@@ -718,7 +765,7 @@ export class Engine {
             )
           )
             return;
-          const balance = spendable(c);
+          const balance = spendable(c, asset);
           if (balance !== null)
             this.db
               .prepare(
@@ -811,30 +858,38 @@ export class Engine {
       ms: number;
     }[];
   }
-  private liquidityCache?: { until: number; read: Promise<number | null> };
-  inbound() {
+  private liquidityCache = new Map<
+    Asset,
+    { until: number; read: Promise<number | null> }
+  >();
+  inbound(asset: Asset = "CKB") {
+    requireThat(
+      asset === "CKB" || (asset === "tUSD" && this.simulatedAssets),
+      "Unknown liquidity asset.",
+      400,
+    );
     const now = this.now();
-    if (!this.liquidityCache || now >= this.liquidityCache.until) {
-      const read = this.rpc("hub", "list_channels", {})
-        .then(({ channels }: { channels: Channel[] }) => {
-          let total = 0;
-          for (const c of channels) {
-            if (
-              c.state.state_name !== "ChannelReady" ||
-              c.funding_udt_type_script
-            )
-              continue;
-            total += Math.max(
-              0,
-              Number(c.remote_balance) - Number(c.received_tlc_balance),
-            );
-          }
-          return Number.isSafeInteger(total) ? total / ckb : null;
-        })
-        .catch(() => null);
-      this.liquidityCache = { until: now + 10000, read };
-    }
-    return this.liquidityCache.read;
+    const cached = this.liquidityCache.get(asset);
+    if (cached && now < cached.until) return cached.read;
+    const read = this.rpc("hub", "list_channels", {})
+      .then(({ channels }: { channels: Channel[] }) => {
+        let total = 0;
+        for (const c of channels) {
+          if (
+            c.state.state_name !== "ChannelReady" ||
+            !matches(asset, c.funding_udt_type_script)
+          )
+            continue;
+          total += Math.max(
+            0,
+            Number(c.remote_balance) - Number(c.received_tlc_balance),
+          );
+        }
+        return Number.isSafeInteger(total) ? total / scale(asset) : null;
+      })
+      .catch(() => null);
+    this.liquidityCache.set(asset, { until: now + 10000, read });
+    return read;
   }
   roster(id: string, auth: string, manage = false) {
     const event = manage ? this.event(id, auth) : this.doorEvent(id, auth);
@@ -1058,7 +1113,7 @@ export class Engine {
       try {
         const sent = await this.ticketRpc(row, wallet, "send_payment", {
           invoice: row.invoice,
-          max_fee_amount: hex(demoFee),
+          max_fee_amount: hex(scale(event.asset) / 100),
           tlc_expiry_limit: hex(expiryLimit(row.delta, wallet)),
         });
         if (sent.status === "Failed") throw Error(sent.failed_error);
@@ -1277,6 +1332,7 @@ export class Engine {
     return true;
   }
   private async recordExpiry(r: Row) {
+    const { asset } = this.event(r.event);
     let channelHash: string | null = null,
       held: number | null = null;
     const expiry = async (
@@ -1288,13 +1344,14 @@ export class Engine {
       for (const channel of channels ?? [])
         for (const tlc of channel.pending_tlcs ?? []) {
           if (
+            matches(asset, channel.funding_udt_type_script) &&
             tlc.payment_hash === r.payment_hash &&
             tlc.status?.[direction] &&
             tlc.status[direction] !== "RemoveAckConfirmed"
           ) {
             latest = Math.max(latest, Number(tlc.expiry));
             if (direction === "Outbound" && channel.channel_id) {
-              const balance = spendable(channel);
+              const balance = spendable(channel, asset);
               if (balance !== null) {
                 held = balance;
                 channelHash = digest(channel.channel_id);
@@ -1342,7 +1399,8 @@ export class Engine {
       invoice = await this.ticketRpc(r, "hub", "new_invoice", {
         ...params,
         ...timing,
-        amount: hex(e.deposit * ckb),
+        amount: hex(units(e.deposit, e.asset)),
+        ...(e.asset === "tUSD" ? { udt_type_script: script(e.asset) } : {}),
         currency: "Fibt",
         hash_algorithm: "sha256",
       });

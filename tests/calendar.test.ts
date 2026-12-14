@@ -8,6 +8,9 @@ test("calendar folds Unicode, escapes injected lines and alarms at confirmation 
     {
       id: "event",
       time_zone: null,
+      asset: "CKB",
+      asset_decimals: 8,
+      udt_script: null,
       start,
       end: start + 3600000,
       window: 24,

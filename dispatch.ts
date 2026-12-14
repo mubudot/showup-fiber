@@ -16,7 +16,12 @@ export async function dispatch(
   }
   if (extra !== undefined) throw new Problem("Unknown route.", 404);
   if (!input) {
-    if (path === "/api/inbound") return { inbound: await engine.inbound() };
+    if (path === "/api/inbound")
+      return {
+        inbound: await engine.inbound(
+          new URLSearchParams(query).get("asset") === "tUSD" ? "tUSD" : "CKB",
+        ),
+      };
     if (path === "/api/nodes") return panel(engine.rpc);
     if (path === "/api/ledger-key") return { publicKey: engine.ledgerKey };
     if (resource === "events" && id) {
@@ -30,8 +35,8 @@ export async function dispatch(
         return engine.signedLedger(id, Number(seq));
       }
       if (action === "inbound") {
-        engine.event(id, auth);
-        return { inbound: await engine.inbound() };
+        const event = engine.event(id, auth);
+        return { inbound: await engine.inbound(event.asset) };
       }
       if (action === "manage") return engine.roster(id, auth, true);
       if (action === "roster") return engine.roster(id, auth);

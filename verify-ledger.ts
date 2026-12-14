@@ -1,4 +1,5 @@
 // Shared by the browser and the offline Node verifier. Imports no signing code.
+import { matches, scale } from "./assets.ts";
 import type { Snapshot } from "./ledger.ts";
 
 export type Check =
@@ -55,7 +56,10 @@ export async function verifyLedger(
   if (pin && pin !== publicKey)
     throw new LedgerError("Signer pin", "Unexpected signer.");
   if (
-    (payload.version !== 1 && payload.version !== 2 && payload.version !== 3) ||
+    (payload.version !== 1 &&
+      payload.version !== 2 &&
+      payload.version !== 3 &&
+      payload.version !== 4) ||
     typeof payload.event !== "string" ||
     !/^[\w-]{32}$/.test(payload.event) ||
     (expected !== undefined && expected !== payload.event) ||
@@ -67,21 +71,36 @@ export async function verifyLedger(
     (Object.keys(payload).join(",") !==
       (payload.version === 2
         ? "version,event,generated_at,closed,rows"
-        : "version,event,seq,prev,generated_at,closed,deposit,fund,simulated,payout,rows") ||
+        : payload.version === 4
+          ? "version,asset,decimals,udt_script,event,seq,prev,generated_at,closed,deposit,fund,simulated,payout,rows"
+          : "version,event,seq,prev,generated_at,closed,deposit,fund,simulated,payout,rows") ||
       !timestamp(payload.generated_at) ||
       (payload.closed !== null &&
         (!timestamp(payload.closed) || payload.closed > payload.generated_at)))
   )
     throw new LedgerError("Metadata", "Invalid snapshot metadata.");
-  if (payload.version === 3) {
+  if (payload.version === 3 || payload.version === 4) {
     const { seq, prev, deposit, fund, simulated } = payload;
+    if (
+      payload.version === 4 &&
+      (payload.asset !== "tUSD" ||
+        payload.decimals !== 6 ||
+        !matches("tUSD", payload.udt_script) ||
+        simulated !== true)
+    )
+      throw new LedgerError(
+        "Metadata",
+        "Invalid simulated tUSD asset or decimals.",
+      );
     if (
       !Number.isSafeInteger(seq) ||
       seq < 1 ||
       (seq === 1
         ? prev !== null
         : typeof prev !== "string" || !/^[0-9a-f]{64}$/.test(prev)) ||
-      !Number.isSafeInteger(deposit * 1e8) ||
+      !Number.isSafeInteger(
+        deposit * scale(payload.version === 4 ? "tUSD" : "CKB"),
+      ) ||
       !Number.isSafeInteger(deposit) ||
       deposit <= 0 ||
       typeof fund !== "string" ||
@@ -96,7 +115,7 @@ export async function verifyLedger(
     if (btoa(String.fromCharCode(...der)) !== publicKey)
       throw new LedgerError("Signature", "Invalid public key encoding.");
     if (
-      payload.version === 3 &&
+      (payload.version === 3 || payload.version === 4) &&
       btoa(String.fromCharCode(...decode(signature))) !== signature
     )
       throw new LedgerError("Signature", "Invalid signature encoding.");
@@ -132,7 +151,7 @@ export async function verifyLedger(
       typeof row.status !== "string"
     )
       throw new LedgerError("Receipts", "Invalid ledger row.");
-    if (payload.version === 3) {
+    if (payload.version === 3 || payload.version === 4) {
       const t = row.timeline;
       if (
         !t ||
@@ -172,12 +191,15 @@ export async function verifyLedger(
       receipts++;
     }
   }
-  if (payload.version === 3 && payload.payout !== null) {
+  if (
+    (payload.version === 3 || payload.version === 4) &&
+    payload.payout !== null
+  ) {
     const p = payload.payout;
     const minimum =
       payload.rows.filter((r) => r.status === "Forfeited").length *
       payload.deposit *
-      1e8;
+      scale(payload.version === 4 ? "tUSD" : "CKB");
     if (
       !p ||
       Object.keys(p).join(",") !==
@@ -211,8 +233,9 @@ export async function verifyLedger(
           ? " · Event open"
           : " · Event closed " + new Date(payload.closed).toISOString());
   const attestation =
-    payload.version === 3
+    payload.version === 3 || payload.version === 4
       ? (payload.simulated ? " · Simulated Fiber" : "") +
+        (payload.version === 4 ? " · tUSD (6 decimals)" : "") +
         (payload.payout ? " · Manual payout preimage verified" : "")
       : "";
   return {
@@ -235,7 +258,8 @@ export async function headHash({ payload, publicKey, signature }: Snapshot) {
 // Only compare commitments after verifying the signed head.
 export async function anchor(snapshot: Snapshot) {
   const { payload } = snapshot;
-  if (payload.version !== 3) throw Error("A v3 checkpoint is required.");
+  if (payload.version !== 3 && payload.version !== 4)
+    throw Error("A v3 or v4 checkpoint is required.");
   const input = `showup:anchor:v1:${payload.event}:${payload.seq}:${await headHash(snapshot)}`;
   return sha256(new TextEncoder().encode(input));
 }
@@ -252,8 +276,8 @@ export async function verifyExtension(
   const start = old.payload,
     end = current.payload;
   if (
-    start.version !== 3 ||
-    end.version !== 3 ||
+    (start.version !== 3 && start.version !== 4) ||
+    end.version !== start.version ||
     old.publicKey !== current.publicKey ||
     start.event !== end.event
   )
@@ -276,8 +300,8 @@ export async function verifyExtension(
     const a = previous.payload,
       b = next.payload;
     if (
-      a.version !== 3 ||
-      b.version !== 3 ||
+      a.version !== start.version ||
+      b.version !== start.version ||
       b.seq !== seq ||
       b.prev !== (await headHash(previous))
     )

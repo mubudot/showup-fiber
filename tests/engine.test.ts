@@ -1467,9 +1467,16 @@ test("door rejects Fiber invoices across all network prefixes", (t) => {
 
 test("event time zone survives restart and legacy events retain a UTC fallback", (t) => {
   const { engine, input, id, restart } = setup(t);
-  engine.db.exec("ALTER TABLE events DROP COLUMN time_zone");
+  engine.db.exec(
+    "ALTER TABLE events DROP COLUMN time_zone;ALTER TABLE events DROP COLUMN asset;ALTER TABLE events DROP COLUMN asset_decimals;ALTER TABLE events DROP COLUMN udt_script",
+  );
   const reopened = restart();
   assert.equal(reopened.event(id).time_zone, null);
+  const legacy = reopened.event(id);
+  assert.deepEqual(
+    [legacy.asset, legacy.asset_decimals, legacy.udt_script],
+    ["CKB", 8, null],
+  );
   for (const timeZone of ["Invalid/Zone", false, ""])
     assert.throws(
       () => reopened.create({ ...input, timeZone }),

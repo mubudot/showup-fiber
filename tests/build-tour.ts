@@ -11,6 +11,7 @@ export async function tour() {
     metafile: true,
   });
   assert.deepEqual(Object.keys(bundle.metafile.inputs).sort(), [
+    "assets.ts",
     "verify-ledger.ts",
     "web/tour.ts",
   ]);

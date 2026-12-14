@@ -237,6 +237,18 @@
     <script>
       "use strict";
 (() => {
+  // assets.ts
+  var tusdScript = Object.freeze({
+    code_hash: "0x" + "00".repeat(32),
+    hash_type: "type",
+    args: "0x74555344"
+  });
+  var decimals = (asset) => asset === "tUSD" ? 6 : 8;
+  var scale = (asset) => 10 ** decimals(asset);
+  function matches(asset, value) {
+    return asset === "CKB" ? value == null : JSON.stringify(value) === JSON.stringify(tusdScript);
+  }
+
   // verify-ledger.ts
   var LedgerError = class extends Error {
     check;
@@ -273,13 +285,20 @@
     const { payload, publicKey, signature } = snapshot2;
     if (pin && pin !== publicKey)
       throw new LedgerError("Signer pin", "Unexpected signer.");
-    if (payload.version !== 1 && payload.version !== 2 && payload.version !== 3 || typeof payload.event !== "string" || !/^[\w-]{32}$/.test(payload.event) || expected !== void 0 && expected !== payload.event || !Array.isArray(payload.rows))
+    if (payload.version !== 1 && payload.version !== 2 && payload.version !== 3 && payload.version !== 4 || typeof payload.event !== "string" || !/^[\w-]{32}$/.test(payload.event) || expected !== void 0 && expected !== payload.event || !Array.isArray(payload.rows))
       throw new LedgerError("Metadata", "Invalid event or version.");
-    if (payload.version !== 1 && (Object.keys(payload).join(",") !== (payload.version === 2 ? "version,event,generated_at,closed,rows" : "version,event,seq,prev,generated_at,closed,deposit,fund,simulated,payout,rows") || !timestamp(payload.generated_at) || payload.closed !== null && (!timestamp(payload.closed) || payload.closed > payload.generated_at)))
+    if (payload.version !== 1 && (Object.keys(payload).join(",") !== (payload.version === 2 ? "version,event,generated_at,closed,rows" : payload.version === 4 ? "version,asset,decimals,udt_script,event,seq,prev,generated_at,closed,deposit,fund,simulated,payout,rows" : "version,event,seq,prev,generated_at,closed,deposit,fund,simulated,payout,rows") || !timestamp(payload.generated_at) || payload.closed !== null && (!timestamp(payload.closed) || payload.closed > payload.generated_at)))
       throw new LedgerError("Metadata", "Invalid snapshot metadata.");
-    if (payload.version === 3) {
+    if (payload.version === 3 || payload.version === 4) {
       const { seq, prev, deposit, fund, simulated } = payload;
-      if (!Number.isSafeInteger(seq) || seq < 1 || (seq === 1 ? prev !== null : typeof prev !== "string" || !/^[0-9a-f]{64}$/.test(prev)) || !Number.isSafeInteger(deposit * 1e8) || !Number.isSafeInteger(deposit) || deposit <= 0 || typeof fund !== "string" || !fund.trim() || typeof simulated !== "boolean")
+      if (payload.version === 4 && (payload.asset !== "tUSD" || payload.decimals !== 6 || !matches("tUSD", payload.udt_script) || simulated !== true))
+        throw new LedgerError(
+          "Metadata",
+          "Invalid simulated tUSD asset or decimals."
+        );
+      if (!Number.isSafeInteger(seq) || seq < 1 || (seq === 1 ? prev !== null : typeof prev !== "string" || !/^[0-9a-f]{64}$/.test(prev)) || !Number.isSafeInteger(
+        deposit * scale(payload.version === 4 ? "tUSD" : "CKB")
+      ) || !Number.isSafeInteger(deposit) || deposit <= 0 || typeof fund !== "string" || !fund.trim() || typeof simulated !== "boolean")
         throw new LedgerError("Metadata", "Invalid head metadata.");
     }
     let der;
@@ -287,7 +306,7 @@
       der = decode(publicKey);
       if (btoa(String.fromCharCode(...der)) !== publicKey)
         throw new LedgerError("Signature", "Invalid public key encoding.");
-      if (payload.version === 3 && btoa(String.fromCharCode(...decode(signature))) !== signature)
+      if ((payload.version === 3 || payload.version === 4) && btoa(String.fromCharCode(...decode(signature))) !== signature)
         throw new LedgerError("Signature", "Invalid signature encoding.");
       const key = await crypto.subtle.importKey("spki", der, "Ed25519", false, [
         "verify"
@@ -308,7 +327,7 @@
     for (const row of payload.rows) {
       if (!row || typeof row.payment_hash !== "string" || !/^0x[0-9a-f]{64}$/.test(row.payment_hash) || row.payment_hash <= previous || typeof row.checked !== "boolean" || typeof row.status !== "string")
         throw new LedgerError("Receipts", "Invalid ledger row.");
-      if (payload.version === 3) {
+      if (payload.version === 3 || payload.version === 4) {
         const t = row.timeline;
         if (!t || Object.keys(t).join(",") !== "steps,expiry,side" || !["Payer", "Hub"].includes(t.side) || t.expiry !== null && !timestamp(t.expiry) || !Array.isArray(t.steps) || t.steps.some(
           (step) => !step || Object.keys(step).join(",") !== "at,outcome" || !timestamp(step.at) || ![
@@ -333,9 +352,9 @@
         receipts++;
       }
     }
-    if (payload.version === 3 && payload.payout !== null) {
+    if ((payload.version === 3 || payload.version === 4) && payload.payout !== null) {
       const p = payload.payout;
-      const minimum2 = payload.rows.filter((r) => r.status === "Forfeited").length * payload.deposit * 1e8;
+      const minimum2 = payload.rows.filter((r) => r.status === "Forfeited").length * payload.deposit * scale(payload.version === 4 ? "tUSD" : "CKB");
       if (!p || Object.keys(p).join(",") !== "payment_hash,amount,fee,payment_preimage,recorded_at" || payload.closed === null || !timestamp(p.recorded_at) || p.recorded_at < payload.closed || p.recorded_at > payload.generated_at || !Number.isSafeInteger(minimum2) || minimum2 <= 0 || !Number.isSafeInteger(p.amount) || p.amount < minimum2 || !Number.isSafeInteger(p.fee) || p.fee < 0 || payload.rows.some(
         (r) => r.payment_hash === p.payment_hash || !["Forfeited", "Refunded", "Withdrawn", "Expired"].includes(r.status)
       ))
@@ -344,7 +363,7 @@
         throw new LedgerError("Payout preimage", "Invalid payout preimage.");
     }
     const timing = payload.version === 1 ? "Legacy v1 \xB7 no timestamp or closure claim" : "Generated " + new Date(payload.generated_at).toISOString() + (payload.closed === null ? " \xB7 Event open" : " \xB7 Event closed " + new Date(payload.closed).toISOString());
-    const attestation = payload.version === 3 ? (payload.simulated ? " \xB7 Simulated Fiber" : "") + (payload.payout ? " \xB7 Manual payout preimage verified" : "") : "";
+    const attestation = payload.version === 3 || payload.version === 4 ? (payload.simulated ? " \xB7 Simulated Fiber" : "") + (payload.version === 4 ? " \xB7 tUSD (6 decimals)" : "") + (payload.payout ? " \xB7 Manual payout preimage verified" : "") : "";
     return {
       fingerprint: await sha256(der),
       receipts,
@@ -363,7 +382,8 @@
   }
   async function anchor(snapshot2) {
     const { payload } = snapshot2;
-    if (payload.version !== 3) throw Error("A v3 checkpoint is required.");
+    if (payload.version !== 3 && payload.version !== 4)
+      throw Error("A v3 or v4 checkpoint is required.");
     const input = `showup:anchor:v1:${payload.event}:${payload.seq}:${await headHash(snapshot2)}`;
     return sha256(new TextEncoder().encode(input));
   }
@@ -371,7 +391,7 @@
     await verifyLedger(old);
     await verifyLedger(current2);
     const start2 = old.payload, end = current2.payload;
-    if (start2.version !== 3 || end.version !== 3 || old.publicKey !== current2.publicKey || start2.event !== end.event)
+    if (start2.version !== 3 && start2.version !== 4 || end.version !== start2.version || old.publicKey !== current2.publicKey || start2.event !== end.event)
       throw new ContinuityError("Event, version or signer changed.");
     if (end.seq < start2.seq) throw new ContinuityError("Ledger rollback.");
     if (end.seq === start2.seq) {
@@ -389,7 +409,7 @@
       if (!next) throw new ContinuityError("Missing intermediate snapshot.");
       if (next !== current2) await verifyLedger(next, start2.event, old.publicKey);
       const a = previous.payload, b = next.payload;
-      if (a.version !== 3 || b.version !== 3 || b.seq !== seq || b.prev !== await headHash(previous))
+      if (a.version !== start2.version || b.version !== start2.version || b.seq !== seq || b.prev !== await headHash(previous))
         throw new ContinuityError("Broken ledger link.");
       if (b.generated_at < a.generated_at || a.deposit !== b.deposit || a.fund !== b.fund || a.simulated !== b.simulated || a.closed !== null && (b.closed !== a.closed || a.rows.length !== b.rows.length) || a.payout && JSON.stringify(a.payout) !== JSON.stringify(b.payout))
         throw new ContinuityError("Event terms or final payout changed.");

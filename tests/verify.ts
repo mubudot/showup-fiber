@@ -95,7 +95,12 @@ try {
     );
     if (live >= 0) await online(mock);
   }
-  if (snapshot.payload.version === 3 || expected || txFile) {
+  if (
+    snapshot.payload.version === 3 ||
+    snapshot.payload.version === 4 ||
+    expected ||
+    txFile
+  ) {
     const value = await anchor(snapshot);
     if (expected && expected.toLowerCase() !== value)
       throw new ContinuityError("Checkpoint commitment mismatch.");
