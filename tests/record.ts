@@ -28,8 +28,10 @@ try {
   assert.ok(addr && typeof addr === "object");
   const base = "http://localhost:" + addr.port + "/#";
   const start = Date.now() + hour;
+  const timeZone = "Asia/Taipei";
   const { id, owner, door } = engine.create({
     title: "Fiber Builders Night",
+    timeZone,
     venue: "Studio 3, Taipei",
     fund: "Workshop fund",
     start,
@@ -37,6 +39,7 @@ try {
     capacity: 3,
     deposit: 1,
   });
+  assert.equal(engine.event(id).time_zone, timeZone);
   const { ticket } = engine.register(id, "Orbit");
   await engine.confirm(ticket);
   await engine.pay(ticket, "bob");
@@ -44,10 +47,11 @@ try {
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
     locale: "en-US",
-    timezoneId: "Asia/Taipei",
+    timezoneId: timeZone,
   });
   const frame = await browser.newPage({
     viewport: { width: 1280, height: 900 },
+    timezoneId: timeZone,
   });
   const errors: string[] = [];
   for (const p of [page, frame]) {
