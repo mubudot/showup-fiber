@@ -187,6 +187,7 @@ export async function verifyLedger(
   return {
     fingerprint: await sha256(der),
     receipts,
+    timestamps: timing,
     timing: timing + attestation,
   };
 }

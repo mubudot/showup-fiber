@@ -1203,3 +1203,17 @@ html:has(.roles) {
   color: #543000;
   background: #ffda7e;
 }
+
+.checks {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 6px;
+  font-size: 15px;
+}
+.checks li {
+  border-bottom: 1px solid var(--line);
+  padding: 6px 8px;
+}
+.checks[role="alert"] {
+  background: #ffe2da;
+}

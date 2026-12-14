@@ -23,7 +23,14 @@ if (
 const browser = await chromium.launch({ channel: "chrome" });
 const dir = mkdtempSync(tmpdir() + "/showup-browser-");
 const mock = process.env.SHOWUP_MOCK_FIBER === "1";
-const rpc = mock ? simulator() : live;
+// This regression exercises only the refundable direct channel.
+const rpc: typeof live = mock
+  ? simulator()
+  : (node, method, params) => {
+      if (method !== "send_payment") return live(node, method, params);
+      assert.equal(node, "alice");
+      return live(node, method, { ...params, max_fee_amount: "0x0" });
+    };
 const engine = new Engine(dir, rpc);
 const server = app(engine).listen(0, "localhost");
 await once(server, "listening");
@@ -266,7 +273,7 @@ try {
     .locator(".overlay.duplicate")
     .getByText(/Already checked in/)
     .waitFor();
-  assert.equal(await door.locator(".entry").count(), 0);
+  assert.equal(await door.locator(".line.entry").count(), 0);
   assert.ok(await door.locator("video").isVisible());
   assert.equal(await door.locator("body").getAttribute("data-streams"), "1");
   assert.equal(await door.locator("body").getAttribute("data-lock"), "held");
@@ -327,10 +334,9 @@ try {
     .waitFor();
   await fits(ledger);
   await ledger.getByText("Verify ledger signature").click();
-  await ledger.getByText(/Signature valid · 0 receipts verified/).waitFor();
-  await ledger
-    .getByText(/Unconfirmed signer .*Generated .*Event open/)
-    .waitFor();
+  await ledger.getByText(/Receipts verified · 0\/0/).waitFor();
+  await ledger.getByText(/Unconfirmed signer/).waitFor();
+  await ledger.getByText(/Generated .*Event open/).waitFor();
   await ledger.getByText(/Checkpoint commitment/).click();
   const commitment = await ledger
     .locator("details")
@@ -339,8 +345,10 @@ try {
     .innerText();
   assert.match(commitment, /^[a-f0-9]{64}$/);
   await ledger.getByLabel("Published commitment").fill("wrong");
+  await ledger.getByText("Enter 64 hex digits").waitFor();
+  await ledger.getByLabel("Published commitment").fill("a".repeat(64));
   await ledger.getByText("Commitment mismatch").waitFor();
-  await ledger.getByLabel("Published commitment").fill(commitment);
+  await ledger.getByLabel("Published commitment").fill("0x" + commitment);
   await ledger.getByText("Commitment matches").waitFor();
   await ledger.getByText("Pin expected signer key").click();
   const trusted = ledger.getByLabel("Trusted public key");
@@ -425,7 +433,10 @@ try {
     );
     await ledger.getByText("Verify ledger signature").click();
     await ledger
-      .getByText(/Continuity unchecked .*256 checkpoints.*Saved head unchanged/)
+      .locator(".checks [role=alert].duplicate")
+      .filter({
+        hasText: /Continuity unchecked .*256 checkpoints.*Saved head unchanged/,
+      })
       .waitFor();
     assert.deepEqual(
       await ledger.evaluate((k) => JSON.parse(localStorage.getItem(k)!), key),
@@ -571,7 +582,14 @@ try {
       await guest.getByText("0.001 CKB routing fee").waitFor();
       await guest.getByText("1 CKB forfeited").waitFor();
       await guest.locator(".timeline").getByText("Payer · Success").waitFor();
-      await host.getByText(/Payer fees on forfeits 0.001 CKB/).waitFor();
+      await host
+        .getByText(/1 no-show × 1 CKB · Payer fees on forfeits 0.001 CKB/)
+        .waitFor();
+      await host.getByText("Seats used · 3 / 6").waitFor();
+      assert.match(
+        await host.locator(".call time").first().innerText(),
+        /[.,]\d{3}/,
+      );
       await host.getByRole("button", { name: "Record payout" }).click();
       await host
         .getByRole("dialog")
@@ -590,6 +608,10 @@ try {
         .waitFor();
       await ledger.getByText("Verify ledger signature").click();
       await ledger.getByText(/Manual payout preimage verified/).waitFor();
+      assert.equal(
+        await ledger.locator(".checks li").filter({ hasText: /^✓/ }).count(),
+        5,
+      );
       await ledger.route(
         "**/ledger.json",
         async (route) => {
@@ -600,7 +622,14 @@ try {
         { times: 1 },
       );
       await ledger.getByText("Verify ledger signature").click();
-      await ledger.getByText(/Verification failed/).waitFor();
+      await ledger
+        .locator(".checks li")
+        .filter({ hasText: /^✗ Verification failed · Payout/ })
+        .waitFor();
+      assert.equal(
+        await ledger.locator(".checks li").filter({ hasText: /^✓/ }).count(),
+        0,
+      );
       await fits(ledger);
       await fits(guest);
       const requests: string[] = [];

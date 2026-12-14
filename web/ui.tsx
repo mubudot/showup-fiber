@@ -466,7 +466,7 @@ export function PayoutRecord({ event }: { event: Event }) {
 }
 function Commitment({ value, seq }: { value: string; seq: number }) {
   const [expected, set] = useState("");
-  const candidate = expected.trim().toLowerCase();
+  const candidate = expected.trim().toLowerCase().replace(/^0x/, "");
   return (
     <details>
       <summary>Checkpoint commitment · seq {seq}</summary>
@@ -485,9 +485,13 @@ function Commitment({ value, seq }: { value: string; seq: number }) {
           placeholder="64 hex digits"
         />
       </label>
-      {candidate && (
+      {expected.trim() && (
         <b role="status">
-          {candidate === value ? "Commitment matches" : "Commitment mismatch"}
+          {!/^[a-f0-9]{64}$/.test(candidate)
+            ? "Enter 64 hex digits"
+            : candidate === value
+              ? "Commitment matches"
+              : "Commitment mismatch"}
         </b>
       )}
     </details>
@@ -508,7 +512,10 @@ export function Ledger({
   const [query, set] = useState(initial);
   const [pin, setPin] = useState("");
   const [verified, report] = useState<{
-    text: string;
+    signer: string;
+    timestamps: string;
+    continuity: string;
+    receipts: number;
     rows: string;
     closed?: number | null;
     terms?: string;
@@ -517,15 +524,17 @@ export function Ledger({
     seq?: number;
   }>();
   const { busy, error, run } = useAction();
+  const [failure, setFailure] = useState("");
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
     if (initial) section.current?.scrollIntoView({ block: "center" });
   }, [initial]);
   async function verify() {
     report(undefined);
+    setFailure("");
     const snapshot = await api("events/" + id + "/ledger.json");
     try {
-      const { fingerprint, receipts, timing } = await verifyLedger(
+      const { fingerprint, receipts, timestamps } = await verifyLedger(
         snapshot,
         id,
         pin.trim(),
@@ -534,18 +543,14 @@ export function Ledger({
         api("events/" + id + "/ledger.json?seq=" + seq),
       );
       report({
-        text:
-          "Signature valid · " +
-          receipts +
-          (receipts === 1 ? " receipt" : " receipts") +
-          " verified · " +
+        signer:
           (pin.trim() ? "Pinned signer verified" : "Unconfirmed signer") +
-          " SHA-256 " +
+          " · SHA-256 " +
           fingerprint.slice(0, 16) +
-          "… · " +
-          timing +
-          " · " +
-          continuity,
+          "…",
+        receipts,
+        timestamps,
+        continuity,
         key: snapshot.publicKey,
         commitment:
           snapshot.payload.version === 3 ? await anchor(snapshot) : undefined,
@@ -574,8 +579,20 @@ export function Ledger({
         throw Error(
           "Ed25519 unavailable. Download the snapshot and use npm run verify.",
         );
-      throw Error(
-        "Verification failed. Check the signer, event, signature and receipts.",
+      // A changed amount can invalidate the signature before preimage
+      // validation. Report the discrepancy without trusting the snapshot.
+      const message = (err as Error).message;
+      setFailure(
+        message === "Unexpected signer."
+          ? "Pinned signer differs"
+          : message === "Invalid payout attestation."
+            ? "Payout attestation invalid"
+            : JSON.stringify(snapshot?.payload?.payout ?? null) !==
+                JSON.stringify(payout ?? null)
+              ? "Payout differs from the displayed record"
+              : message === "Invalid receipt."
+                ? "Invalid forfeiture receipt"
+                : "Check the event, signer and signature",
       );
     }
   }
@@ -592,6 +609,7 @@ export function Ledger({
           network === "Simulated Fiber",
         ])) &&
     verified.rows === JSON.stringify(rows);
+  const forfeits = rows.filter((r) => r.status === "Forfeited").length;
   const hash = query.trim().toLowerCase().replace(/^0x/, "");
   const searching = Boolean(query.trim());
   const visible = searching
@@ -647,6 +665,7 @@ export function Ledger({
             value={pin}
             onChange={(ev) => {
               setPin(ev.target.value);
+              setFailure("");
               report(undefined);
             }}
           />
@@ -673,10 +692,44 @@ export function Ledger({
         Verify ledger signature
       </button>
       {error}
+      {failure && (
+        <ul className="checks" role="alert">
+          <li>✗ Verification failed · {failure}</li>
+        </ul>
+      )}
       {verified &&
         (matches ? (
           <>
-            <p role="status">{verified.text}</p>
+            <div role="status">
+              <ul className="checks">
+                <li>✓ Signature valid · {network}</li>
+                <li>
+                  {pin.trim() ? "✓" : "–"} {verified.signer}
+                </li>
+                {/unchecked|could not be saved/i.test(verified.continuity) ? (
+                  <li className="duplicate" role="alert">
+                    ⚠ {verified.continuity}
+                  </li>
+                ) : (
+                  <li>
+                    {verified.seq ? "✓" : "–"} {verified.continuity}
+                  </li>
+                )}
+                <li>
+                  {verified.receipts === forfeits ? "✓" : "⚠"} Receipts verified
+                  · {verified.receipts}/{forfeits} forfeitures
+                </li>
+                <li>
+                  {payout
+                    ? "✓ Manual payout preimage verified"
+                    : "– No payout recorded"}
+                </li>
+                {verified.commitment && (
+                  <li>✓ Commitment calculated · compare independently below</li>
+                )}
+              </ul>
+              <small>{verified.timestamps}</small>
+            </div>
             {verified.commitment && (
               <Commitment value={verified.commitment} seq={verified.seq!} />
             )}

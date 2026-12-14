@@ -101,11 +101,13 @@ try {
     await page.getByText("1 CKB forfeited").waitFor();
     await role("RSVP");
     await page.getByText("Verify ledger signature").click();
-    await page
-      .getByText(
-        /Signature valid · 1 receipt.*Manual payout preimage verified.*Chain extended/,
-      )
-      .waitFor();
+    for (const row of [
+      "Signature valid",
+      "Receipts verified · 1/1",
+      "Manual payout preimage verified",
+      "Chain extended",
+    ])
+      await page.locator(".checks").getByText(row).waitFor();
     const final = await snapshot();
     await verifyExtension(initial, final);
     assert.equal(final.payload.payout.amount, 1e8);

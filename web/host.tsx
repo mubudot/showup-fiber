@@ -197,7 +197,7 @@ export function Dashboard({
       <div className="metrics">
         <div>
           <h2>
-            Seats · {e.count} / {e.capacity}
+            {e.closed ? "Seats used" : "Seats"} · {e.count} / {e.capacity}
           </h2>
           <small>
             {stats.Tickets} tickets · {stats.Interested} interested ·{" "}
@@ -244,7 +244,15 @@ export function Dashboard({
                     : "call"
                 }
               >
-                <time>{new Date(a.at).toLocaleTimeString()}</time>
+                <time>
+                  {new Date(a.at).toLocaleTimeString(undefined, {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    second: "2-digit",
+                    fractionalSecondDigits: 3,
+                    hourCycle: "h23",
+                  })}
+                </time>
                 <b>
                   {a.method} → {a.outcome}
                 </b>
@@ -330,8 +338,8 @@ export function Dashboard({
                 : "Nothing owed"}
           </p>
           <small>
-            {stats.Forfeited} no-shows × {e.deposit} CKB · Payer fees on
-            forfeits{" "}
+            {stats.Forfeited} {stats.Forfeited === 1 ? "no-show" : "no-shows"} ×{" "}
+            {e.deposit} CKB · Payer fees on forfeits{" "}
             {payerFees === null
               ? "unknown (external or unconfirmed)"
               : formatCKB(payerFees) + " CKB"}

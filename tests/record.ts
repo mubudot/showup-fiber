@@ -215,12 +215,12 @@ try {
     await page
       .locator(".stats")
       .evaluate((el) =>
-        window.scrollBy(0, el.getBoundingClientRect().top - 90),
+        window.scrollBy(0, el.getBoundingClientRect().top - 116),
       );
     const stats = await page.locator(".stats").boundingBox();
     const activity = await page.locator(".diagnostics").boundingBox();
     assert.ok(
-      stats && stats.y >= 73 && activity && activity.y + activity.height <= 800,
+      stats && stats.y >= 105 && activity && activity.y + activity.height <= 800,
     );
   }
   await page.getByText(/1 remaining × 1 CKB/).waitFor();
@@ -264,12 +264,10 @@ try {
     .click();
   await page.locator(".ledger .payout").getByText("SHA-256 matches").waitFor();
   await page.getByText("Verify ledger signature").click();
-  await page
-    .getByText(/Signature valid · 1 receipt.*Manual payout preimage verified/)
-    .waitFor();
+  await page.getByText(/Manual payout preimage verified/).waitFor();
   await page
     .locator(".ledger")
-    .evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 74));
+    .evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 112));
   await shot(
     5,
     "12 / Ledger",
