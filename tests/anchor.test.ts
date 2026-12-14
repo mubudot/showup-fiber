@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { randomBytes } from "node:crypto";
+import { ledgerSigner } from "../ledger.ts";
+import { anchor, headHash } from "../verify-ledger.ts";
+import { spawnSync, spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -151,13 +156,24 @@ test("only RPC outages make fees and locks informational", async (t) => {
     async (_url: string, init: RequestInit) => {
       const { method, params } = JSON.parse(String(init.body));
       if (method === "get_transaction") {
+        if (mode === "body")
+          return {
+            ok: true,
+            text: async () => {
+              throw Error("interrupted");
+            },
+          };
+        if (mode === "malformed") return new Response("{");
+        if (mode === "partial" && _url.includes("ckbapp"))
+          return new Response("", { status: 429 });
+        if (mode === "down") return new Response("", { status: 503 });
         if (mode === "offline") throw new TypeError("offline");
         if (mode === "error") return Response.json({ error: { code: -1 } });
       }
       return Response.json({ result: await read(method, params) });
     },
   );
-  await online(record);
+  await assert.rejects(online(record), /INCOMPLETE: 0\/2 endpoints confirmed/);
   assert.equal(logs.mock.callCount(), 0);
   assert.equal(warnings.mock.callCount(), 2);
   for (const call of warnings.mock.calls)
@@ -165,12 +181,24 @@ test("only RPC outages make fees and locks informational", async (t) => {
       call.arguments.join(" "),
       /RPC unavailable.*informational only/,
     );
+  mode = "partial";
+  await online(record);
+  assert.equal(logs.mock.callCount(), 1);
+  assert.match(
+    warnings.mock.calls.at(-1)!.arguments.join(" "),
+    /PARTIAL: 1\/2 endpoints confirmed/,
+  );
+  for (mode of ["body", "down"])
+    await assert.rejects(online(record), /INCOMPLETE: 0\/2/);
+  mode = "malformed";
+  await assert.rejects(online(record), /Malformed CKB RPC/);
+  warnings.mock.resetCalls();
   mode = "error";
   await assert.rejects(online(record), /missing get_transaction result/);
   mode = "online";
   tx.outputs[1].lock.args = "0x";
   await assert.rejects(online(record), /Change lock mismatch/);
-  assert.equal(warnings.mock.callCount(), 2);
+  assert.equal(warnings.mock.callCount(), 0);
 });
 
 test("CLI binds both simulated signatures to the mock record, rejecting a shannon, event or sequence swap", (t) => {
@@ -211,4 +239,118 @@ test("CLI binds both simulated signatures to the mock record, rejecting a shanno
   }
   snapshot.payload.payout.fee++;
   assert.equal(run(snapshot).status, 1);
+});
+
+test("read-only --ckb-tx binds a verified v3 head to an exact output on canonical testnet", async (t) => {
+  const dir = mkdtempSync(tmpdir() + "/showup-rpc-");
+  const path = dir + "/ledger";
+  const { tx, blockHash, block, blockTime, genesis } = record.mock;
+  const number = "0x" + block.toString(16);
+  let mode = "ok",
+    value = "";
+  const server = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    const { method, params } = JSON.parse(body);
+    let result;
+    if (method === "get_block_hash")
+      result =
+        params[0] === "0x0"
+          ? mode === "network"
+            ? blockHash
+            : genesis
+          : mode === "fork"
+            ? genesis
+            : blockHash;
+    else if (method === "get_transaction") {
+      assert.deepEqual(params, [tx]);
+      result = {
+        transaction: {
+          hash: tx,
+          outputs: [{}, {}],
+          outputs_data: ["0x", mode === "extra" ? value + "00" : value],
+        },
+        tx_status: {
+          status: ["pending", "proposed", "rejected"].includes(mode)
+            ? mode
+            : "committed",
+          block_hash: blockHash,
+        },
+      };
+    } else {
+      assert.equal(method, "get_header");
+      assert.deepEqual(params, [blockHash]);
+      result = {
+        hash: blockHash,
+        number,
+        timestamp: "0x" + Date.parse(blockTime).toString(16),
+      };
+    }
+    res.writeHead(mode === "down" ? 429 : 200);
+    res.end(JSON.stringify({ jsonrpc: "2.0", id: 1, result }));
+  });
+  t.after(() => {
+    server.close();
+    rmSync(dir, { recursive: true });
+  });
+  server.listen(0, "localhost");
+  await once(server, "listening");
+  const addr = server.address();
+  assert.ok(addr && typeof addr === "object");
+  const run = async (doc: unknown, pass = false) => {
+    writeFileSync(path, JSON.stringify(doc));
+    const child = spawn(process.execPath, [
+      "tests/verify.ts",
+      path,
+      "--ckb-tx",
+      tx,
+      "--ckb-rpc",
+      "http://localhost:" + addr.port,
+    ]);
+    let output = "";
+    for (const pipe of [child.stdout, child.stderr])
+      pipe.on("data", (chunk) => (output += chunk));
+    const [code] = await once(child, "close");
+    assert.equal(code, pass ? 0 : 1, output);
+    if (pass)
+      for (const item of [
+        "outputs_data[1]",
+        String(block),
+        blockHash,
+        blockTime,
+      ])
+        assert.ok(output.includes(item), output);
+    return output;
+  };
+  const signer = ledgerSigner(randomBytes(32)),
+    id = randomBytes(24).toString("base64url");
+  const meta = {
+    seq: 1,
+    prev: null,
+    generated_at: 1,
+    closed: null,
+    deposit: 2,
+    fund: "Workshop",
+    simulated: false,
+    payout: null,
+  };
+  for (const simulated of [true, false]) {
+    const snapshot = signer.head(id, [], { ...meta, simulated });
+    value = "0x" + (await anchor(snapshot));
+    await run(snapshot, true);
+  }
+  const first = signer.head(id, [], meta);
+  for (const change of [
+    { seq: 2, prev: await headHash(first) },
+    { generated_at: 2 },
+  ]) {
+    assert.match(
+      await run(signer.head(id, [], { ...meta, ...change })),
+      /No exact/,
+    );
+  }
+  for (mode of ["pending", "proposed", "rejected", "network", "fork", "extra"])
+    await run(first);
+  mode = "down";
+  assert.match(await run(first), /INCOMPLETE: 0\/1/);
 });

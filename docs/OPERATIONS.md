@@ -175,3 +175,13 @@ Hub liquidity estimates available inbound CKB across ready channels, subtracting
 Run `npm run verify -- snapshot.json --ckb-tx-file tx.json` locally. Supply a decoded transaction, a `get_transaction` result with a decoded `transaction` field, or its JSON-RPC response. With multiple snapshots the CLI checks the chain and compares the last head. Set the signer pin independently as above.
 
 An output must contain exactly `0x` followed by the 64 hex digits of the verified v3 commitment. The CLI prints the zero-based output index. A file can be fabricated. Confirm the transaction and its inclusion independently before relying on it. No node connection, wallet or signing material is used.
+
+## Verify files in the full app
+
+Choose **Verify a ledger** or open `#verify` in the local full build. Supply a trusted public key before selecting one or more v3 snapshots. Files stay in the browser. The verifier orders them by sequence, checks consecutive links and compares the last commitment with the bundled public mock record. A dash means a check was skipped. A single file gives no history comparison. Try **Load public mock example**, then **Try changing the deposit +1**. The explorer link is optional and leaves the app.
+
+## Check any v3 commitment online
+
+Run `npm run verify -- snapshot.json --ckb-tx <hash>` with a 0x-prefixed transaction hash. Optionally add `--ckb-rpc <url>` to use one trusted HTTP(S) endpoint. The CLI sends read-only lookups for the transaction and block headers. Snapshot bytes stay local. It checks CKB testnet genesis, committed status, exact output data and the block hash at that height, then reports the index, block and UTC time. This trusts RPC responses. Fee and lock checks apply only to the two archived transactions in `npm run verify:anchor`.
+
+Both commands fail on inconsistent or malformed responses and on zero confirmations for any requested transaction. If one default endpoint is unavailable and the other confirms, expect a partial warning. An unavailable custom endpoint fails the check.

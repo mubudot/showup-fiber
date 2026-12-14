@@ -18,7 +18,7 @@ function takeOption(args: string[], flag: string) {
 
 // Inspect only the supplied bytes. Neither RPC metadata nor an output match
 // establishes transaction validity, inclusion or confirmation.
-function matchOutput(path: string, commitment: string) {
+async function matchOutput(path: string, commitment: string) {
   let doc;
   try {
     doc = JSON.parse(readFileSync(path, "utf8"));
@@ -30,22 +30,9 @@ function matchOutput(path: string, commitment: string) {
     result && Object.hasOwn(result, "transaction")
       ? result.transaction
       : result;
-  const data = tx?.outputs_data;
-  if (
-    doc?.error ||
-    !Array.isArray(data) ||
-    !data.every(
-      (v) => typeof v === "string" && /^0x(?:[a-fA-F0-9]{2})*$/.test(v),
-    ) ||
-    ("outputs" in tx &&
-      (!Array.isArray(tx.outputs) || tx.outputs.length !== data.length))
-  )
-    throw new ContinuityError("Invalid CKB transaction outputs_data.");
-  const index = data.findIndex((v) => v.toLowerCase() === "0x" + commitment);
-  if (index < 0)
-    throw new ContinuityError(
-      "No exact checkpoint commitment in CKB outputs_data.",
-    );
+  if (doc?.error) throw new ContinuityError("Invalid CKB RPC response.");
+  const { outputIndex } = await import("./anchor.ts");
+  const index = outputIndex(tx, commitment);
   console.log(
     "CKB file · outputs_data[" +
       index +
@@ -63,6 +50,10 @@ try {
       throw new ContinuityError("--online requires --anchor-record.");
     args.splice(live, 1);
   }
+  const txHash = takeOption(args, "--ckb-tx")?.toLowerCase();
+  const endpoint = takeOption(args, "--ckb-rpc");
+  if (endpoint && !txHash)
+    throw new ContinuityError("--ckb-rpc requires --ckb-tx.");
   const txFile = takeOption(args, "--ckb-tx-file");
   if (expected !== undefined && !/^[\da-f]{64}$/i.test(expected))
     throw new ContinuityError(
@@ -82,6 +73,11 @@ try {
   );
   for (let i = 1; i < docs.length; i++)
     console.log(await verifyExtension(docs[i - 1], docs[i]));
+  if (
+    (txHash || txFile || expected || recordFile) &&
+    snapshot.payload.version !== 3
+  )
+    throw new ContinuityError("A v3 checkpoint is required.");
   if (recordFile) {
     const { matchRecord, online } = await import("./anchor.ts");
     const { mock } = JSON.parse(readFileSync(recordFile, "utf8"));
@@ -103,7 +99,11 @@ try {
     const value = await anchor(snapshot);
     if (expected && expected.toLowerCase() !== value)
       throw new ContinuityError("Checkpoint commitment mismatch.");
-    if (txFile) matchOutput(txFile, value);
+    if (txFile) await matchOutput(txFile, value);
+    if (txHash) {
+      const { verifyTransaction } = await import("./anchor.ts");
+      await verifyTransaction(txHash, value, endpoint);
+    }
     console.log(
       "Checkpoint commitment · " + value + (expected ? " · match" : ""),
     );
