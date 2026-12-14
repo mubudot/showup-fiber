@@ -230,7 +230,7 @@ function Create() {
   );
 }
 function Page({ route }: { route: string }) {
-  const [page, id, key] = route.split("/");
+  const [page, id, key] = route.split("?")[0].split("/");
   if (page === "nodes") return <Nodes />;
   if (page === "event")
     return <Live<Event> path={"events/" + id}>{(e) => <RSVP e={e} />}</Live>;

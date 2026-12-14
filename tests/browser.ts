@@ -193,7 +193,25 @@ try {
   await ledger.goto(url!);
   const search = ledger.getByLabel("Find your payment hash");
   const hash = engine.ticket(guest.url().split("/").pop()!).payment_hash!;
+  const filtered = await guest.getByText("Public ledger").getAttribute("href");
+  assert.equal(filtered, url + "?hash=" + hash);
+  await ledger.goto(filtered!);
+  await ledger.locator(".match").getByText("Refunded").waitFor();
+  await ledger.getByText("Verify ledger signature").click();
+  await ledger.getByText(/Signature valid · 0 receipts verified/).waitFor();
+  await ledger.route(
+    "**/ledger.json",
+    async (route) => {
+      const snapshot = engine.signedLedger(url!.split("/").pop()!);
+      snapshot.payload.rows[0].checked = false;
+      await route.fulfill({ json: snapshot });
+    },
+    { times: 1 },
+  );
+  await ledger.getByText("Verify ledger signature").click();
+  await ledger.getByText(/Verification failed/).waitFor();
   for (const value of [
+    hash.slice(2, 10).toUpperCase(),
     hash,
     hash.slice(2).toUpperCase(),
     "0X" + hash.slice(2),

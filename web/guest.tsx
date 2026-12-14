@@ -495,7 +495,11 @@ export function Pass({
           )}
           <a
             className="sub"
-            href={link("event/" + e.id)}
+            href={link(
+              "event/" +
+                e.id +
+                (t.payment_hash ? "?hash=" + t.payment_hash : ""),
+            )}
             target="_blank"
             rel="noopener"
           >

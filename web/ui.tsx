@@ -1,3 +1,4 @@
+import { receiptMatches, verifyLedger } from "../verify-ledger.ts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUpRight,
@@ -314,18 +315,7 @@ function Receipt({ hash, proof }: { hash: string; proof: string }) {
   const [state, setState] = useState("Checking SHA-256…");
   useEffect(() => {
     let active = true;
-    async function check() {
-      if (!/^0x[0-9a-f]{64}$/i.test(proof)) return false;
-      const bytes = Uint8Array.from(proof.slice(2).match(/../g)!, (part) =>
-        parseInt(part, 16),
-      );
-      const digest = await crypto.subtle.digest("SHA-256", bytes);
-      const hex = Array.from(new Uint8Array(digest), (v) =>
-        v.toString(16).padStart(2, "0"),
-      ).join("");
-      return "0x" + hex === hash;
-    }
-    check()
+    receiptMatches(hash, proof)
       .then((valid) => {
         if (active) setState(valid ? "SHA-256 matches" : "SHA-256 mismatch");
       })
@@ -348,14 +338,52 @@ function Receipt({ hash, proof }: { hash: string; proof: string }) {
   );
 }
 export function Ledger({ rows, id }: { rows: Roster["ledger"]; id: string }) {
-  const [query, set] = useState("");
+  const [initial] = useState(
+    () => new URLSearchParams(location.hash.split("?")[1]).get("hash") ?? "",
+  );
+  const [query, set] = useState(initial);
+  const [verified, report] = useState<{ text: string; rows: string }>();
+  const { busy, error, run } = useAction();
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (initial) section.current?.scrollIntoView({ block: "center" });
+  }, [initial]);
+  async function verify() {
+    report(undefined);
+    const snapshot = await api("events/" + id + "/ledger.json");
+    try {
+      const { fingerprint, receipts } = await verifyLedger(snapshot, id);
+      report({
+        text:
+          "Signature valid · " +
+          receipts +
+          " receipts verified · Unconfirmed signer SHA-256 " +
+          fingerprint.slice(0, 16) +
+          "…",
+        rows: JSON.stringify(snapshot.payload.rows),
+      });
+    } catch (err) {
+      if (
+        !crypto.subtle ||
+        (err instanceof DOMException && err.name === "NotSupportedError")
+      )
+        throw Error(
+          "Ed25519 unavailable. Download the snapshot and use npm run verify.",
+        );
+      throw Error(
+        "Verification failed. Check the event, signature and receipts.",
+      );
+    }
+  }
   const hash = query.trim().toLowerCase().replace(/^0x/, "");
   const searching = Boolean(query.trim());
   const visible = searching
-    ? rows.filter((row) => row.payment_hash === "0x" + hash)
+    ? rows.filter(
+        (row) => hash.length >= 6 && row.payment_hash.startsWith("0x" + hash),
+      )
     : rows;
   return (
-    <section className="card ledger">
+    <section className="card ledger" ref={section}>
       <div className="line">
         <h2>Public ledger</h2>
         <a
@@ -367,16 +395,27 @@ export function Ledger({ rows, id }: { rows: Roster["ledger"]; id: string }) {
         </a>
       </div>
       <p>
-        Check the hub’s record against your wallet. A signature identifies the
-        signer. It cannot prove attendance or payout.
+        Check these rows against a signed snapshot. Verify the signer
+        independently. A signature cannot prove attendance or payout.
       </p>
+      <button className="sub" disabled={busy} onClick={() => run(verify)}>
+        Verify ledger signature
+      </button>
+      {error}
+      {verified && (
+        <p role="status">
+          {verified.rows === JSON.stringify(rows)
+            ? verified.text
+            : "Ledger differs from the verified snapshot. Refresh and verify again."}
+        </p>
+      )}
       <label>
         Find your payment hash
         <input
           type="search"
           value={query}
           onChange={(ev) => set(ev.target.value)}
-          placeholder="Paste with or without 0x"
+          placeholder="At least 6 hex digits, with or without 0x"
           autoCapitalize="none"
           spellCheck={false}
         />

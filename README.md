@@ -135,11 +135,11 @@ These are upper bounds for direct and Bottle-like routes. They do not select a p
 
 ## Check a receipt
 
-Paste the full payment hash into the public RSVP ledger, with or without `0x`. Compare the result with `fnn-cli payment get_payment --payment-hash <hash>` on the sending node. A cancelled hold usually shows Failed and restores the balance. A settled no-show shows Success. Other failures also show Failed, so inspect the invoice and balance before drawing conclusions.
+Open **Public ledger** on a ticket to find its hash, or paste at least six hex digits into the RSVP ledger, with or without `0x`. A prefix may match several rows. Compare the entire hash. Compare the result with `fnn-cli payment get_payment --payment-hash <hash>` on the sending node. A cancelled hold usually shows Failed and restores the balance. A settled no-show shows Success. Other failures also show Failed, so inspect the invoice and balance before drawing conclusions.
 
 For a forfeited shared-wallet payment, the ledger can also show the preimage already revealed to the payer. The browser checks its SHA-256 hash. A match confirms that the two values belong together. It cannot establish who received the funds. Receipts are optional and external payers must check their own nodes.
 
-Download the signed snapshot or request `GET /api/events/{id}/ledger.json`. Check the event ID and run `npm run verify -- showup-ledger.json`. The public signing key is available at `GET /api/ledger-key`. Set `SHOWUP_LEDGER_KEY` to an independently trusted base64 public key to require a specific signer. Without a pin, verification only checks consistency with the key in the file. See [the trust model](THREAT_MODEL.md) for what this establishes.
+Click **Verify ledger signature** to verify the event, Ed25519 signature and every supplied receipt against the displayed rows. The short fingerprint identifies the supplied public key. This cannot establish freshness or the operator’s identity. For an independent check, download the signed snapshot or request `GET /api/events/{id}/ledger.json`. Check the event ID and run `npm run verify -- showup-ledger.json`. The public signing key is available at `GET /api/ledger-key`. Set `SHOWUP_LEDGER_KEY` to an independently trusted base64 public key to require a specific signer. Without a pin, verification only checks consistency with the key in the file. See [the trust model](THREAT_MODEL.md) for what this establishes.
 
 ## What happens if the engine stops?
 
