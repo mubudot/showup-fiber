@@ -703,3 +703,82 @@ test("Ed25519 snapshot binds the event and rows, survives restart and preserves 
   payload.rows[0].checked = true;
   assert.ok(!valid(payload));
 });
+
+test("receipts require both confirmed forfeiture and a matching successful payer preimage", async (t) => {
+  const { engine: e, id, owner, advance, ticket, states, restart } = setup(t);
+  const { payment_hash } = await e.confirm(ticket);
+  await e.pay(ticket, "bob");
+  states.set(payment_hash!, "Received");
+  await e.sweep();
+  const rpc = e.rpc;
+  let reads = 0,
+    proof = "",
+    success = false;
+  e.rpc = async (node, method, args) => {
+    if (method === "settle_invoice") {
+      proof = String(args!.payment_preimage);
+      return {};
+    }
+    if (method === "get_payment") {
+      reads++;
+      return {
+        payment_hash,
+        status: success ? "Success" : "Inflight",
+        payment_preimage: proof,
+      };
+    }
+    return rpc(node, method, args);
+  };
+  const empty = async () => {
+    await e.collectReceipts();
+    assert.equal(
+      e.db.prepare("SELECT COUNT(*) AS n FROM receipts").get()!.n,
+      0,
+    );
+    assert.ok(!("payment_preimage" in e.signedLedger(id).payload.rows[0]));
+  };
+  await empty();
+  advance(2);
+  e.close(id, owner);
+  await empty();
+  await e.sweep();
+  assert.equal(e.ticket(ticket).status, "Settling");
+  assert.equal(e.db.prepare("SELECT secret FROM tickets").get()!.secret, null);
+  await empty();
+  assert.equal(reads, 0);
+  states.set(payment_hash!, "Paid");
+  await e.sweep();
+  assert.equal(e.ticket(ticket).status, "Forfeited");
+  await empty();
+  assert.equal(reads, 1);
+  success = true;
+  const valid = proof;
+  proof = "0x" + "00".repeat(32);
+  await empty();
+  proof = valid;
+  await e.collectReceipts();
+  assert.equal(
+    restart().signedLedger(id).payload.rows[0].payment_preimage,
+    valid,
+  );
+});
+
+test("a cancelled wallet payment never enters receipt collection", async (t) => {
+  const { engine: e, id, ticket, states, owner } = setup(t);
+  const { payment_hash } = await e.confirm(ticket);
+  await e.pay(ticket, "alice");
+  states.set(payment_hash!, "Received");
+  await e.sweep();
+  e.check(id, owner, e.ticket(ticket).qr);
+  await e.collectReceipts();
+  await e.sweep();
+  assert.equal(e.ticket(ticket).status, "Refunded");
+  let reads = 0;
+  e.rpc = async () => {
+    reads++;
+  };
+  await e.collectReceipts();
+  assert.equal(reads, 0);
+  assert.equal(e.db.prepare("SELECT COUNT(*) AS n FROM receipts").get()!.n, 0);
+  assert.ok(!("payment_preimage" in e.ledger(id)[0]));
+});

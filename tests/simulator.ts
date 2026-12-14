@@ -17,6 +17,7 @@ type Hold = {
   delta: number;
   expiry: number;
   wallet?: Wallet;
+  receipt?: string;
   fee: number;
 };
 
@@ -88,6 +89,8 @@ export function simulator(latency = 100) {
       if (method === "get_payment") {
         if (!h || h.wallet !== node) return { status: "Unknown" };
         return {
+          payment_hash: hash,
+          payment_preimage: h.receipt,
           status:
             h.status === "Paid"
               ? "Success"
@@ -118,6 +121,7 @@ export function simulator(latency = 100) {
         if ("0x" + createHash("sha256").update(secret).digest("hex") !== hash)
           throw Error("Wrong preimage.");
         h.status = "Paid";
+        h.receipt = String(p.payment_preimage);
       } else if (method !== "get_invoice")
         throw Error("Unsupported invoice operation.");
       return { status: h.status, invoice_address: h.invoice_address };

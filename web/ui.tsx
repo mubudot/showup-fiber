@@ -274,6 +274,43 @@ export function Poster({
     </article>
   );
 }
+function Receipt({ hash, proof }: { hash: string; proof: string }) {
+  const [state, setState] = useState("Checking SHA-256…");
+  useEffect(() => {
+    let active = true;
+    async function check() {
+      if (!/^0x[0-9a-f]{64}$/i.test(proof)) return false;
+      const bytes = Uint8Array.from(proof.slice(2).match(/../g)!, (part) =>
+        parseInt(part, 16),
+      );
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      const hex = Array.from(new Uint8Array(digest), (v) =>
+        v.toString(16).padStart(2, "0"),
+      ).join("");
+      return "0x" + hex === hash;
+    }
+    check()
+      .then((valid) => {
+        if (active) setState(valid ? "SHA-256 matches" : "SHA-256 mismatch");
+      })
+      .catch(() => {
+        if (active) setState("SHA-256 unavailable");
+      });
+    return () => {
+      active = false;
+    };
+  }, [hash, proof]);
+  return (
+    <details>
+      <summary>{state}</summary>
+      <small>
+        Revealed preimage. A match confirms the hash only. Check your wallet for
+        settlement.
+      </small>
+      <code>{proof}</code>
+    </details>
+  );
+}
 export function Ledger({ rows, id }: { rows: Roster["ledger"]; id: string }) {
   const [query, set] = useState("");
   const hash = query.trim().toLowerCase().replace(/^0x/, "");
@@ -328,6 +365,9 @@ export function Ledger({ rows, id }: { rows: Roster["ledger"]; id: string }) {
               {r.checked && <small>Checked in</small>}
             </div>
             <code>{r.payment_hash}</code>
+            {r.status === "Forfeited" && r.payment_preimage && (
+              <Receipt hash={r.payment_hash} proof={r.payment_preimage} />
+            )}
           </div>
         ))
       )}

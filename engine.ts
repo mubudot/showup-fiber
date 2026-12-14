@@ -173,6 +173,7 @@ export class Engine {
     payment_hash TEXT UNIQUE,secret BLOB,invoice TEXT,deadline INTEGER,checked INTEGER,
     locked INTEGER,finished INTEGER,wallet TEXT,failed INTEGER DEFAULT 0);
    CREATE INDEX IF NOT EXISTS roster ON tickets(event);
+   CREATE TABLE IF NOT EXISTS receipts(payment_hash TEXT PRIMARY KEY REFERENCES tickets(payment_hash), preimage TEXT NOT NULL);
   `);
     const columns = this.db.prepare("PRAGMA table_info(tickets)").all();
     const addColumn = (name: string, spec: string) => {
@@ -355,10 +356,58 @@ export class Engine {
     this.event(id);
     const rows = this.db
       .prepare(
-        "SELECT payment_hash,status,checked IS NOT NULL AS checked FROM tickets WHERE event=? AND payment_hash IS NOT NULL ORDER BY payment_hash",
+        `SELECT t.payment_hash,t.status,t.checked IS NOT NULL AS checked,r.preimage
+        FROM tickets t LEFT JOIN receipts r ON t.payment_hash=r.payment_hash AND t.status='Forfeited' AND t.sent=1
+        WHERE event=? AND t.payment_hash IS NOT NULL ORDER BY t.payment_hash`,
       )
-      .all(id) as { payment_hash: string; status: Status; checked: number }[];
-    return rows.map((r) => ({ ...r, checked: Boolean(r.checked) }));
+      .all(id) as {
+      payment_hash: string;
+      status: Status;
+      checked: number;
+      preimage: string | null;
+    }[];
+    return rows.map(({ payment_hash, status, checked, preimage }) => ({
+      payment_hash,
+      status,
+      checked: Boolean(checked),
+      ...(preimage && status === "Forfeited"
+        ? { payment_preimage: preimage }
+        : {}),
+    }));
+  }
+  // Independent, bounded reads from successful payers. Never keep a second
+  // copy of the engine's secret or block admission on optional receipts.
+  async collectReceipts() {
+    const rows = this.db
+      .prepare(
+        `SELECT wallet,payment_hash FROM tickets
+      WHERE status='Forfeited' AND sent=1 AND wallet IS NOT NULL AND failed=0
+      AND finished>? AND payment_hash NOT IN (SELECT payment_hash FROM receipts)
+      ORDER BY finished LIMIT 6`,
+      )
+      .all(this.now() - 60000) as { wallet: Wallet; payment_hash: string }[];
+    await Promise.all(
+      rows.map(async ({ wallet, payment_hash }) => {
+        const result = await this.rpc(wallet, "get_payment", {
+          payment_hash,
+        }).catch(() => null);
+        const proof = result?.payment_preimage;
+        if (
+          result?.status !== "Success" ||
+          result.payment_hash !== payment_hash ||
+          typeof proof !== "string" ||
+          !/^0x[0-9a-f]{64}$/i.test(proof) ||
+          "0x" + digest(Buffer.from(proof.slice(2), "hex")) !== payment_hash
+        )
+          return;
+        this.db
+          .prepare(
+            `INSERT OR IGNORE INTO receipts(payment_hash,preimage)
+        SELECT payment_hash,? FROM tickets WHERE payment_hash=? AND status='Forfeited' AND sent=1`,
+          )
+          .run(proof, payment_hash);
+      }),
+    );
   }
   roster(id: string, auth: string, manage = false) {
     const event = manage ? this.event(id, auth) : this.doorEvent(id, auth);

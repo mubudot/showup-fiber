@@ -99,6 +99,8 @@ try {
   await page.goto(base + "manage/" + id + "/" + owner);
   await page.getByText("Closed", { exact: true }).waitFor();
   await shot("dashboard");
+  await engine.collectReceipts();
+  await page.getByText("SHA-256 matches").waitFor();
   assert.deepEqual(errors, []);
   console.log("Captured five simulated screens in " + out);
 } finally {
