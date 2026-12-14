@@ -22,7 +22,7 @@ type Hold = {
 };
 
 // No network fallback. Every instance starts with independent channel balances.
-export function simulator(latency = 100) {
+export function simulator(latency = 100, now = Date.now) {
   const payouts = new Map<string, string>();
   const holds = new Map<string, Hold>();
   const peers = { hub: ["alice", "bottle"], alice: ["hub"], bob: ["bottle"] };
@@ -83,7 +83,7 @@ export function simulator(latency = 100) {
           hold.amount + fee
         )
           throw Error("Insufficient balance.");
-        const expiry = Date.now() + hold.delta + 4 * hour;
+        const expiry = now() + hold.delta + 4 * hour;
         Object.assign(hold, { status: "Received", wallet: node, fee, expiry });
         return { status: "Inflight" };
       }

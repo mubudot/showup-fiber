@@ -13,7 +13,8 @@ const browser = await chromium.launch({ channel: "chrome" });
 const dir = mkdtempSync(tmpdir() + "/showup-screens-");
 let now = Date.UTC(2027, 2, 18, 9, 30);
 const started = Date.now();
-const engine = new Engine(dir, simulator(), () => now + (Date.now() - started));
+const clock = () => now + (Date.now() - started);
+const engine = new Engine(dir, simulator(100, clock), clock);
 const server = app(engine).listen(0, "localhost");
 try {
   await once(server, "listening");
@@ -96,7 +97,7 @@ try {
   engine.close(id, owner);
   await engine.sweep();
   await page.clock.setFixedTime(now);
-  await page.setViewportSize({ ...desktop, height: 1110 });
+  await page.setViewportSize({ ...desktop, height: 1250 });
   await page.goto(base + "manage/" + id + "/" + owner);
   await page.getByText("Closed", { exact: true }).waitFor();
   await engine.collectReceipts();
@@ -111,8 +112,13 @@ try {
     .waitFor();
   await shot("dashboard");
   await page.getByText("SHA-256 matches").waitFor();
+  await page.goto(base + "ticket/" + ticket);
+  await page.locator(".timeline").getByText("Payer · Success").waitFor();
+  assert.ok(engine.ticket(ticket).payer_expiry! > end);
+  await page.setViewportSize({ ...desktop, height: 1110 });
+  await shot("timeline");
   assert.deepEqual(errors, []);
-  console.log("Captured five simulated screens in " + out);
+  console.log("Captured six simulated screens in " + out);
 } finally {
   await browser.close();
   server.close();

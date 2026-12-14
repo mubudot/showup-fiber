@@ -257,17 +257,24 @@ try {
     "One released. One forfeited.",
     "The hub collects Orbit’s deposit. The organiser must still pay the fund manually.",
   );
-  await page.getByText("SHA-256 matches").waitFor();
-  await page.getByText("Verify ledger signature").click();
-  await page.getByText(/Signature valid · 1 receipt.*Event closed/).waitFor();
+  await page.getByRole("button", { name: "Record payout" }).click();
   await page
-    .getByText("SHA-256 matches")
-    .evaluate((el) => el.scrollIntoView({ block: "center" }));
+    .getByRole("dialog")
+    .getByRole("button", { name: "Record payout" })
+    .click();
+  await page.locator(".ledger .payout").getByText("SHA-256 matches").waitFor();
+  await page.getByText("Verify ledger signature").click();
+  await page
+    .getByText(/Signature valid · 1 receipt.*Manual payout preimage verified/)
+    .waitFor();
+  await page
+    .locator(".ledger")
+    .evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 74));
   await shot(
     5,
     "12 / Ledger",
-    "Check the receipt.",
-    "The browser checks the signature and the receipt hash. Guests can compare the result with their wallet.",
+    "Verify the payout record.",
+    "The organiser records a separate payment. Verify the signed receipt and confirm the hash with the fund.",
   );
   assert.deepEqual(errors, []);
   sequence.push(sequence.at(-2)!);
@@ -291,7 +298,7 @@ try {
     "-speed",
     "4",
     "-crf",
-    "24",
+    "27",
     "-b:v",
     "0",
     "demo.webm",

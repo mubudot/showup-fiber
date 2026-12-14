@@ -49,7 +49,7 @@ The [live browser refund](LIVE.md) and [external CLI quorum run](QUORUM_E2E.md) 
 
 ## From RSVP to close
 
-These screens use simulated funds. Regenerate all five with `npm run screenshots` and installed Chrome.
+These screens use simulated funds. Regenerate all six with `npm run screenshots` and installed Chrome.
 
 | Register interest | Lock the deposit |
 | --- | --- |
@@ -61,6 +61,8 @@ These screens use simulated funds. Regenerate all five with `npm run screenshots
 </p>
 
 ![Organiser dashboard after close](screenshots/dashboard.png)
+
+![Guest receipt with the operator-observed Fiber timeline](screenshots/timeline.png)
 
 ## Run locally
 
