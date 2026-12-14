@@ -261,7 +261,7 @@ export function Dashboard({
       </section>
       {error}
       <GuestList guests={guests} />
-      <Ledger rows={ledger} />
+      <Ledger id={e.id} rows={ledger} />
     </>
   );
 }

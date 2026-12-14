@@ -652,3 +652,54 @@ test("external CLI matches the direct expiry budget and demo fee cap applies loc
       Number(sent.tlc_expiry_limit),
   );
 });
+
+test("Ed25519 snapshot binds the event and rows, survives restart and preserves door credentials", async (t) => {
+  const { verify, hkdfSync, createPrivateKey, createPublicKey } =
+    await import("node:crypto");
+  const { engine: e, lock, id, owner, restart } = setup(t);
+  await lock();
+  const door = e.roster(id, owner, true).door;
+  const { publicKey, payload, signature } = e.signedLedger(id);
+  const seed = hkdfSync("sha256", e.key, "", "showup:ledger:ed25519:v1", 32);
+  const fromSeed = createPrivateKey({
+    format: "der",
+    type: "pkcs8",
+    key: Buffer.concat([
+      Buffer.from("302e020100300506032b657004220420", "hex"),
+      Buffer.from(seed),
+    ]),
+  });
+  assert.equal(
+    createPublicKey(fromSeed)
+      .export({ format: "der", type: "spki" })
+      .toString("base64"),
+    publicKey,
+  );
+  const key = createPublicKey({
+    format: "der",
+    type: "spki",
+    key: Buffer.from(publicKey, "base64"),
+  });
+  assert.equal(key.asymmetricKeyType, "ed25519");
+  const valid = (data: unknown) =>
+    verify(
+      null,
+      Buffer.from(JSON.stringify(data)),
+      key,
+      Buffer.from(signature, "base64"),
+    );
+  assert.ok(valid(payload));
+  assert.ok(!valid({ ...payload, event: "another" }));
+  assert.ok(!valid({ ...payload, rows: [] }));
+  assert.deepEqual(Object.keys(payload.rows[0]), [
+    "payment_hash",
+    "status",
+    "checked",
+  ]);
+  const next = restart();
+  assert.equal(next.ledgerKey, publicKey);
+  assert.equal(next.signedLedger(id).signature, signature);
+  assert.equal(next.roster(id, owner, true).door, door);
+  payload.rows[0].checked = true;
+  assert.ok(!valid(payload));
+});

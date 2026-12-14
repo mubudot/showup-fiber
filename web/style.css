@@ -941,3 +941,13 @@ svg.qr {
   margin: 0;
   padding-top: 0;
 }
+
+.ledger label {
+  margin: 18px 0 10px;
+}
+.ledger .match {
+  background: #eef8da;
+  border: 1px solid #9dbe5c;
+  padding: 16px;
+  border-radius: 8px;
+}

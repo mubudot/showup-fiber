@@ -14,7 +14,8 @@
     "browser": "npm run build && node tests/browser.ts",
     "demo": "npm run build && node tests/demo.ts",
     "demo:mock": "npm run build && SHOWUP_MOCK_FIBER=1 node tests/demo.ts --mock",
-    "screenshots": "npm run build && SHOWUP_MOCK_FIBER=1 node tests/screenshots.ts"
+    "screenshots": "npm run build && SHOWUP_MOCK_FIBER=1 node tests/screenshots.ts",
+    "verify": "node tests/verify.ts"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "5.3.1",

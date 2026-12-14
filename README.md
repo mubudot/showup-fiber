@@ -96,6 +96,12 @@ Open http://localhost:4173. Save the private dashboard link. Share the RSVP link
 
 The **Verify yourself** command queries the sending node. A released payment normally appears as Failed. Check the spendable balance too. Shared-wallet users need the operator to run this command. A public ledger entry is an assertion by the operator.
 
+## Check a receipt
+
+Paste the full payment hash into the public RSVP ledger, with or without `0x`. Compare the result with `fnn-cli payment get_payment --payment-hash <hash>` on the sending node. A cancelled hold usually shows Failed and restores the balance. A settled no-show shows Success. Other failures also show Failed, so inspect the invoice and balance before drawing conclusions.
+
+Download the signed snapshot or request `GET /api/events/{id}/ledger.json`. Check the event ID and run `npm run verify -- showup-ledger.json`. The public signing key is available at `GET /api/ledger-key`. Set `SHOWUP_LEDGER_KEY` to an independently trusted base64 public key to require a specific signer. Without a pin, verification only checks consistency with the key in the file. See [the trust model](THREAT_MODEL.md) for what this establishes.
+
 ## What happens if the engine stops?
 
 Unsettled holds whose preimages were never sent can unwind through Fiber timeout handling. The invoice deadline is a settlement policy boundary. A Received payment has a separate channel expiry. The ticket shows observed incoming and demo payer TLC expiries when available. External payers should check their own outgoing channel. Offline recovery may require a force-close, fees and additional time.

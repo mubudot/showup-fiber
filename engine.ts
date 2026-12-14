@@ -1,3 +1,4 @@
+import { ledgerSigner } from "./ledger.ts";
 import { expiryLimit } from "./payment.ts";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -108,6 +109,7 @@ const terminal = ["Refunded", "Forfeited", "Withdrawn", "Expired"];
 export class Engine {
   db: DatabaseSync;
   key: Buffer;
+  private signer: ReturnType<typeof ledgerSigner>;
   rpc: Rpc;
   now: () => number;
   jobs = new Map<string, Promise<void>>();
@@ -156,6 +158,7 @@ export class Engine {
     }
     this.key = readFileSync(keyfile);
     if (this.key.length !== 32) throw Error("Invalid engine key length");
+    this.signer = ledgerSigner(this.key);
     this.rpc = call;
     this.now = now;
     this.db = new DatabaseSync(dir + "/events.sqlite");
@@ -341,6 +344,12 @@ export class Engine {
       count: Number(totals.seats),
       interested: Number(totals.interested),
     };
+  }
+  get ledgerKey() {
+    return this.signer.publicKey;
+  }
+  signedLedger(id: string) {
+    return this.signer.snapshot(id, this.ledger(id));
   }
   ledger(id: string) {
     this.event(id);

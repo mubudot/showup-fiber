@@ -1,9 +1,10 @@
 // Real Alice hold, with the rendered ticket fed back as a camera frame.
 import jsQR from "jsqr";
 import { chromium, type Page } from "playwright-core";
+import { spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { Engine } from "../engine.ts";
 import { app } from "../server.ts";
@@ -197,6 +198,36 @@ try {
   const exportFile = host.waitForEvent("download");
   await host.getByText("Export CSV").click();
   assert.equal((await exportFile).suggestedFilename(), "showup-roster.csv");
+  const ledger = await page();
+  await ledger.goto(url!);
+  const search = ledger.getByLabel("Find your payment hash");
+  const hash = engine.ticket(guest.url().split("/").pop()!).payment_hash!;
+  for (const value of [
+    hash,
+    hash.slice(2).toUpperCase(),
+    "0X" + hash.slice(2),
+  ]) {
+    await search.fill(value);
+    await ledger.locator(".match").getByText("Refunded").waitFor();
+  }
+  await search.fill("wrong");
+  await ledger.getByText("No matching payment hash.").waitFor();
+  const snapshot = ledger.waitForEvent("download");
+  await ledger.getByText("Download signed snapshot").click();
+  const signed = JSON.parse(
+    readFileSync(await (await snapshot).path(), "utf8"),
+  );
+  assert.deepEqual(signed, engine.signedLedger(url!.split("/").pop()!));
+  const published = await (await fetch(origin + "/api/ledger-key")).json();
+  assert.equal(published.publicKey, signed.publicKey);
+  const file = await (await snapshot).path();
+  for (const pin of [published.publicKey, "wrong"]) {
+    const check = spawnSync(process.execPath, ["tests/verify.ts", file], {
+      env: { ...process.env, SHOWUP_LEDGER_KEY: pin },
+    });
+    assert.equal(check.status, pin === published.publicKey ? 0 : 1);
+  }
+  await fits(ledger);
   await host.getByText("Node panel").click();
   await host.getByText("cancel_invoice", { exact: true }).first().waitFor();
   await fits(host);

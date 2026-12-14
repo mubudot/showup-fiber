@@ -274,16 +274,55 @@ export function Poster({
     </article>
   );
 }
-export function Ledger({ rows }: { rows: Roster["ledger"] }) {
+export function Ledger({ rows, id }: { rows: Roster["ledger"]; id: string }) {
+  const [query, set] = useState("");
+  const hash = query.trim().toLowerCase().replace(/^0x/, "");
+  const searching = Boolean(query.trim());
+  const visible = searching
+    ? rows.filter((row) => row.payment_hash === "0x" + hash)
+    : rows;
   return (
-    <section className="card">
-      <h2>Public ledger</h2>
-      <p>Check your payment hash against the hub’s record.</p>
-      {!rows.length ? (
-        <p>No invoices yet.</p>
+    <section className="card ledger">
+      <div className="line">
+        <h2>Public ledger</h2>
+        <a
+          className="sub"
+          download="showup-ledger.json"
+          href={"/api/events/" + id + "/ledger.json"}
+        >
+          Download signed snapshot
+        </a>
+      </div>
+      <p>
+        Check the hub’s record against your wallet. A signature identifies the
+        signer. It cannot prove attendance or payout.
+      </p>
+      <label>
+        Find your payment hash
+        <input
+          type="search"
+          value={query}
+          onChange={(ev) => set(ev.target.value)}
+          placeholder="Paste with or without 0x"
+          autoCapitalize="none"
+          spellCheck={false}
+        />
+      </label>
+      <small>
+        {rows.length} invoices ·{" "}
+        {rows.filter((r) => r.status === "Refunded").length} released ·{" "}
+        {rows.filter((r) => r.status === "Forfeited").length} forfeited
+      </small>
+      {!visible.length ? (
+        <p role="status">
+          {searching ? "No matching payment hash." : "No invoices yet."}
+        </p>
       ) : (
-        rows.map((r) => (
-          <div className="entry" key={r.payment_hash}>
+        visible.map((r) => (
+          <div
+            className={searching ? "entry match" : "entry"}
+            key={r.payment_hash}
+          >
             <div className="line">
               <b>{r.status}</b>
               {r.checked && <small>Checked in</small>}
