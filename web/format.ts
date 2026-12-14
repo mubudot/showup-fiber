@@ -1,3 +1,7 @@
+import { formatUnits, type Asset } from "../assets.ts";
+export function formatAsset(amount: bigint | number, asset: Asset) {
+  return formatUnits(amount, asset) + " " + asset;
+}
 export function countdown(ms: number) {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60]

@@ -1564,3 +1564,13 @@ body:has(> .report) > :not(.report) {
   padding-top: 0;
   border-top: 0;
 }
+
+.asset-note {
+  padding: 14px 18px;
+  border-left: 4px solid #de592d;
+  background: #fff1db;
+  border-radius: 8px;
+}
+.asset-note b {
+  display: block;
+}

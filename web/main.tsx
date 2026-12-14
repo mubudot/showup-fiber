@@ -49,6 +49,7 @@ function Create() {
     venue: "",
     start: local(initial),
     end: local(initial + hour),
+    asset: "CKB",
     deposit: "1",
     capacity: "30",
     quorum: "0",
@@ -68,6 +69,7 @@ function Create() {
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     start: Date.parse(draft.start),
     end: Date.parse(draft.end),
+    asset: draft.asset === "tUSD" ? ("tUSD" as const) : ("CKB" as const),
     deposit: Number(draft.deposit),
     capacity: Number(draft.capacity),
     quorum: Number(draft.quorum),
@@ -139,6 +141,15 @@ function Create() {
             <legend>
               <span>02</span> Seat & deposit
             </legend>
+            {network === "Simulated Fiber" && !hosted && (
+              <label>
+                Deposit asset
+                <select {...props("asset")}>
+                  <option value="CKB">CKB</option>
+                  <option value="tUSD">tUSD · simulated only</option>
+                </select>
+              </label>
+            )}
             <div className="pair">
               <label>
                 Capacity
@@ -151,17 +162,24 @@ function Create() {
                 Deposit per guest
                 <span className="field">
                   <input {...props("deposit")} type="number" min="1" />
-                  <b>CKB</b>
+                  <b>{event.asset}</b>
                 </span>
               </label>
             </div>
             <small>
-              {Number.isSafeInteger(event.deposit) && event.deposit > 0
-                ? "Whole test CKB · no fiat value"
-                : "Enter a whole CKB amount"}
+              {event.asset === "tUSD"
+                ? "Whole tUSD · six decimals · simulated only, no live UDT or fiat value"
+                : Number.isSafeInteger(event.deposit) && event.deposit > 0
+                  ? "Whole test CKB · no fiat value"
+                  : "Enter a whole CKB amount"}
             </small>
             {!hosted && event.capacity > 0 && event.deposit > 0 && (
-              <Liquidity seats={event.capacity} deposit={event.deposit} />
+              <Liquidity
+                key={event.asset}
+                asset={event.asset}
+                seats={event.capacity}
+                deposit={event.deposit}
+              />
             )}
             <label>
               Minimum seats to run
@@ -234,8 +252,8 @@ function Create() {
             <CircleHelp /> How deposits work
           </summary>
           <p>
-            RSVP is free. Guests lock CKB within {event.window} hours of the
-            event. A door scan releases it. Close after the event ends to
+            RSVP is free. Guests lock {event.asset} within {event.window} hours
+            of the event. A door scan releases it. Close after the event ends to
             collect deposits from no-shows for {event.fund || "your fund"}.
           </p>
         </details>
@@ -365,13 +383,15 @@ function App({ roles }: { roles?: Record<string, string> }) {
           <AudioLines /> Powered by Fiber
         </span>{" "}
         {!roles && <a href="#verify">Verify a ledger</a>}
-        {verifying
-          ? "Files stay on this device"
-          : replay
-            ? "Recorded testnet · Read only"
-            : network === "Simulated Fiber"
-              ? "Simulation only"
-              : "Testnet CKB only"}
+        <span>
+          {verifying
+            ? "Files stay on this device"
+            : replay
+              ? "Recorded testnet · Read only"
+              : network === "Simulated Fiber"
+                ? "Simulation only"
+                : "Testnet CKB only"}
+        </span>
       </footer>
     </>
   );

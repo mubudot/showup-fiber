@@ -1,4 +1,5 @@
-import { countdown, formatCKB } from "./format.ts";
+import { formatUnits } from "../assets.ts";
+import { countdown, formatAsset } from "./format.ts";
 import { expiryLimit, paymentCommand } from "../payment.ts";
 import { calendar } from "./calendar.ts";
 import { useEffect, useRef, useState } from "react";
@@ -38,13 +39,18 @@ function Terms({ e, t }: { e: Event; t?: Ticket }) {
       <div>
         <ShieldCheck />
         <p>
-          <b>Scan in to release {e.deposit} CKB.</b> Withdraw before{" "}
-          {when(e.start)} for the same refund.
+          <b>
+            Scan in to release {e.deposit} {e.asset}.
+          </b>{" "}
+          Withdraw before {when(e.start)} for the same refund.
         </p>
       </div>
       <div>
         <LockKeyhole />
         <p>
+          {e.asset === "tUSD" && (
+            <b>Simulated tUSD only. No live UDT or fiat value. </b>
+          )}
           If you miss check-in, the hub collects your deposit for{" "}
           <b>{e.fund}</b> at close. Payout is manual.
         </p>
@@ -206,13 +212,15 @@ function Payment({
   }
   return (
     <div className="card stack">
-      <h2>Lock {t.event.deposit} CKB</h2>
+      <h2>
+        Lock {t.event.deposit} {t.event.asset}
+      </h2>
       <div className="costs">
         <b>What this costs you</b>
         <p>
           Scan in at the door or withdraw before start to release{" "}
-          {t.event.deposit} CKB. A no-show risks the deposit plus fees (demo cap
-          0.01 CKB).
+          {t.event.deposit} {t.event.asset}. A no-show risks the deposit plus
+          fees (demo cap 0.01 {t.event.asset}).
         </p>
         {mode === "Browser (experimental)" ? (
           <b>Check your wallet’s expiry and fee before sending.</b>
@@ -229,7 +237,10 @@ function Payment({
         </small>
       </div>
       <div className="tabs">
-        {["Demo wallet", "Fiber node", "Browser (experimental)"].map((name) => (
+        {(t.event.asset === "tUSD"
+          ? ["Demo wallet"]
+          : ["Demo wallet", "Fiber node", "Browser (experimental)"]
+        ).map((name) => (
           <button
             key={name}
             disabled={browser.busy || busy || submitted}
@@ -461,10 +472,10 @@ export function Pass({
             }
           >
             <h2>
-              {e.deposit} CKB{" "}
+              {e.deposit} {e.asset}{" "}
               {t.status === "Refunded" ? "released" : "forfeited"}
             </h2>
-            {t.fee !== null && <b>{formatCKB(t.fee)} CKB routing fee</b>}
+            {t.fee !== null && <b>{formatAsset(t.fee, e.asset)} routing fee</b>}
             {t.checked && t.finished && (
               <span>
                 Refunded in {t.finished - t.checked} ms · Hub confirmation
@@ -476,8 +487,8 @@ export function Pass({
                 <>
                   <b>
                     {t.wallet === "alice" ? "Alice" : "Bob"} spendable ·{" "}
-                    {formatCKB(t.held_balance)} → {formatCKB(t.final_balance)}{" "}
-                    CKB
+                    {formatUnits(t.held_balance, e.asset)} →{" "}
+                    {formatAsset(t.final_balance, e.asset)}
                   </b>
                   <small>
                     {network === "Simulated Fiber" ? "Simulated" : "Shared"}{" "}

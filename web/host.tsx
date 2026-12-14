@@ -1,7 +1,7 @@
 import { EventReport } from "./report.tsx";
 import { fingerprint, useDoor, type Outcome } from "./door.ts";
 import { SaveEvent } from "./events.tsx";
-import { quorumTime, formatCKB } from "./format.ts";
+import { quorumTime, formatAsset } from "./format.ts";
 import { useState, useEffect, useRef } from "react";
 import {
   Camera,
@@ -67,7 +67,7 @@ function Share({ url, staff = false }: { url: string; staff?: boolean }) {
   );
 }
 
-function GuestList({ guests }: { guests: Roster["guests"] }) {
+function GuestList({ guests, event }: Pick<Roster, "event" | "guests">) {
   const [query, search] = useState(""),
     [filter, select] = useState("All");
   const filtered = guests.filter(
@@ -87,7 +87,7 @@ function GuestList({ guests }: { guests: Roster["guests"] }) {
           download="showup-roster.csv"
           href={
             "data:text/csv;charset=utf-8," +
-            encodeURIComponent(rosterCsv(filtered))
+            encodeURIComponent(rosterCsv(filtered, event))
           }
         >
           Export CSV
@@ -174,12 +174,18 @@ export function Dashboard({
         </p>
       </Heading>
       <Quorum e={e} />
+      {e.asset === "tUSD" && (
+        <p className="asset-note">
+          <b>Simulated tUSD · 6 decimals</b> No live Fiber UDT, fiat value or
+          real payments. Fees and totals below use tUSD.
+        </p>
+      )}
       <div className="stats">
         {Object.entries(money).map(([name, value]) => (
           <div key={name}>
             <div className="mono">{name}</div>
             <strong>
-              {value} <span>CKB</span>
+              {value} <span>{e.asset}</span>
             </strong>
             {name === "Released" && (
               <small>
@@ -229,6 +235,7 @@ export function Dashboard({
         {!e.closed && (
           <Liquidity
             seats={now >= e.start ? 0 : e.capacity - e.count}
+            asset={e.asset}
             deposit={e.deposit}
             id={e.id}
             auth={auth}
@@ -263,7 +270,9 @@ export function Dashboard({
                 <span>
                   {a.node} ·{" "}
                   {network === "Simulated Fiber" ? "sim" : a.ms + " ms"}
-                  {a.fee !== null && <> · {formatCKB(a.fee)} CKB payer fee</>}
+                  {a.fee !== null && (
+                    <> · {formatAsset(a.fee, e.asset)} payer fee</>
+                  )}
                 </span>
                 <a
                   href={url + "?hash=" + a.payment_hash}
@@ -343,19 +352,22 @@ export function Dashboard({
         <div>
           <h2>{e.fund}</h2>
           <p>
-            <b>{money.Forfeited} CKB collected on hub</b> ·{" "}
+            <b>
+              {money.Forfeited} {e.asset} collected on hub
+            </b>{" "}
+            ·{" "}
             {e.payout
               ? "Payout recorded"
               : money.Forfeited
-                ? "Owed " + money.Forfeited + " CKB"
+                ? "Owed " + money.Forfeited + " " + e.asset
                 : "Nothing owed"}
           </p>
           <small>
             {stats.Forfeited} {stats.Forfeited === 1 ? "no-show" : "no-shows"} ×{" "}
-            {e.deposit} CKB · Payer fees on forfeits{" "}
+            {e.deposit} {e.asset} · Payer fees on forfeits{" "}
             {payerFees === null
               ? "unknown (external or unconfirmed)"
-              : formatCKB(payerFees) + " CKB"}
+              : formatAsset(payerFees, e.asset)}
           </small>
           {e.payout ? (
             <PayoutRecord event={e} />
@@ -390,7 +402,8 @@ export function Dashboard({
                         <small>
                           Pay the fund separately from the hub. Use its original
                           signed SHA-256 testnet invoice for at least{" "}
-                          {money.Forfeited} CKB. ShowUp only reads the payment.
+                          {money.Forfeited} {e.asset}. ShowUp only reads the
+                          payment.
                         </small>
                       </>
                     )}
@@ -407,7 +420,8 @@ export function Dashboard({
                               ? "simulated-payout-" +
                                 e.id +
                                 "-" +
-                                money.Forfeited
+                                money.Forfeited +
+                                (e.asset === "tUSD" ? "-tUSD" : "")
                               : invoice,
                           });
                           setInvoice("");
@@ -480,7 +494,7 @@ export function Dashboard({
       </section>
       {error}
       {!disk && <SaveEvent id={e.id} owner={auth} />}
-      <GuestList guests={guests} />
+      <GuestList event={e} guests={guests} />
       <Ledger
         event={e}
         rows={ledger}
@@ -832,7 +846,8 @@ export function Door({ id, auth }: { id: string; auth: string }) {
                   (guest.finished! - guest.checked) +
                   " ms · " +
                   e.deposit +
-                  " CKB"
+                  " " +
+                  e.asset
                 : "Release pending"}
             </span>
           )}
@@ -910,7 +925,9 @@ export function Door({ id, auth }: { id: string; auth: string }) {
                     g.name +
                     " without scanning? This releases " +
                     e.deposit +
-                    " CKB. Confirm the guest’s identity first."
+                    " " +
+                    e.asset +
+                    ". Confirm the guest’s identity first."
                   }
                   accept={() => {
                     sound.enable();
@@ -929,8 +946,10 @@ export function Nodes() {
     <>
       <Heading title="Node panel" tag={network}>
         <p>
-          {network === "Simulated Fiber" ? "Simulated" : "Live"} CKB channels ·
-          Spendable balance excludes outgoing holds.
+          {network === "Simulated Fiber"
+            ? "Simulated CKB and tUSD"
+            : "Live CKB"}{" "}
+          channels · Spendable balance excludes outgoing holds.
         </p>
       </Heading>
       <Live<Awaited<ReturnType<typeof panel>>> path="nodes" delay={2000}>
@@ -953,13 +972,15 @@ export function Nodes() {
                       <div className="mono">
                         CH {i + 1} · {c.state}
                       </div>
-                      <strong>{c.spendable} CKB</strong>
+                      <strong>
+                        {c.spendable} {c.asset}
+                      </strong>
                       <div>spendable</div>
                       <small>
                         Local {c.local} · Remote {c.remote}
                         <br />
-                        Incoming holds {c.incoming} CKB · Outgoing holds{" "}
-                        {c.outgoing} CKB
+                        Incoming holds {c.incoming} {c.asset} · Outgoing holds{" "}
+                        {c.outgoing} {c.asset}
                       </small>
                     </div>
                   ))}

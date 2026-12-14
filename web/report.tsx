@@ -3,14 +3,9 @@ import { createPortal } from "react-dom";
 import { Download, Printer } from "lucide-react";
 import type { Head } from "../ledger.ts";
 import { anchor, headHash, verifyLedger } from "../verify-ledger.ts";
-import { formatCKB } from "./format.ts";
+import { units } from "../assets.ts";
+import { formatAsset } from "./format.ts";
 import { api, network, useAction, type Roster } from "./ui.tsx";
-
-function amount(n: number | null) {
-  return n === null
-    ? "Unknown"
-    : formatCKB(n) + " CKB · " + n.toLocaleString("en-US") + " shannons";
-}
 
 // Freeze a single verified response for the sheet, download and command.
 // Never merge a stale organiser fee with a newer set of forfeitures.
@@ -23,7 +18,7 @@ async function prepare({
   const { receipts } = await verifyLedger(snapshot, event.id);
   const p = snapshot.payload;
   if (
-    p.version !== 3 ||
+    (p.version === 4 ? p.asset : "CKB") !== event.asset ||
     !p.closed ||
     p.closed !== event.closed ||
     p.simulated !== (network === "Simulated Fiber") ||
@@ -88,7 +83,15 @@ export function EventReport(
     forfeited = count("Forfeited");
   const pending =
     rows.length - refunded - forfeited - count("Expired") - count("Withdrawn");
-  const unit = deposit * 100000000;
+  const asset = snapshot.payload.version === 4 ? snapshot.payload.asset : "CKB";
+  const unit = units(deposit, asset);
+  const amount = (n: number | bigint | null) =>
+    n === null
+      ? "Unknown"
+      : formatAsset(n, asset) +
+        " · " +
+        n.toLocaleString("en-US") +
+        (asset === "CKB" ? " shannons" : " base units");
   const checked = rows.filter((r) => r.checked).length;
   const returned = rows.filter(
     (r) => r.checked && r.status === "Refunded",
@@ -160,19 +163,20 @@ export function EventReport(
         <b>Interim totals · reopen after pending invoices resolve.</b>
       )}
       <h2>Settlement · {fund}</h2>
+      {asset === "tUSD" && <b>Simulated tUSD · 6 decimals · no live UDT</b>}
       <dl>
         {[
           ["Deposit per seat", amount(unit)],
-          ["Released across all invoices", amount(refunded * unit)],
-          ["Deposits returned to attendees", amount(returned * unit)],
-          ["Forfeited to hub", amount(forfeited * unit)],
+          ["Released across all invoices", amount(BigInt(refunded) * unit)],
+          ["Deposits returned to attendees", amount(BigInt(returned) * unit)],
+          ["Forfeited to hub", amount(BigInt(forfeited) * unit)],
           ["Payer fees on forfeits¹", amount(payerFees)],
           [
             "Manual payout",
             payout
               ? "Recorded · " + amount(payout.amount)
               : forfeited
-                ? "Owed · " + amount(forfeited * unit)
+                ? "Owed · " + amount(BigInt(forfeited) * unit)
                 : "None due",
           ],
           ["Payout fee", payout ? amount(payout.fee) : "—"],
@@ -188,7 +192,9 @@ export function EventReport(
           Payout hash <code>{payout.payment_hash}</code>
         </p>
       )}
-      <h2>Signed checkpoint · v3 · sequence {seq}</h2>
+      <h2>
+        Signed checkpoint · v{snapshot.payload.version} · sequence {seq}
+      </h2>
       <p>
         Signature valid · {receipts}/{forfeited} forfeiture receipts verified
         {payout && " · payout preimage verified"}

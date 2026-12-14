@@ -1,5 +1,5 @@
 import { AnchorRow } from "./anchor.tsx";
-import { formatCKB } from "./format.ts";
+import { formatAsset } from "./format.ts";
 import { rememberHead } from "./continuity.ts";
 import {
   receiptMatches,
@@ -305,7 +305,7 @@ export function Poster({
 }: {
   e: Pick<
     EventData,
-    "title" | "venue" | "start" | "end" | "deposit" | "capacity"
+    "title" | "venue" | "start" | "end" | "deposit" | "capacity" | "asset"
   >;
   children?: ReactNode;
 }) {
@@ -368,7 +368,7 @@ export function Poster({
                 {Number.isSafeInteger(e.deposit) && e.deposit > 0
                   ? e.deposit
                   : "—"}{" "}
-                CKB
+                {e.asset}
               </strong>
             </div>
             <div className="barcode" aria-hidden="true" />
@@ -458,7 +458,8 @@ export function PayoutRecord({ event }: { event: Event }) {
         · {event.fund}
       </b>
       <p>
-        Invoice {formatCKB(p.amount)} CKB · fee {formatCKB(p.fee)} CKB
+        Invoice {formatAsset(p.amount, event.asset)} · fee{" "}
+        {formatAsset(p.fee, event.asset)}
       </p>
       <small>
         Recorded {when(p.recorded_at)} · Operator reports hub success. Confirm
@@ -565,16 +566,19 @@ export function Ledger({
         continuity,
         key: snapshot.publicKey,
         commitment:
-          snapshot.payload.version === 3 ? await anchor(snapshot) : undefined,
+          snapshot.payload.version === 3 || snapshot.payload.version === 4
+            ? await anchor(snapshot)
+            : undefined,
         seq: snapshot.payload.seq,
         closed: snapshot.payload.closed,
         terms:
-          snapshot.payload.version === 3
+          snapshot.payload.version === 3 || snapshot.payload.version === 4
             ? JSON.stringify([
                 snapshot.payload.payout,
                 snapshot.payload.deposit,
                 snapshot.payload.fund,
                 snapshot.payload.simulated,
+                snapshot.payload.version === 4 ? snapshot.payload.asset : "CKB",
               ])
             : undefined,
         rows: JSON.stringify(snapshot.payload.rows),
@@ -621,6 +625,7 @@ export function Ledger({
           deposit,
           fund,
           network === "Simulated Fiber",
+          event.asset,
         ])) &&
     verified.rows === JSON.stringify(rows);
   const forfeits = rows.filter((r) => r.status === "Forfeited").length;
@@ -753,10 +758,14 @@ export function Ledger({
                 {verified.commitment && (
                   <li>✓ Commitment calculated · compare independently below</li>
                 )}
-                {network === "Simulated Fiber" && (
-                  <li>
-                    <AnchorRow />
-                  </li>
+                {event.asset === "tUSD" ? (
+                  <li>✓ Simulated tUSD · 6 decimals · no live UDT</li>
+                ) : (
+                  network === "Simulated Fiber" && (
+                    <li>
+                      <AnchorRow />
+                    </li>
+                  )
                 )}
               </ul>
               <small>{verified.timestamps}</small>
@@ -813,11 +822,13 @@ export function Ledger({
 }
 
 export function Liquidity({
+  asset,
   seats,
   deposit,
   id,
   auth,
 }: {
+  asset: EventData["asset"];
   seats: number;
   deposit: number;
   id?: string;
@@ -827,7 +838,7 @@ export function Liquidity({
   if (!Number.isSafeInteger(need) || need < 0) return null;
   return (
     <Live<{ inbound: number | null }>
-      path={id ? "events/" + id + "/inbound" : "inbound"}
+      path={id ? "events/" + id + "/inbound" : "inbound?asset=" + asset}
       auth={auth}
       delay={10000}
     >
@@ -840,10 +851,10 @@ export function Liquidity({
                 Hub liquidity ·{" "}
                 {inbound === null
                   ? "unavailable"
-                  : "≈ " + inbound + " CKB inbound"}
+                  : "≈ " + inbound + " " + asset + " inbound"}
               </b>
               <small>
-                {seats} remaining × {deposit} CKB = {need} CKB needed
+                {seats} remaining × {deposit} {asset} = {need} {asset} needed
               </small>
             </div>
             {inbound !== null && need > 0 && (
@@ -859,7 +870,7 @@ export function Liquidity({
               </b>
             )}
             <small>
-              Ready CKB channels combined. Individual routes may have less.
+              Ready {asset} channels combined. Individual routes may have less.
             </small>
           </div>
         );

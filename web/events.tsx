@@ -99,8 +99,20 @@ export function Events() {
       {visible.length > 0 && (
         <b>
           {visible.reduce((sum, s) => sum + s.stats["Checked in"], 0)} checked
-          in · {visible.reduce((sum, s) => sum + s.money.Forfeited, 0)} CKB
-          forfeited
+          in{" "}
+          {(["CKB", "tUSD"] as const).map((asset) => {
+            const entries = visible.filter((s) => s.event.asset === asset);
+            return entries.length ? (
+              <span key={asset}>
+                {" "}
+                ·{" "}
+                {entries
+                  .reduce((sum, s) => sum + BigInt(s.money.Forfeited), 0n)
+                  .toString()}{" "}
+                {asset} forfeited
+              </span>
+            ) : null;
+          })}
         </b>
       )}
       {items?.map(({ id, owner }, i) => {
@@ -127,7 +139,7 @@ export function Events() {
                 <p>
                   {data.event.count} / {data.event.capacity} seats ·{" "}
                   {data.money.Held} held · {data.money.Released} released ·{" "}
-                  {data.money.Forfeited} forfeited (CKB)
+                  {data.money.Forfeited} forfeited ({data.event.asset})
                 </p>
               </>
             ) : (

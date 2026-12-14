@@ -34,9 +34,9 @@ export async function rememberHead(
           "Saved head or intermediate history could not be verified.",
         );
       }
-    } else if (head.version === 3)
+    } else if (head.version === 3 || head.version === 4)
       message = "First verified head · seq " + head.seq;
-    if (head.version === 3) {
+    if (head.version === 3 || head.version === 4) {
       try {
         localStorage.setItem(key, JSON.stringify(snapshot));
       } catch {

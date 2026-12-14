@@ -38,8 +38,8 @@ async function inspect(docs: Head[], pin: string): Promise<Result> {
       receipts = 0,
       forfeits = 0;
     for (const doc of docs) {
-      if (doc?.payload?.version !== 3)
-        throw new LedgerError("Metadata", "Choose v3 ledger snapshots.");
+      if (doc?.payload?.version !== 3 && doc?.payload?.version !== 4)
+        throw new LedgerError("Metadata", "Choose v3 or v4 ledger snapshots.");
       const proof = await verifyLedger(doc, undefined, pin);
       fingerprint = proof.fingerprint;
       receipts += proof.receipts;
@@ -48,7 +48,10 @@ async function inspect(docs: Head[], pin: string): Promise<Result> {
       ).length;
     }
     if (pin) passed["Signer pin"] = "Public key matches";
-    passed.Metadata = "v3";
+    passed.Metadata =
+      docs[0].payload.version === 4
+        ? "v4 · tUSD · 6 decimals · simulation only"
+        : "v3 · CKB";
     passed.Signature = "Ed25519 valid";
     if (receipts && receipts === forfeits)
       passed.Receipts = receipts + "/" + forfeits + " supplied proofs verified";
@@ -126,9 +129,9 @@ export function Verify() {
     <section className="verify stack">
       <h1>Verify a ledger</h1>
       <p>
-        Choose a v3 snapshot or consecutive checkpoints. Files stay in this tab.
-        We check them in sequence order. A signature alone cannot establish who
-        signed or attended.
+        Choose a v3 CKB or simulated v4 tUSD snapshot, or consecutive
+        checkpoints. Files stay in this tab. We check them in sequence order. A
+        signature alone cannot establish who signed or attended.
       </p>
       <div className="buttons">
         <button className="primary" disabled={busy} onClick={() => run()}>

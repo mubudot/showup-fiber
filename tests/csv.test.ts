@@ -55,3 +55,25 @@ test("CSV separates door, withdrawal, quorum and other completed releases", () =
     ),
   );
 });
+
+test("the export identifies a simulated tUSD deposit in whole and indivisible units", () => {
+  const guest = {
+    name: "Attendee",
+    qr: "hidden",
+    status: "Locked" as const,
+    locked: 10,
+    checked: null,
+    finished: null,
+    withdrawn: 0,
+    quorum_release: 0,
+    paid: 1,
+    cancel_ms: null,
+  };
+  const csv = rosterCsv([guest], { asset: "tUSD", deposit: 5 });
+  assert.match(csv, /"tUSD \(simulated\)","5","5000000"/);
+  assert.doesNotMatch(csv, /hidden|CKB/);
+  assert.match(
+    rosterCsv([guest], { asset: "CKB", deposit: 1 }),
+    /"CKB","1","100000000"/,
+  );
+});

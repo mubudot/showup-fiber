@@ -1,3 +1,4 @@
+import { units } from "../assets.ts";
 import type { Engine } from "../engine.ts";
 
 function cell(text: string) {
@@ -23,7 +24,10 @@ export function releaseReason(
         : "Other";
 }
 
-export function rosterCsv(guests: ReturnType<Engine["roster"]>["guests"]) {
+export function rosterCsv(
+  guests: ReturnType<Engine["roster"]>["guests"],
+  event?: Pick<ReturnType<Engine["event"]>, "asset" | "deposit">,
+) {
   return (
     [
       [
@@ -34,6 +38,7 @@ export function rosterCsv(guests: ReturnType<Engine["roster"]>["guests"]) {
         "Finished UTC",
         "Withdrawal",
         "Release reason",
+        ...(event ? ["Asset", "Deposit per seat", "Deposit base units"] : []),
       ],
       ...guests.map((g) => [
         g.name,
@@ -43,6 +48,13 @@ export function rosterCsv(guests: ReturnType<Engine["roster"]>["guests"]) {
         stamp(g.finished),
         g.withdrawn ? "Yes" : "No",
         releaseReason(g),
+        ...(event
+          ? [
+              event.asset === "tUSD" ? "tUSD (simulated)" : "CKB",
+              String(event.deposit),
+              String(units(event.deposit, event.asset)),
+            ]
+          : []),
       ]),
     ]
       .map((row) => row.map(cell).join(","))
