@@ -110,6 +110,10 @@ The [hosted release](release/SHIP1.md) predates the local **Verify a ledger** pa
 
 **Narration** · “The operator still controls settlement. A signature can't prove who attended or who owns the fund. Try the five steps yourself. Check in Alice, leave Bob unscanned and verify the result.”
 
+## Narrated cut
+
+[docs/narration.json](narration.json) holds the spoken version of the script above, tightened to fit each chapter. Each line carries the shot it should land on. `node tests/pitch-voice.ts` takes one Northbeam Narrator clip per segment from `media/clips/` and splits each clip at its pauses. It places every line on its shot without retiming the video, then normalises the voice to -14 LUFS. It writes `media/showup-narrated.mp4` with the narration as subtitles in the caption band, a soft English track and an SRT copy. The silent captioned WebM above stays the published version. Results and checks are in [Round 14](../FIXES14.md).
+
 ## Fallbacks
 
 - **Live node unavailable** · The entire plan works offline once built. Keep the dated [HTTP report](../E2E.md) and [browser report](STORY.md) on screen as archived observations. Never present a replay as a fresh payment.
