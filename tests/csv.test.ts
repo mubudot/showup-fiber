@@ -25,3 +25,33 @@ test("roster CSV quotes multiline aliases, neutralises formulas and excludes QR 
   assert.ok(!csv.includes(row.qr));
   assert.ok(csv.endsWith("\r\n"));
 });
+
+test("CSV separates door, withdrawal, quorum and other completed releases", () => {
+  const base = {
+    qr: "private",
+    name: "Orbit",
+    status: "Refunded" as const,
+    locked: 1,
+    checked: null,
+    finished: 3,
+    withdrawn: 0,
+    quorum_release: 0,
+    paid: 1,
+    cancel_ms: null,
+  };
+  const lines = rosterCsv([
+    { ...base, checked: 2 },
+    { ...base, withdrawn: 1 },
+    { ...base, quorum_release: 1 },
+    base,
+    { ...base, status: "Refunding" },
+  ])
+    .trim()
+    .split("\r\n");
+  assert.deepEqual(
+    lines.map((l) => l.split(",").at(-1)),
+    ["Release reason", "Door", "Withdrawal", "Quorum", "Other", ""].map((s) =>
+      JSON.stringify(s),
+    ),
+  );
+});

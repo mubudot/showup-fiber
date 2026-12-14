@@ -7,12 +7,13 @@ import {
   Radio,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { rosterCsv } from "./csv.ts";
+import { releaseReason, rosterCsv } from "./csv.ts";
 import jsQR from "jsqr";
 import type { panel } from "../fiber.ts";
 import {
   api,
   Confirm,
+  countdown,
   CopyButton,
   Heading,
   network,
@@ -126,7 +127,7 @@ function GuestList({ guests }: { guests: Roster["guests"] }) {
             <b>{g.name}</b>
             <span>
               {g.status}
-              {g.withdrawn ? " · Withdrawal" : ""}
+              {g.status === "Refunded" && " · " + releaseReason(g)}
             </span>
           </div>
           <small>
@@ -590,7 +591,12 @@ export function Door({
       </div>
       {e.closed ? (
         <p>Check-in has ended.</p>
-      ) : e.quorum && e.quorum_count === null ? null : camera ? (
+      ) : e.quorum && e.quorum_count === null ? (
+        <p>
+          Quorum check in {countdown(e.start - Date.now())} · Check-in opens if
+          the minimum is met.
+        </p>
+      ) : camera ? (
         <CameraView scan={check} stop={() => setCamera(false)} />
       ) : (
         <button

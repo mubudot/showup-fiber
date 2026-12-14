@@ -133,7 +133,10 @@ test("interrupted demo clears secrets before cleanup and skips dispatched settle
 
 test("interactive sandbox seeds all roles and only the organiser can advance", async (t) => {
   const { sandbox } = await import("./sandbox.ts");
-  const { server, engine, id, owner, door } = await sandbox(0, 0);
+  const { server, engine, id, owner, door, minimum, paths } = await sandbox(
+    0,
+    0,
+  );
   t.after(async () => {
     server.close();
     await server.drained;
@@ -147,15 +150,26 @@ test("interactive sandbox seeds all roles and only the organiser can advance", a
   assert.ok(event.start > Date.now() + 11 * 3600000);
   const addr = server.address();
   assert.ok(addr && typeof addr === "object");
-  const advance = (auth: string) =>
-    fetch("http://localhost:" + addr.port + "/api/events/" + id + "/advance", {
-      method: "POST",
-      headers: {
-        authorization: "Bearer " + auth,
-        "content-type": "application/json",
+  assert.ok(paths["Minimum dashboard"].includes(minimum.id));
+  assert.equal(engine.roster(minimum.id, minimum.owner).stats.Locked, 2);
+  const advance = (auth: string, event = id) =>
+    fetch(
+      "http://localhost:" + addr.port + "/api/events/" + event + "/advance",
+      {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + auth,
+          "content-type": "application/json",
+        },
+        body: "{}",
       },
-      body: "{}",
-    });
+    );
+  assert.equal((await advance(minimum.owner, minimum.id)).status, 200);
+  await engine.sweep();
+  const cancelled = engine.roster(minimum.id, minimum.owner);
+  assert.equal(cancelled.event.quorum_count, 2);
+  assert.equal(cancelled.stats["Quorum releases"], 2);
+  assert.equal(cancelled.money.Forfeited, 0);
   assert.equal((await advance(door)).status, 403);
   assert.throws(() => engine.close(id, owner), /Wait/);
   assert.equal((await advance(owner)).status, 200);

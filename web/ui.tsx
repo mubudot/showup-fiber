@@ -214,6 +214,12 @@ export function Heading({
     </div>
   );
 }
+export function countdown(ms: number) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+}
 export function Quorum({ e }: { e: Event }) {
   if (!e.quorum) return null;
   const seats = e.quorum_count ?? e.count;
@@ -242,8 +248,9 @@ export function Quorum({ e }: { e: Event }) {
       ) : (
         e.quorum_count === null && (
           <p>
-            Check-in opens at start only if the minimum is met. Otherwise the
-            event cancels and all holds are released.
+            Only holds the watcher confirms before start count. Pay early. If
+            the minimum is missed, the event closes and the watcher requests
+            cancellation.
           </p>
         )
       )}

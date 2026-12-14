@@ -46,7 +46,7 @@ sequenceDiagram
     end
 ```
 
-Set a minimum to run a workshop. If too few seats are locked when it starts, ShowUp cancels all holds. This path has simulator coverage.
+Set a minimum to run a workshop. If too few seats are locked when it starts, ShowUp cancels all holds. Try **Advance to event end** in the sandbox’s **Minimum dashboard** with two of three required seats locked.
 
 ## Why holds?
 

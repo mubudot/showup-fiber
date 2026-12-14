@@ -14,16 +14,17 @@ export async function sandbox(port: number, latency = 100) {
   // other events unchanged. Closing still uses the normal owner action.
   const server = app(engine, undefined, (id, auth) => {
     const e = engine.event(id, auth);
+    // Keep a strict start boundary after every already admitted seat.
+    const last = engine.db
+      .prepare("SELECT MAX(locked) AS latest FROM tickets WHERE event=?")
+      .get(id)!;
+    if (engine.now() <= Number(last.latest))
+      throw Error("A seat just locked. Try advancing again.");
     const now = engine.now();
     if (!e.closed && now < e.end)
       engine.db
         .prepare("UPDATE events SET start=?,end=?,auto_close=? WHERE id=?")
-        .run(
-          Math.min(e.start, now - 1),
-          now,
-          e.auto_close ? now + hour : null,
-          id,
-        );
+        .run(Math.min(e.start, now), now, e.auto_close ? now + hour : null, id);
     return engine.event(id);
   });
   server.drained.then(() => rmSync(dir, { recursive: true, force: true }));
@@ -56,9 +57,31 @@ export async function sandbox(port: number, latency = 100) {
         await engine.sweep();
       }
     }
+    const minimum = engine.create({
+      title: "Minimum of three",
+      venue: "Studio 3, Taipei",
+      fund: "Workshop fund",
+      start,
+      end: start + hour,
+      capacity: 6,
+      quorum: 3,
+      deposit: 1,
+    });
+    for (const wallet of ["alice", "bob"]) {
+      const { ticket } = engine.register(
+        minimum.id,
+        wallet === "alice" ? "Luna" : "Orbit",
+      );
+      await engine.confirm(ticket);
+      await engine.pay(ticket, wallet);
+      await engine.sweep();
+    }
+    paths["Minimum dashboard"] = "manage/" + minimum.id + "/" + minimum.owner;
+    paths["Minimum door"] = "door/" + minimum.id + "/" + minimum.door;
+    paths["Minimum RSVP"] = "event/" + minimum.id;
     server.listen(port, "localhost");
     await once(server, "listening");
-    return { server, paths, engine, id, owner, door };
+    return { server, paths, engine, id, owner, door, minimum };
   } catch (error) {
     server.close();
     await server.drained;

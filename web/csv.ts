@@ -10,6 +10,19 @@ function cell(text: string) {
 const stamp = (t: number | null) =>
   t === null ? "" : new Date(t).toISOString();
 
+export function releaseReason(
+  g: ReturnType<Engine["roster"]>["guests"][number],
+) {
+  if (g.status !== "Refunded") return "";
+  return g.checked !== null
+    ? "Door"
+    : g.withdrawn
+      ? "Withdrawal"
+      : g.quorum_release
+        ? "Quorum"
+        : "Other";
+}
+
 export function rosterCsv(guests: ReturnType<Engine["roster"]>["guests"]) {
   return (
     [
@@ -20,6 +33,7 @@ export function rosterCsv(guests: ReturnType<Engine["roster"]>["guests"]) {
         "Checked in UTC",
         "Finished UTC",
         "Withdrawal",
+        "Release reason",
       ],
       ...guests.map((g) => [
         g.name,
@@ -28,6 +42,7 @@ export function rosterCsv(guests: ReturnType<Engine["roster"]>["guests"]) {
         stamp(g.checked),
         stamp(g.finished),
         g.withdrawn ? "Yes" : "No",
+        releaseReason(g),
       ]),
     ]
       .map((row) => row.map(cell).join(","))

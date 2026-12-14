@@ -348,6 +348,10 @@ try {
       await host.getByLabel("Minimum seats to run").fill("2");
       await host.getByRole("button", { name: "Create event" }).click();
       const rsvp = await host.getByText("RSVP page").getAttribute("href");
+      await door.goto(
+        (await host.getByText("Door scanner").getAttribute("href"))!,
+      );
+      await door.getByText(/Quorum check in .*Check-in opens/).waitFor();
       await guest.goto(rsvp!);
       await guest.getByText("0 confirmed · 2 required").waitFor();
       await guest.getByLabel("Door alias").fill("Comet");
@@ -362,13 +366,19 @@ try {
         await fits(p);
       }
       await host.getByText(/Quorum releases 1/).waitFor();
+      await host.getByText("Refunded · Quorum").waitFor();
       await guest.getByText("Refunded", { exact: true }).first().waitFor();
       assert.equal(
         await host.getByText("Close event", { exact: true }).count(),
         0,
       );
     } finally {
-      await Promise.all([host.close(), guest.close(), ledger.close()]);
+      await Promise.all([
+        host.close(),
+        guest.close(),
+        ledger.close(),
+        door.close(),
+      ]);
       demo.server.close();
       await demo.server.drained;
     }
