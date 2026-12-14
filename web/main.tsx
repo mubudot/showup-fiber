@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import {
   api,
+  disk,
+  useDiskApi,
   go,
   Heading,
   network,
@@ -28,7 +30,7 @@ import { RSVP, Pass } from "./guest.tsx";
 import { Door, Dashboard, Nodes } from "./host.tsx";
 import "./style.css";
 
-const hosted = location.protocol === "https:";
+const hosted = !disk && location.protocol === "https:";
 function local(ms: number) {
   return new Date(ms - new Date(ms).getTimezoneOffset() * 60000)
     .toISOString()
@@ -260,7 +262,7 @@ function Page({ route }: { route: string }) {
     );
   return <Create />;
 }
-function App() {
+function App({ roles }: { roles?: Record<string, string> }) {
   const [route, set] = useState(location.hash.slice(1));
   useEffect(() => {
     const update = () => {
@@ -291,13 +293,40 @@ function App() {
               <span className="wide">Create event</span>
             </a>
           )}
-          {!hosted && (
+          {!hosted && !roles && (
             <a href="#nodes" className="node">
               <Network />
               Node panel
             </a>
           )}
+          {disk && <small>Resets on reload</small>}
         </nav>
+        {roles && (
+          <div className="roles" aria-label="Demo roles" role="navigation">
+            {[
+              "Dashboard",
+              "Door",
+              "Alice",
+              "Bob",
+              "RSVP",
+              "Nodes",
+              "Minimum dashboard",
+              "My ticket",
+              "My event",
+            ].map(
+              (name) =>
+                roles[name] && (
+                  <a
+                    key={name}
+                    href={"#" + roles[name]}
+                    aria-current={route === roles[name] ? "page" : undefined}
+                  >
+                    {name}
+                  </a>
+                ),
+            )}
+          </div>
+        )}
       </header>
       <main tabIndex={-1}>
         <Page route={route} key={route} />
@@ -311,4 +340,14 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+export function mount(
+  roles?: Record<string, string>,
+  call?: Parameters<typeof useDiskApi>[0],
+) {
+  if (call) useDiskApi(call);
+  const root = createRoot(document.getElementById("root")!);
+  const render = () => root.render(<App roles={roles} />);
+  render();
+  return render;
+}
+if (!disk) mount();

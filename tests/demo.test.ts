@@ -177,3 +177,52 @@ test("interactive sandbox seeds all roles and only the organiser can advance", a
   await engine.sweep();
   assert.equal(engine.roster(id, owner).money.Forfeited, 2);
 });
+
+test("the normal web build excludes disk storage, crypto and simulation", async () => {
+  const { build } = await import("esbuild");
+  const bundle = await build({
+    entryPoints: ["web/main.tsx"],
+    write: false,
+    bundle: true,
+    metafile: true,
+    jsx: "automatic",
+    outdir: "dist",
+    loader: { ".woff2": "file" },
+  });
+  for (const input of Object.keys(bundle.metafile.inputs))
+    assert.doesNotMatch(
+      input,
+      /disk-runtime|sql\.js|@noble|simulator\.ts|engine\.ts|workshops\.ts/,
+    );
+});
+
+test("disk runtime shares hashes, door codes, sealed records and v3 signatures with Node", async () => {
+  const node = await import("../runtime.ts"),
+    disk = await import("../web/disk-runtime.ts");
+  const key = disk.engineKey();
+  assert.equal(disk.mac(key, "door"), node.mac(key, "door"));
+  for (const [sender, receiver] of [
+    [node, disk],
+    [disk, node],
+  ] as const) {
+    const { sealed, hash } = sender.seal(key);
+    assert.equal(
+      receiver.receiptHash(receiver.unseal(key, hash, sealed)),
+      hash,
+    );
+    assert.throws(() => receiver.unseal(key, "other", sealed));
+  }
+  const signed = disk
+    .ledgerSigner()
+    .head(disk.token(), [], {
+      seq: 1,
+      prev: null,
+      generated_at: 1,
+      closed: null,
+      deposit: 1,
+      fund: "Workshop",
+      simulated: true,
+      payout: null,
+    });
+  await (await import("../verify-ledger.ts")).verifyLedger(signed);
+});

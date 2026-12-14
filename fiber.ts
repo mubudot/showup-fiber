@@ -125,7 +125,7 @@ export function tracked(call: Rpc): Rpc {
     }
   };
 }
-export const rpc = tracked(async (node, method, params) => {
+export const rpc = /* @__PURE__ */ tracked(async (node, method, params) => {
   try {
     const info = await verified(node);
     return method === "node_info" ? info : await call(node, method, params);

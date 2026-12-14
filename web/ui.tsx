@@ -37,12 +37,38 @@ export const time = (t: number) =>
   });
 export const when = (t: number) =>
   Number.isFinite(t) ? date(t) + " · " + time(t) : "Time to come";
-export const link = (path: string) => location.origin + "/#" + path;
+export const disk = document.documentElement.hasAttribute("data-disk");
+export const link = (path: string) =>
+  (disk ? "#" : location.origin + "/#") + path;
+type LocalApi = (
+  path: string,
+  key: string,
+  body?: Record<string, unknown>,
+) => Promise<any>;
+let local: LocalApi | undefined;
+export function useDiskApi(call: LocalApi) {
+  if (!disk || network !== "Simulated Fiber")
+    throw Error("Disk simulation only.");
+  local = call;
+}
 export function go(path: string) {
   location.hash = path;
 }
 class AccessDenied extends Error {}
-export async function api(path: string, key = "", body?: object) {
+export async function api(
+  path: string,
+  key = "",
+  body?: Record<string, unknown>,
+) {
+  if (local) {
+    try {
+      return await local(path, key, body);
+    } catch (err) {
+      if ((err as { code?: number }).code === 403)
+        throw new AccessDenied((err as Error).message);
+      throw err;
+    }
+  }
   const res = await fetch("/api/" + path, {
     method: body ? "POST" : "GET",
     headers: {
@@ -570,13 +596,32 @@ export function Ledger({
     <section className="card ledger" ref={section}>
       <div className="line">
         <h2>Public ledger</h2>
-        <a
-          className="sub"
-          download="showup-ledger.json"
-          href={"/api/events/" + id + "/ledger.json"}
-        >
-          Download signed snapshot
-        </a>
+        {disk ? (
+          <button
+            className="sub"
+            onClick={() =>
+              run(async () => {
+                const head = await api("events/" + id + "/ledger.json");
+                const file = document.createElement("a");
+                file.download = "showup-ledger.json";
+                file.href =
+                  "data:application/json;charset=utf-8," +
+                  encodeURIComponent(JSON.stringify(head));
+                file.click();
+              })
+            }
+          >
+            Download signed snapshot
+          </button>
+        ) : (
+          <a
+            className="sub"
+            download="showup-ledger.json"
+            href={"/api/events/" + id + "/ledger.json"}
+          >
+            Download signed snapshot
+          </a>
+        )}
       </div>
       <p>
         Check these rows against a signed snapshot. Verify the signer

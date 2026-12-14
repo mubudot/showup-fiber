@@ -1128,3 +1128,62 @@ svg.qr {
   overflow-wrap: anywhere;
   white-space: normal;
 }
+
+.roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  width: min(1080px, 94%);
+  margin: auto;
+  padding-bottom: 9px;
+}
+.roles a {
+  min-height: 39px;
+  padding: 0 13px;
+  border-radius: 8px;
+  background: #e9e8df;
+  font-size: 14px;
+}
+.roles a[aria-current] {
+  background: var(--ink);
+  color: var(--lime);
+}
+header:has(.roles) nav {
+  min-height: 56px;
+  width: min(1080px, 94%);
+}
+header:has(.roles) .net {
+  margin-right: auto;
+}
+header:has(.roles) ~ main .attendance {
+  position: static;
+}
+html:has(.roles) {
+  scroll-padding-top: 165px;
+}
+@media (max-width: 700px) {
+  .roles a {
+    flex: 1 0 auto;
+    padding: 0 9px;
+    font-size: 13px;
+  }
+  header:has(.roles) nav {
+    gap: 6px;
+  }
+  header:has(.roles) .brand {
+    font-size: 18px;
+    margin-right: 0;
+  }
+  header:has(.roles) .brand span {
+    width: 24px;
+    height: 22px;
+  }
+  header:has(.roles) nav small {
+    font-size: 11px;
+    max-width: 58px;
+  }
+  header:has(.roles) .net {
+    font-size: 11px;
+    padding: 5px;
+  }
+}

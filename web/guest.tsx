@@ -12,6 +12,7 @@ import {
 import { QRCodeSVG } from "qrcode.react";
 import {
   api,
+  disk,
   network,
   go,
   Heading,
@@ -541,7 +542,9 @@ export function Pass({
           ))}
         {error}
         <div className="buttons">
-          <CopyButton text={location.href} label="Save private link" />
+          {!disk && (
+            <CopyButton text={location.href} label="Save private link" />
+          )}
           {active && (
             <a
               className="sub"
@@ -561,13 +564,13 @@ export function Pass({
                 e.id +
                 (t.payment_hash ? "?hash=" + t.payment_hash : ""),
             )}
-            target="_blank"
+            target={disk ? "_self" : "_blank"}
             rel="noopener"
           >
             Public ledger
           </a>
         </div>
-        <small>Keep this link to return to your ticket.</small>
+        {!disk && <small>Keep this link to return to your ticket.</small>}
         {t.payment_hash && (
           <details className="card">
             <summary>Verify yourself</summary>

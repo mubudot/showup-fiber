@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { chromium } from "playwright-core";
+import { verifyExtension, verifyLedger } from "../verify-ledger.ts";
+
+const browser = await chromium.launch({ channel: "chrome" });
+const url = pathToFileURL("dist/showup.html").href;
+try {
+  for (const width of [390, 1280]) {
+    const page = await browser.newPage({
+      viewport: { width, height: 844 },
+      offline: true,
+    });
+    page.setDefaultTimeout(7000);
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text().slice(0, 100));
+    });
+    page.on("request", (req) => {
+      if (req.url() !== url && !req.url().startsWith(url + "#"))
+        errors.push("Unexpected request " + req.resourceType());
+    });
+    const nav = page.getByRole("navigation", { name: "Demo roles" });
+    async function role(name: string) {
+      await nav.getByRole("link", { name, exact: true }).click();
+      await page.locator("main h1").first().waitFor();
+      assert.ok(
+        await page
+          .getByText("Simulated Fiber", { exact: true })
+          .first()
+          .isVisible(),
+      );
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        name,
+      );
+    }
+    async function confirm(name: string) {
+      await page.getByRole("button", { name, exact: true }).click();
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name, exact: true })
+        .click();
+    }
+    async function snapshot() {
+      const download = page.waitForEvent("download");
+      await page.getByText("Download signed snapshot").click();
+      return JSON.parse(readFileSync(await (await download).path(), "utf8"));
+    }
+    async function check(alias: string) {
+      await role("Door");
+      await page.getByLabel("Find a guest").fill(alias);
+      await confirm("Check in");
+      await page
+        .locator(".scan.success")
+        .getByText(/Refunded in/)
+        .waitFor();
+    }
+    await page.goto(url);
+    await page.getByText("Resets on reload").waitFor();
+    await page.getByText("Verify ledger signature").click();
+    await page.getByText(/First verified head/).waitFor();
+    const initial = await snapshot();
+    assert.equal(initial.payload.simulated, true);
+    await role("RSVP");
+    await page.getByLabel("Door alias").fill("Visitor");
+    await page.getByText("RSVP for free").click();
+    await page.getByText("Get deposit invoice").click();
+    await page.getByText("Alice · direct").click();
+    await page.locator(".admit svg").waitFor();
+    await check("Visitor");
+    await role("My ticket");
+    await page.getByText("1 CKB released").waitFor();
+    await check("Alice");
+    await role("Alice");
+    await page.getByText(/Alice spendable/).waitFor();
+    await page.getByText("0 CKB routing fee").waitFor();
+    await role("Dashboard");
+    const oldDoor = await page.getByText("Door scanner").getAttribute("href");
+    await page.getByText("Staff access").click();
+    await confirm("Rotate door link");
+    await page.waitForFunction(
+      (old) =>
+        document
+          .querySelector('a[href^="#door/"].button')
+          ?.getAttribute("href") !== old,
+      oldDoor,
+    );
+    await role("Door");
+    await page.getByText("Checked in 3 / 4").waitFor();
+    await role("Dashboard");
+    await page.getByText("Advance to event end").click();
+    await confirm("Close event");
+    await page.getByText(/Payer fees on forfeits 0.001 CKB/).waitFor();
+    await confirm("Record payout");
+    await role("Bob");
+    await page.getByText("1 CKB forfeited").waitFor();
+    await role("RSVP");
+    await page.getByText("Verify ledger signature").click();
+    await page
+      .getByText(
+        /Signature valid · 1 receipt.*Manual payout preimage verified.*Chain extended/,
+      )
+      .waitFor();
+    const final = await snapshot();
+    await verifyExtension(initial, final);
+    assert.equal(final.payload.payout.amount, 1e8);
+    assert.equal((await verifyLedger(final)).receipts, 1);
+    await role("Nodes");
+    await page
+      .getByText(/497.998 CKB/)
+      .first()
+      .waitFor();
+    await role("Minimum dashboard");
+    await page.getByText("Advance to event end").click();
+    await page.getByText(/Quorum releases 2/).waitFor();
+    const missed = await snapshot();
+    await verifyLedger(missed);
+    assert.deepEqual(
+      missed.payload.rows.map((r: { status: string }) => r.status),
+      ["Refunded", "Refunded"],
+    );
+    await page.reload();
+    await page.getByText("Checked in · 1 / 3").waitFor();
+    assert.notEqual((await snapshot()).publicKey, initial.publicKey);
+    await page.close();
+    assert.deepEqual(errors, []);
+    console.log("Disk sandbox passed at " + width + " px, zero subrequests.");
+  }
+} finally {
+  await browser.close();
+}

@@ -13,6 +13,7 @@ import jsQR from "jsqr";
 import type { panel } from "../fiber.ts";
 import {
   api,
+  disk,
   Confirm,
   CopyButton,
   Heading,
@@ -252,7 +253,7 @@ export function Dashboard({
                 </span>
                 <a
                   href={url + "?hash=" + a.payment_hash}
-                  target="_blank"
+                  target={disk ? "_self" : "_blank"}
                   rel="noopener"
                 >
                   {a.payment_hash.slice(0, 10)}…
@@ -263,15 +264,27 @@ export function Dashboard({
         </details>
       </section>
       <div className="buttons">
-        <a className="button" href={scanner} target="_blank" rel="noopener">
+        <a
+          className="button"
+          href={scanner}
+          target={disk ? "_self" : "_blank"}
+          rel="noopener"
+        >
           <ScanLine /> Door scanner
         </a>
-        <Share key={scanner} url={scanner} staff />
-        <Share url={url} />
-        <a className="sub" href={url} target="_blank" rel="noopener">
+        {!disk && <Share key={scanner} url={scanner} staff />}
+        {!disk && <Share url={url} />}
+        <a
+          className="sub"
+          href={url}
+          target={disk ? "_self" : "_blank"}
+          rel="noopener"
+        >
           RSVP page
         </a>
-        <CopyButton text={location.href} label="Private dashboard link" />
+        {!disk && (
+          <CopyButton text={location.href} label="Private dashboard link" />
+        )}
       </div>
       <details>
         <summary>Staff access</summary>
@@ -287,10 +300,12 @@ export function Dashboard({
           }
         />
       </details>
-      <p className="hint">
-        Save your private dashboard link. Share the door link only with staff
-        and the RSVP link with guests.
-      </p>
+      {!disk && (
+        <p className="hint">
+          Save your private dashboard link. Share the door link only with staff
+          and the RSVP link with guests.
+        </p>
+      )}
       <section className="line card">
         <div>
           <h2>{e.fund}</h2>
@@ -314,7 +329,7 @@ export function Dashboard({
           ) : (
             <>
               {money.Forfeited > 0 && <small>Pay the fund manually.</small>}
-              {location.protocol === "http:" &&
+              {(disk || location.protocol === "http:") &&
                 e.closed &&
                 money.Forfeited > 0 &&
                 ledger.every((r) =>
@@ -787,7 +802,10 @@ export function Nodes() {
   return (
     <>
       <Heading title="Node panel" tag={network}>
-        <p>Live CKB channels · Spendable balance excludes outgoing holds.</p>
+        <p>
+          {network === "Simulated Fiber" ? "Simulated" : "Live"} CKB channels ·
+          Spendable balance excludes outgoing holds.
+        </p>
       </Heading>
       <Live<Awaited<ReturnType<typeof panel>>> path="nodes" delay={2000}>
         {({ nodes, history }) => (
