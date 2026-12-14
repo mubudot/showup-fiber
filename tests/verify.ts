@@ -92,7 +92,9 @@ try {
     console.log(
       "Mock checkpoint matches record · " +
         mock.tx +
-        (live < 0 ? " · chain inclusion unchecked" : ""),
+        (live < 0
+          ? " · chain inclusion unchecked · fee and output locks informational only"
+          : ""),
     );
     if (live >= 0) await online(mock);
   }

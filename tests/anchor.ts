@@ -27,6 +27,12 @@ export async function matchRecord(snapshot: Head, record: Record) {
   assert.equal(record.outputIndex, 0);
   assert.match(record.tx, /^0x[a-f0-9]{64}$/);
 }
+
+function capacity(value: string) {
+  assert.match(value, /^0x[0-9a-f]{1,16}$/, "Invalid cell capacity");
+  return BigInt(value);
+}
+
 export async function checkAnchor(read: Read, record: Record = archive) {
   assert.equal(record.network, "ckb_testnet");
   assert.equal(record.genesis, testnet);
@@ -35,6 +41,9 @@ export async function checkAnchor(read: Read, record: Record = archive) {
     .update(`showup:anchor:v1:${event}:${sequence}:${head}`)
     .digest("hex");
   assert.equal("0x" + hash, commitment);
+  assert.ok(
+    Number.isSafeInteger(record.feeShannons) && record.feeShannons >= 0,
+  );
   assert.equal(await read("get_block_hash", ["0x0"]), record.genesis);
   const height = "0x" + record.block.toString(16);
   const block = await read("get_block_by_number", [height]);
@@ -53,8 +62,49 @@ export async function checkAnchor(read: Read, record: Record = archive) {
     "0x" + record.fundingIndex.toString(16),
   );
   assert.equal(record.outputIndex, 0);
-  assert.equal(BigInt(tx.outputs[0].capacity), 10000000000n);
+  assert.equal(tx.outputs.length, 2);
+  const [anchorCell, change] = tx.outputs;
+  const committed = capacity(anchorCell.capacity);
+  assert.equal(committed, 10000000000n);
   assert.equal(tx.outputs_data[record.outputIndex], commitment);
+
+  const funding = await read("get_transaction", [record.fundingTx]);
+  assert.equal(funding.tx_status.status, "committed");
+  assert.equal(funding.transaction.hash, record.fundingTx);
+  const input = funding.transaction.outputs[record.fundingIndex];
+  assert.ok(input, "Missing funding output");
+  const fee = capacity(input.capacity) - committed - capacity(change.capacity);
+  assert.equal(fee, BigInt(record.feeShannons), "Anchor fee mismatch");
+  assert.match(input.lock.code_hash, /^0x[0-9a-f]{64}$/);
+  assert.match(input.lock.args, /^0x(?:[0-9a-f]{2})*$/);
+  assert.equal(input.lock.hash_type, "type");
+  assert.deepEqual(change.lock, input.lock, "Change lock mismatch");
+  assert.deepEqual(anchorCell.lock, input.lock, "Anchor lock mismatch");
+}
+
+class RpcUnavailable extends Error {}
+
+async function rpc(endpoint: string, method: string, params: string[]) {
+  const unavailable = (): never => {
+    throw new RpcUnavailable();
+  };
+  const r = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    redirect: "error",
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    signal: AbortSignal.timeout(20000),
+  }).catch(unavailable);
+  if (r.status === 408 || r.status === 429 || r.status >= 500)
+    throw new RpcUnavailable();
+  assert.ok(r.ok, endpoint + " returned " + r.status);
+  // Transport can fail mid-body. Malformed JSON and RPC errors must still fail.
+  const data = JSON.parse(await r.text().catch(unavailable));
+  assert.ok(
+    !data.error && data.result,
+    endpoint + " missing " + method + " result",
+  );
+  return data.result;
 }
 
 export async function online(record: Record) {
@@ -62,19 +112,21 @@ export async function online(record: Record) {
     "https://testnet.ckbapp.dev/",
     "https://testnet.ckb.dev/",
   ]) {
-    await checkAnchor(async (method, params) => {
-      const r = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        redirect: "error",
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-        signal: AbortSignal.timeout(20000),
-      });
-      assert.ok(r.ok, endpoint + " returned " + r.status);
-      const data = await r.json();
-      assert.ok(data.result, endpoint + " missing " + method + " result");
-      return data.result;
-    }, record);
+    try {
+      await checkAnchor(
+        (method, params) => rpc(endpoint, method, params),
+        record,
+      );
+    } catch (err) {
+      if (!(err instanceof RpcUnavailable)) throw err;
+      console.warn(
+        endpoint,
+        "· RPC unavailable for block",
+        record.block,
+        "· chain check incomplete · fee and output locks informational only",
+      );
+      continue;
+    }
     console.log(
       endpoint,
       "· testnet block",
@@ -83,6 +135,9 @@ export async function online(record: Record) {
       record.outputIndex,
       "matches",
       record.commitment,
+      "· fee",
+      record.feeShannons,
+      "shannons · anchor and change locks match input",
     );
   }
 }
@@ -100,7 +155,7 @@ if (import.meta.main) {
   await matchRecord(final, archive.mock);
   assert.equal(archive.mock.fundingTx, archive.tx);
   assert.equal(archive.mock.fundingIndex, 1);
-  console.log("Direct run · private snapshot · commitment only");
+  console.log("Direct run · private snapshot");
   await online(archive);
   console.log(
     "Public simulated story · signatures, receipts, head and commitment verified",
