@@ -9,8 +9,8 @@ The [improvement report](IMPROVE1.md) covers the local walkthrough, mobile flow,
 - [Live HTTP results](E2E.md) verify Alice’s direct return and Bob’s settlement via Bottle. Both tickets matched incoming and outgoing TLC expiry timestamps. The first routed attempt failed when Bottle was disconnected despite ChannelReady. Reconnecting the existing peer restored the route.
 - Earlier 27-hour and 75-hour Bottle holds were cancelled immediately. They demonstrate route acceptance only.
 
-## Natural expiry observation in progress
+## Natural expiry evidence
 
-At 05:00:34 UTC, a separate ShowUp process issued a minimum-delta 1 test CKB invoice and observed Alice’s direct payment. The engine exited. Both fnn nodes stayed online. The read-only observer records the original hash and Alice’s balance in [the expiry probe](docs/FAILSAFE.md). The invoice deadline is about 07:40 UTC. The actual TLC expires at 11:40 UTC after the minimum privacy padding. The last observed state during this pass was Received / Inflight, with 498 of the original 499 CKB spendable. No natural refund is claimed yet.
+The [archived direct probe and recovery procedure](docs/FAILSAFE.md) end with a ChannelReady observation at 06:23:43 UTC on 2026-12-14. Alice had 498 of 499 CKB spendable, Received / Inflight, after engine exit at 05:00:34. There is no observation at the 07:40:34 invoice deadline or 11:40:34 TLC expiry. The terminal payment state, balance recovery and channel outcome remain unknown.
 
 This snapshot does not establish the final outcome. Physical camera, custom browser wallet and offline-hub recovery remain untested. Quorum is deferred.

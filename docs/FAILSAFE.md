@@ -1,6 +1,6 @@
 # ShowUp stopped · direct testnet expiry probe
 
-Archived testnet observation. UTC samples, polling every 5 seconds. The observer never cancels or settles. Both fnn nodes stay online. The 160 min final delta plus the minimum 240 min privacy reserve gives a direct sender limit of 400 min.
+Run `node spike/failsafe.mjs` from the workspace root with idle funded nodes. Archive this report first. UTC samples, polling every 5 seconds. The observer never cancels or settles. Both fnn nodes stay online. The 160 min final delta plus the minimum 240 min privacy reserve gives a direct sender limit of 400 min.
 
 - 2026-12-14T05:00:34.241Z · fnn 0.10.1 · Alice spendable 499 CKB · no outstanding offers
 - 2026-12-14T05:00:34.639Z · Hash-only invoice 0x3afa755c0d9c1b94680f797bdd1a21c34b2e8f7adf065df05ec8a4e5018ebc44 · 1 test CKB · final delta 9600000 ms · invoice deadline ≈ 2026-12-14T07:40:34.625Z
@@ -20,3 +20,16 @@ From 05:05 to 05:07 UTC, separate HTTP checks briefly held one additional CKB on
 - 2026-12-14T05:23:35.061Z · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
 - 2026-12-14T05:38:37.047Z · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
 - 2026-12-14T05:53:38.974Z · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
+- 2026-12-14T06:08:41.024Z · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
+- 2026-12-14T06:23:43.054Z · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
+
+## Archive outcome and recovery
+
+**Inconclusive as of 06:23:43 UTC on 2026-12-14.** The direct channel was still ChannelReady. The outgoing TLC remained committed. There is no sample here at the invoice deadline or the later channel expiry. We did not observe a terminal payer status, a return to 499 CKB for this hash, a recovery time or whether the channel survived expiry. The earlier manual cancellation is a separate payment. No routed or offline-peer timeout was tested.
+
+For an interrupted event, preserve the payment hash, before/after balances and UTC timestamps. Keep both nodes online if possible.
+
+1. On the sending node run `fnn-cli payment get_payment --payment-hash <hash>`. Inspect `list_channels` for the outgoing hash, channel state and expiry. Ask the hub operator to check `get_invoice` and the incoming TLC by the same hash. Use private RPC endpoints. The invoice deadline alone does not release a hold.
+2. The operator should restart one watcher with the original current database, journal and matching engine key. Check its clock and connectivity first. Normal close rules still apply. Committed refunds retry cancellation. A dispatched or ambiguous settlement must only be observed. Never reset the dispatch flag, replay a payment, restore a stale database over current state or send a preimage manually.
+3. For this disposable probe the database was removed. Continue read-only checks through the outgoing expiry. Without trustworthy dispatch history, do not attempt a replacement settlement or cancellation. If the peer is offline, the channel leaves ChannelReady or the hold persists past expiry, preserve logs and escalate to the node operator for channel recovery. On-chain resolution can take longer and incur fees.
+4. Confirm Failed, absence of the active TLC on both ends and restored spendable balance (local less offered, accounting for other activity). Success indicates settlement. Treat missing data or inconsistent balances as unresolved.
