@@ -1,6 +1,6 @@
 # ShowUp stopped · direct testnet expiry probe
 
-Run `node spike/failsafe.mjs` from the workspace root with idle funded nodes. Archive this report first. UTC samples, polling every 5 seconds. The observer never cancels or settles. Both fnn nodes stay online. The 160 min final delta plus the minimum 240 min privacy reserve gives a direct sender limit of 400 min.
+This is the canonical archive for one direct fnn testnet hold. The original observer polled every five seconds during observation windows. It never cancelled or settled. The 160 min final delta plus the minimum 240 min privacy reserve gives a direct sender limit of 400 min.
 
 - 2026-12-14T05:00:34.241Z · fnn 0.10.1 · Alice spendable 499 CKB · no outstanding offers
 - 2026-12-14T05:00:34.639Z · Hash-only invoice 0x3afa755c0d9c1b94680f797bdd1a21c34b2e8f7adf065df05ec8a4e5018ebc44 · 1 test CKB · final delta 9600000 ms · invoice deadline ≈ 2026-12-14T07:40:34.625Z
@@ -35,9 +35,12 @@ From 05:05 to 05:07 UTC, separate HTTP checks briefly held one additional CKB on
 
 The brief second offer at 08:20:22 UTC was the browser regression on a separate payment hash. That scan cancelled its own hold. By 08:20:27 the aggregate spendable balance had returned to its pre-test 498 CKB. An independent read-only check at 08:20:31.700 UTC found the original hash still Received / Inflight with its outgoing TLC Committed, 498 CKB spendable and 1 CKB offered on the ready direct channel.
 
+- 2026-12-14T08:43:36.842Z · Read-only Alice check · Inflight · ChannelReady · matching outbound Committed · 498 CKB spendable · 1 offered
+- 2026-12-14T08:43:36.857Z · Read-only hub check · Received · ChannelReady · matching inbound Committed · 1 CKB incoming
+
 ## Archive outcome and recovery
 
-**Inconclusive as of 08:20:31 UTC on 2026-12-14.** The direct channel was still ChannelReady. The outgoing TLC remained committed. The invoice deadline passed at about 07:40:34 UTC. The sample at 07:40:37 still showed Received / Inflight. This archive ends before the 11:40:34 channel expiry. We did not observe a terminal payer status, a return to 499 CKB for this hash, a recovery time or whether the channel survived expiry. The earlier manual cancellation is a separate payment. No routed or offline-peer timeout was tested.
+**No post-expiry observation as of 08:43:36 UTC on 2026-12-14.** The direct channel was still ChannelReady. The outgoing TLC remained committed. The invoice deadline passed at about 07:40:34 UTC. The sample at 07:40:37 still showed Received / Inflight. This archive ends before the 11:40:34 channel expiry. We did not observe a terminal payer status, a return to 499 CKB for this hash, a recovery time or whether the channel survived expiry. The earlier manual cancellation is a separate payment. No routed or offline-peer timeout was tested.
 
 For an interrupted event, preserve the payment hash, before/after balances and UTC timestamps. Keep both nodes online if possible.
 

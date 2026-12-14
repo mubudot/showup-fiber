@@ -48,7 +48,8 @@ function Terms({ e, t }: { e: Event; t?: Ticket }) {
           {e.auto_close
             ? "Auto-close at " + when(e.auto_close) + "."
             : "Manual close only."}{" "}
-          Unclaimed holds release if the organiser misses {when(e.cutoff)}.
+          The watcher requests cancellation after {when(e.cutoff)} if still
+          open.
         </p>
       </div>
       <div>
@@ -65,8 +66,8 @@ function Terms({ e, t }: { e: Event; t?: Ticket }) {
               your sending channel for its expiry.{" "}
             </>
           )}
-          If ShowUp stops before settlement, Fiber can release the hold on
-          timeout. Offline recovery can take longer.
+          If ShowUp stops, automatic return is unverified. Channel recovery may
+          take longer and incur on-chain fees.
         </p>
       </div>
       {t?.delta && (
