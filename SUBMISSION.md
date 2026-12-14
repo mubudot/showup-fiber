@@ -42,7 +42,7 @@ Start with CKB meetup organisers, workshop hosts and hackathon teams whose guest
 
 **Long**
 
-The first users are organisers of limited-seat CKB workshops who need to decide whether to run a session. Their guests can register early and lock a deposit closer to the event. Staff get a separate door link to check people in. The organiser can see how many seats are locked, how many guests arrived and how much is due to the workshop fund. Shared test wallets let judges try both payment routes.
+The first users are organisers of limited-seat CKB workshops who need to decide whether to run a session. Their guests can register early and lock a deposit closer to the event. Staff get a separate door link to check people in. The organiser can see how many seats are locked, how many guests arrived and how much is due to the workshop fund. In the full offline build, judges can choose between two simulated wallets. Alice pays directly and Bob pays through the routing node Bottle.
 
 ## How Fiber is used
 
@@ -141,11 +141,11 @@ I built ShowUp as a solo project under the handle mubudot.
 
 **Short**
 
-I used AI coding assistants. Total project spend was under $20. I used no paid services.
+I used AI coding assistants to build ShowUp. Claude and Antigravity reviewed the code. Codex helped revise this submission. See docs/reviews/FIXES.md and FIXES_submission.md.
 
 **Long**
 
-I used AI coding assistants while building ShowUp. My total project spend was under $20, and I used no paid services. The payment amounts in the evidence reports are testnet CKB. The offline demos use simulated balances.
+I used AI coding assistants to build ShowUp. Claude and Antigravity reviewed the code. The review notes in docs/reviews/FIXES.md show how I handled findings on late payments and seat limits, with regression tests for each. Claude also reviewed the submission, and Codex helped revise the answers and demo script (FIXES_submission.md).
 
 ## How a judge can try it in one minute
 
