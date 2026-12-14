@@ -48,7 +48,7 @@ sequenceDiagram
     G->>H: send_payment(invoice) direct or via Bottle
     H-->>S: Received before start with space available
     S-->>G: Locked seat and door QR
-    alt Door check-in or early withdrawal
+    alt Door check-in, early withdrawal or missed minimum
         S->>H: cancel_invoice(payment_hash)
         H-->>G: Channel balance released
     else No-show at timely close
@@ -59,7 +59,7 @@ sequenceDiagram
 
 ### Minimum seats to run
 
-Set a minimum from 1 to capacity, or leave it at zero for ordinary events. For a workshop that needs eight confirmed guests, seven locked deposits and a waitlist of twenty mean cancellation. Only seats locked before start and still active at the decision count. Check-in waits for that decision. If the minimum is missed, ShowUp closes the event, destroys the outstanding settlement secrets and cancels the holds. Guests pay no routing fee in the tested cancellation paths. Release can remain pending while a node is unavailable. The dashboard separates quorum releases from door check-ins and withdrawals.
+Set a minimum from 1 to capacity, or leave it at zero for ordinary events. For a workshop that needs eight confirmed guests, seven locked deposits and twenty free RSVPs mean cancellation. Only seats locked before start and still active at the decision count. Check-in waits for that decision. If the minimum is missed, ShowUp closes the event, clears outstanding settlement secrets from the live database and cancels the holds. Guests pay no routing fee in the tested cancellation paths. Release can remain pending while a node is unavailable. The dashboard separates quorum releases from door check-ins and withdrawals.
 
 ## What happened on testnet
 
@@ -135,7 +135,7 @@ These are upper bounds for direct and Bottle-like routes. They do not select a p
 
 ## Check a receipt
 
-Open **Public ledger** on a ticket to find its hash, or paste at least six hex digits into the RSVP ledger, with or without `0x`. A prefix may match several rows. Compare the entire hash. Compare the result with `fnn-cli payment get_payment --payment-hash <hash>` on the sending node. A cancelled hold usually shows Failed and restores the balance. A settled no-show shows Success. Other failures also show Failed, so inspect the invoice and balance before drawing conclusions.
+Open **Public ledger** on a ticket to find its hash, or paste at least six hex digits into the RSVP ledger, with or without `0x`. A prefix may match several rows. Compare the full hash and status with `fnn-cli payment get_payment --payment-hash <hash>` on the sending node. A cancelled hold usually shows Failed and restores the balance. A settled no-show shows Success. Other failures also show Failed, so inspect the invoice and balance before drawing conclusions.
 
 For a forfeited shared-wallet payment, the ledger can also show the preimage already revealed to the payer. The browser checks its SHA-256 hash. A match confirms that the two values belong together. It cannot establish who received the funds. Receipts are optional and external payers must check their own nodes.
 
@@ -147,7 +147,7 @@ Unsettled holds whose preimages were never sent can unwind through Fiber timeout
 
 Invoice expiry in seconds and the minimum final delta in milliseconds cover event end plus two hours, with a 160-minute floor. The delta starts at payment. Fiber adds privacy padding and forwarding time. ShowUp reserves two days below the 14-day protocol ceiling and limits demo sends to the requested delta plus 4 hours direct or 8 hours via Bottle. Other routes may need more time. The watcher stops new settlements at least 15 minutes before the invoice deadline.
 
-The [direct probe and recovery procedure](docs/FAILSAFE.md) document an **unresolved timeout**. On 2026-12-14 the engine exited at 05:00:34 UTC. At 08:08:56 UTC the channel was ready, the invoice Received and the payer Inflight with 498 of 499 CKB spendable. The hold survived the 07:40:34 invoice deadline. The archive ends before the 11:40:34 TLC expiry. It establishes neither a natural refund nor whether a force-close was needed. The [27-hour and 75-hour Bottle probes](docs/LONG_HOLD.md) tested acceptance followed by immediate cancellation.
+The [direct probe and recovery procedure](docs/FAILSAFE.md) document an **unresolved timeout**. On 2026-12-14 the engine exited at 05:00:34 UTC. At 08:20:31 UTC the channel was ready, the invoice Received and the payer Inflight with 498 of 499 CKB spendable. The hold survived the 07:40:34 invoice deadline. The archive ends before the 11:40:34 TLC expiry. It establishes neither a natural refund nor whether a force-close was needed. The [27-hour and 75-hour Bottle probes](docs/LONG_HOLD.md) tested acceptance followed by immediate cancellation.
 
 ## Verification and operations
 
@@ -155,4 +155,4 @@ The [direct probe and recovery procedure](docs/FAILSAFE.md) document an **unreso
 - `npm run browser` uses installed Chrome, a simulated camera and a live 1 test CKB direct refund. Set SHOWUP_MOCK_FIBER=1 for an isolated browser run.
 - `npm run e2e` updates [E2E.md](E2E.md) with real HTTP, channel and ledger checks. **Bob spends 1 test CKB plus fees.** Keep other channel balances stable. Bottle must be the only common router. The default identity check uses the tested Bottle fingerprint. Set BOTTLE_PUBKEY to pin another verified Bottle identity.
 - The watcher runs every 600 ms when idle. Run one process per database. Preserve the private data directory across restarts. SHOWUP_DATA defaults to `data`. Keep separate backups of the database and engine key. The engine refuses to replace a missing key.
-- Default mode is localhost only and assumes trusted users. See [the capped demo guide](DEPLOY.md) before considering a hosted instance. [Review findings](docs/reviews/FIXES.md) and [current status](STATUS.md) describe coverage and limitations.
+- Default mode is localhost only and assumes trusted users. See [the capped demo guide](DEPLOY.md) before considering a hosted instance. [Round two results](IMPROVE2.md) and [current status](STATUS.md) describe coverage and limitations.

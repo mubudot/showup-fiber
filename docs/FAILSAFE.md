@@ -30,10 +30,14 @@ From 05:05 to 05:07 UTC, separate HTTP checks briefly held one additional CKB on
 - 2026-12-14T07:40:37.855Z · Invoice deadline passed · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
 - 2026-12-14T07:53:54.515Z · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
 - 2026-12-14T08:08:56.353Z · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
+- 2026-12-14T08:20:22.809Z · Received · Inflight · Committed · 497 CKB spendable · 2 offered · 2 incoming
+- 2026-12-14T08:20:27.831Z · Received · Inflight · Committed · 498 CKB spendable · 1 offered · 1 incoming
+
+The brief second offer at 08:20:22 UTC was the browser regression on a separate payment hash. That scan cancelled its own hold. By 08:20:27 the aggregate spendable balance had returned to its pre-test 498 CKB. An independent read-only check at 08:20:31.700 UTC found the original hash still Received / Inflight with its outgoing TLC Committed, 498 CKB spendable and 1 CKB offered on the ready direct channel.
 
 ## Archive outcome and recovery
 
-**Inconclusive as of 08:08:56 UTC on 2026-12-14.** The direct channel was still ChannelReady. The outgoing TLC remained committed. The invoice deadline passed at about 07:40:34 UTC. The sample at 07:40:37 still showed Received / Inflight. This archive ends before the 11:40:34 channel expiry. We did not observe a terminal payer status, a return to 499 CKB for this hash, a recovery time or whether the channel survived expiry. The earlier manual cancellation is a separate payment. No routed or offline-peer timeout was tested.
+**Inconclusive as of 08:20:31 UTC on 2026-12-14.** The direct channel was still ChannelReady. The outgoing TLC remained committed. The invoice deadline passed at about 07:40:34 UTC. The sample at 07:40:37 still showed Received / Inflight. This archive ends before the 11:40:34 channel expiry. We did not observe a terminal payer status, a return to 499 CKB for this hash, a recovery time or whether the channel survived expiry. The earlier manual cancellation is a separate payment. No routed or offline-peer timeout was tested.
 
 For an interrupted event, preserve the payment hash, before/after balances and UTC timestamps. Keep both nodes online if possible.
 
