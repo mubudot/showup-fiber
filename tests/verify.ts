@@ -1,14 +1,20 @@
 import { readFileSync } from "node:fs";
 import {
   verifyLedger,
+  anchor,
   verifyExtension,
   ContinuityError,
 } from "../verify-ledger.ts";
 
 try {
-  const docs = process.argv
-    .slice(2)
-    .map((path) => JSON.parse(readFileSync(path, "utf8")));
+  const args = process.argv.slice(2);
+  const index = args.indexOf("--anchor");
+  const expected = index < 0 ? undefined : args.splice(index, 2)[1];
+  if (index >= 0 && !/^[\da-f]{64}$/i.test(expected ?? ""))
+    throw new ContinuityError(
+      "Provide a 64-digit hex commitment after --anchor.",
+    );
+  const docs = args.map((path) => JSON.parse(readFileSync(path, "utf8")));
   const snapshot = docs.at(-1);
   const pin = process.env.SHOWUP_LEDGER_KEY;
   const { fingerprint, receipts, timing } = await verifyLedger(
@@ -18,6 +24,14 @@ try {
   );
   for (let i = 1; i < docs.length; i++)
     console.log(await verifyExtension(docs[i - 1], docs[i]));
+  if (snapshot.payload.version === 3 || expected) {
+    const value = await anchor(snapshot);
+    if (expected && expected.toLowerCase() !== value)
+      throw new ContinuityError("Checkpoint commitment mismatch.");
+    console.log(
+      "Checkpoint commitment · " + value + (expected ? " · match" : ""),
+    );
+  }
   console.log(
     "Signature valid · " +
       (pin ? "pinned signer" : "unconfirmed signer") +

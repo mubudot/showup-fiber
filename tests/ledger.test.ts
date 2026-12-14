@@ -228,3 +228,48 @@ test("offline and browser checks reject signed forks, rollback, dropped and rewr
     assert.equal(cli(a, b), 1);
   }
 });
+
+test("independent checkpoint commitments distinguish a different sequence and a signed fork", async (t) => {
+  const { anchor, headHash } = await import("../verify-ledger.ts");
+  const signer = ledgerSigner(randomBytes(32));
+  const id = randomBytes(24).toString("base64url");
+  const meta = {
+    seq: 1,
+    prev: null,
+    generated_at: 1,
+    closed: null,
+    deposit: 1,
+    fund: "Fund",
+    simulated: true,
+    payout: null,
+  };
+  const head = signer.head(id, [], meta);
+  const hash = await headHash(head);
+  const commitment = createHash("sha256")
+    .update("showup:anchor:v1:" + id + ":1:" + hash)
+    .digest("hex");
+  assert.equal(await anchor(head), commitment);
+  const dir = mkdtempSync(tmpdir() + "/showup-anchor-");
+  t.after(() => rmSync(dir, { recursive: true }));
+  const path = dir + "/head.json";
+  function check(snapshot: unknown, value?: string) {
+    writeFileSync(path, JSON.stringify(snapshot));
+    return spawnSync(process.execPath, [
+      "tests/verify.ts",
+      path,
+      "--anchor",
+      ...(value ? [value] : []),
+    ]).status;
+  }
+  assert.equal(check(head, commitment), 0);
+  assert.equal(check(head), 1);
+  assert.equal(
+    check(signer.head(id, [], { ...meta, generated_at: 2 }), commitment),
+    1,
+  );
+  assert.equal(
+    check(signer.head(id, [], { ...meta, seq: 2, prev: hash }), commitment),
+    1,
+  );
+  assert.equal(check(signer.snapshot(id, []), commitment), 1);
+});

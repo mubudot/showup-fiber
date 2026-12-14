@@ -330,6 +330,17 @@ try {
   await ledger
     .getByText(/Unconfirmed signer .*Generated .*Event open/)
     .waitFor();
+  await ledger.getByText(/Checkpoint commitment/).click();
+  const commitment = await ledger
+    .locator("details")
+    .filter({ hasText: "Published commitment" })
+    .locator("code")
+    .innerText();
+  assert.match(commitment, /^[a-f0-9]{64}$/);
+  await ledger.getByLabel("Published commitment").fill("wrong");
+  await ledger.getByText("Commitment mismatch").waitFor();
+  await ledger.getByLabel("Published commitment").fill(commitment);
+  await ledger.getByText("Commitment matches").waitFor();
   await ledger.getByText("Pin expected signer key").click();
   const trusted = ledger.getByLabel("Trusted public key");
   await trusted.fill("wrong");

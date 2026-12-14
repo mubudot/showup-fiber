@@ -3,6 +3,7 @@ import { rememberHead } from "./continuity.ts";
 import {
   receiptMatches,
   verifyLedger,
+  anchor,
   ContinuityError,
 } from "../verify-ledger.ts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -430,6 +431,36 @@ export function PayoutRecord({ event }: { event: Event }) {
     </div>
   );
 }
+function Commitment({ value, seq }: { value: string; seq: number }) {
+  const [expected, set] = useState("");
+  const candidate = expected.trim().toLowerCase();
+  return (
+    <details>
+      <summary>Checkpoint commitment · seq {seq}</summary>
+      <p>
+        Compare this value with an independent publication for the same event
+        and sequence. ShowUp does not publish it.
+      </p>
+      <code>{value}</code>
+      <CopyButton label="Copy commitment" text={value} />
+      <label>
+        Published commitment
+        <input
+          value={expected}
+          onChange={(ev) => set(ev.target.value)}
+          spellCheck={false}
+          placeholder="64 hex digits"
+        />
+      </label>
+      {candidate && (
+        <b role="status">
+          {candidate === value ? "Commitment matches" : "Commitment mismatch"}
+        </b>
+      )}
+    </details>
+  );
+}
+
 export function Ledger({
   rows,
   event,
@@ -449,6 +480,8 @@ export function Ledger({
     closed?: number | null;
     terms?: string;
     key: string;
+    commitment?: string;
+    seq?: number;
   }>();
   const { busy, error, run } = useAction();
   const section = useRef<HTMLElement>(null);
@@ -481,6 +514,9 @@ export function Ledger({
           " · " +
           continuity,
         key: snapshot.publicKey,
+        commitment:
+          snapshot.payload.version === 3 ? await anchor(snapshot) : undefined,
+        seq: snapshot.payload.seq,
         closed: snapshot.payload.closed,
         terms:
           snapshot.payload.version === 3
@@ -510,6 +546,19 @@ export function Ledger({
       );
     }
   }
+  const matches =
+    verified &&
+    (verified.closed === undefined || verified.closed === closed) &&
+    (verified.terms === undefined
+      ? !payout
+      : verified.terms ===
+        JSON.stringify([
+          payout,
+          deposit,
+          fund,
+          network === "Simulated Fiber",
+        ])) &&
+    verified.rows === JSON.stringify(rows);
   const hash = query.trim().toLowerCase().replace(/^0x/, "");
   const searching = Boolean(query.trim());
   const visible = searching
@@ -572,23 +621,19 @@ export function Ledger({
         Verify ledger signature
       </button>
       {error}
-      {verified && (
-        <p role="status">
-          {(verified.closed === undefined || verified.closed === closed) &&
-          (verified.terms === undefined
-            ? !payout
-            : verified.terms ===
-              JSON.stringify([
-                payout,
-                deposit,
-                fund,
-                network === "Simulated Fiber",
-              ])) &&
-          verified.rows === JSON.stringify(rows)
-            ? verified.text
-            : "Ledger differs from the verified snapshot. Refresh and verify again."}
-        </p>
-      )}
+      {verified &&
+        (matches ? (
+          <>
+            <p role="status">{verified.text}</p>
+            {verified.commitment && (
+              <Commitment value={verified.commitment} seq={verified.seq!} />
+            )}
+          </>
+        ) : (
+          <p role="status">
+            Ledger differs from the verified snapshot. Refresh and verify again.
+          </p>
+        ))}
       <label>
         Find your payment hash
         <input

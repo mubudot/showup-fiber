@@ -200,6 +200,14 @@ export async function headHash({ payload, publicKey, signature }: Snapshot) {
   );
 }
 
+// Only compare commitments after verifying the signed head.
+export async function anchor(snapshot: Snapshot) {
+  const { payload } = snapshot;
+  if (payload.version !== 3) throw Error("A v3 checkpoint is required.");
+  const input = `showup:anchor:v1:${payload.event}:${payload.seq}:${await headHash(snapshot)}`;
+  return sha256(new TextEncoder().encode(input));
+}
+
 // Verify both endpoints and every intermediate signature. Missing history
 // cannot be bridged by comparing just the terminal rows at the two ends.
 export async function verifyExtension(
