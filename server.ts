@@ -28,7 +28,7 @@ async function api(engine: Engine, req: IncomingMessage, path: string) {
   const [, , resource, id, action, extra] = path.split("/");
   if (extra !== undefined) throw new Problem("Unknown route.", 404);
   if (req.method === "GET") {
-    if (path === "/api/nodes") return panel();
+    if (path === "/api/nodes") return panel(engine.rpc);
     if (resource === "events" && id) {
       if (!action) return engine.event(id);
       if (action === "ledger") return engine.ledger(id);
@@ -86,6 +86,12 @@ function limiter() {
   };
 }
 export function app(engine: Engine, origin = process.env.SHOWUP_ORIGIN) {
+  const simulated = "simulated" in engine.rpc;
+  if (
+    (simulated || process.env.SHOWUP_MOCK_FIBER === "1") &&
+    origin !== undefined
+  )
+    throw Error("Simulated Fiber cannot use SHOWUP_ORIGIN.");
   const hosted = origin ? new URL(origin) : null;
   if (hosted) {
     if (hosted.protocol !== "https:" || hosted.origin !== origin)
@@ -147,7 +153,14 @@ export function app(engine: Engine, origin = process.env.SHOWUP_ORIGIN) {
         path === "/" ? "web/index.html" : "dist" + path,
       );
       res.setHeader("Content-Type", type);
-      res.end(file);
+      res.end(
+        simulated && path === "/"
+          ? file
+              .toString()
+              .replace('<html lang="en">', '<html lang="en" data-simulated>')
+              .replace("Fiber testnet", "Simulated Fiber")
+          : file,
+      );
     } catch (err) {
       const problem =
         err instanceof Problem
@@ -167,6 +180,10 @@ export function app(engine: Engine, origin = process.env.SHOWUP_ORIGIN) {
   return server;
 }
 if (import.meta.main) {
+  if (process.env.SHOWUP_MOCK_FIBER === "1")
+    throw Error(
+      "npm start requires real nodes. For local simulation unset SHOWUP_ORIGIN and use npm run demo:mock.",
+    );
   process.umask(0o077);
   const port = Number(process.env.PORT || 4173);
   const server = app(new Engine(process.env.SHOWUP_DATA)).listen(

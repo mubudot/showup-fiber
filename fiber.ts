@@ -95,31 +95,48 @@ async function call(
   return result;
 }
 
-export const rpc: Rpc = async (node, method, params) => {
-  let start = Date.now();
-  let ok = false;
+export function tracked(call: Rpc): Rpc {
+  return async (node, method, params) => {
+    const start = Date.now();
+    let ok = false;
+    try {
+      const result = await call(node, method, params);
+      ok = true;
+      return result;
+    } finally {
+      if (
+        ![
+          "list_peers",
+          "node_info",
+          "list_channels",
+          "get_invoice",
+          "get_payment",
+        ].includes(method)
+      ) {
+        history.unshift({
+          at: start,
+          node,
+          method,
+          ok,
+          ms: Date.now() - start,
+        });
+        history.splice(12);
+      }
+    }
+  };
+}
+export const rpc = tracked(async (node, method, params) => {
   try {
     const info = await verified(node);
-    start = Date.now();
-    const result =
-      method === "node_info" ? info : await call(node, method, params);
-    ok = true;
-    return result;
+    return method === "node_info" ? info : await call(node, method, params);
   } catch (err) {
     if (!(err instanceof MissingInvoice)) cache.delete(node);
     throw err;
-  } finally {
-    if (
-      !["node_info", "list_channels", "get_invoice", "get_payment"].includes(
-        method,
-      )
-    ) {
-      history.unshift({ at: start, node, method, ok, ms: Date.now() - start });
-      history.splice(12);
-    }
   }
-};
-type Channel = {
+});
+export type Channel = {
+  pubkey: string;
+  pending_tlcs: { payment_hash: string; expiry: string }[];
   state: { state_name: string };
   local_balance: string;
   offered_tlc_balance: string;
@@ -127,7 +144,7 @@ type Channel = {
   remote_balance: string;
   funding_udt_type_script: unknown;
 };
-export async function panel() {
+export async function panel(rpc: Rpc) {
   const nodes = await Promise.all(
     (Object.keys(ports) as NodeName[]).map(async (node) => {
       try {

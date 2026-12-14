@@ -14,6 +14,7 @@ import {
   api,
   go,
   Heading,
+  network,
   hour,
   Live,
   Poster,
@@ -261,7 +262,7 @@ function App() {
           </a>
           <span className="net">
             <i />
-            Fiber testnet
+            {network}
           </span>
           {route && (
             <a href="#" aria-label="Create event">
@@ -284,7 +285,7 @@ function App() {
         <span>
           <AudioLines /> Powered by Fiber
         </span>{" "}
-        Testnet CKB only
+        {network === "Simulated Fiber" ? "Simulation only" : "Testnet CKB only"}
       </footer>
     </>
   );

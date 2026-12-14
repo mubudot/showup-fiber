@@ -781,3 +781,20 @@ dialog::backdrop {
 code {
   overflow-wrap: anywhere;
 }
+
+[data-simulated] .net {
+  display: inline-flex;
+  background: #ffd779;
+  color: #543000;
+  padding: 5px 9px;
+  border-radius: 6px;
+  border: none;
+}
+[data-simulated] .net i {
+  background: #985300;
+}
+[data-simulated] header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}

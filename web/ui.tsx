@@ -12,6 +12,9 @@ import type { Engine, EventData } from "../engine.ts";
 export type Event = ReturnType<Engine["event"]>;
 export type Ticket = ReturnType<Engine["ticket"]>;
 export type Roster = ReturnType<Engine["roster"]>;
+export const network = document.documentElement.hasAttribute("data-simulated")
+  ? "Simulated Fiber"
+  : "Fiber testnet";
 export const hour = 3600000;
 export const date = (t: number) =>
   new Date(t).toLocaleDateString("en-US", {

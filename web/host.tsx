@@ -13,6 +13,7 @@ import {
   Confirm,
   CopyButton,
   Heading,
+  network,
   Ledger,
   link,
   Live,
@@ -318,7 +319,7 @@ export function Door({ data: { event: e, guests }, auth, refresh }: Props) {
 export function Nodes() {
   return (
     <>
-      <Heading title="Node panel" tag="Fiber testnet">
+      <Heading title="Node panel" tag={network}>
         <p>Live CKB channels · Spendable balance excludes outgoing holds.</p>
       </Heading>
       <Live<Awaited<ReturnType<typeof panel>>> path="nodes" delay={2000}>
