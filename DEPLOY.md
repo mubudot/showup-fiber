@@ -1,6 +1,6 @@
 # Capped testnet demo
 
-This is an operator guide. No public instance is provisioned. The server binds to localhost even in hosted mode.
+This is an operator guide. The [public demo](https://showup-fiber.pages.dev/) serves the static simulation only. No public testnet server is provisioned. The server binds to localhost even in hosted mode.
 
 ## Prepare
 

@@ -113,7 +113,7 @@ Testnet CKB only. The operator controls preimages, staff can refuse check-in and
 
 Guests risk the deposit plus routing fees. A dishonest operator could settle holds or refuse scans. A door scan queued offline can be lost if the tab closes, and a scan delivered after close cannot protect a guest. A signed ledger cannot fix those trust limits (THREAT_MODEL.md).
 
-The prototype needs funded channels. In one direct test with ShowUp stopped and both nodes online, the payment failed after about four hours. The next balance check showed Alice had her full balance back while the hub invoice still read Received (docs/FAILSAFE.md). Offline-hub recovery remains untested. The long holds were cancelled immediately after acceptance (docs/LONG_HOLD.md). Physical camera use and the custom browser wallet remain untested. There is no deployed service, UDT support or measured reduction in no-shows.
+The prototype needs funded channels. In one direct test with ShowUp stopped and both nodes online, the payment failed after about four hours. The next balance check showed Alice had her full balance back while the hub invoice still read Received (docs/FAILSAFE.md). Offline-hub recovery remains untested. The long holds were cancelled immediately after acceptance (docs/LONG_HOLD.md). Physical camera use and the custom browser wallet remain untested. There is no hosted testnet service, UDT support or measured reduction in no-shows.
 
 ## Roadmap
 
@@ -151,13 +151,13 @@ I used AI coding assistants to build ShowUp. Claude and Antigravity reviewed the
 
 **Short**
 
-Open docs/showup.html locally in Chrome. In Door, check in Alice only. In Dashboard, click Advance to event end, Close event, Record payout, then Verify ledger signature. The payments are simulated. Reload to reset.
+Open https://showup-fiber.pages.dev/ in Chrome. In Door, find Alice and check her in. In Dashboard, click Advance to event end, Close event, Record payout, then Verify ledger signature. The payments are simulated. Reload to reset.
 
 **Long**
 
-Download docs/showup.html and open it locally in Chrome. No installation, wallet or node is needed. Keep the same tab open.
+Open https://showup-fiber.pages.dev/ for the full simulated app (deployment checks in SHIP1.md). For the shorter offline tour, download docs/showup.html and open it locally in Chrome. No installation, wallet or node is needed. Keep the same tab open.
 
-1. 0–15 seconds · Choose Door. Click Check in beside Alice. Open Alice to see 1 CKB released at zero fee. Leave Bob unchecked.
+1. 0–15 seconds · Choose Door. Find Alice and confirm Check in. Open Alice to see 1 CKB released at zero fee. Leave Bob unchecked.
 2. 15–30 seconds · Return to Dashboard. Click Advance to event end, then Close event. Bob forfeits 1 CKB and pays a simulated 0.001 CKB routing fee.
 3. 30–45 seconds · Click Record payout, then Verify ledger signature. Look for a valid signature, one forfeiture receipt and a verified payout preimage. The signature is real and the payments are simulated.
-4. 45–60 seconds · Choose Minimum, then Advance to event end. Two seats were locked and three were required. Both holds are released. Reload to start again.
+4. 45–60 seconds · Choose Minimum dashboard (Minimum in the tour), then Advance to event end. Two seats were locked and three were required. Both holds are released. Reload to start again.

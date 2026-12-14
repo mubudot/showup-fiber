@@ -12,7 +12,7 @@
 
 The [direct probe](docs/FAILSAFE.md) survived the invoice deadline, then failed with ExpiryTooSoon at 09:00:17 UTC before the 11:40:34 TLC expiry. At 09:25:36 Alice had all 499 CKB back. Both channel ends were ready and the hub invoice still read Received.
 
-The [live CLI quorum run](docs/QUORUM_E2E.md) restored both direct and routed balances. Physical camera, custom browser wallet and offline-hub recovery remain untested. Fund payout remains manual. No UDT support, deployed instance or outbound hub payment endpoint.
+The [live CLI quorum run](docs/QUORUM_E2E.md) restored both direct and routed balances. Physical camera, custom browser wallet and offline-hub recovery remain untested. Fund payout remains manual. The [hosted demo](https://showup-fiber.pages.dev/) runs the simulation only. No UDT support, hosted testnet service or outbound hub payment endpoint.
 
 ## Walkthroughs
 

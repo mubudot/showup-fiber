@@ -6,7 +6,7 @@ Free RSVPs leave organisers guessing how many guests will show up. A Fiber hold 
 
 **Live proof** · [Two tickets through payout](docs/STORY.md) · [Door refund](docs/LIVE.md) · [Missed minimum](docs/QUORUM_E2E.md) · [Stopped engine](docs/FAILSAFE.md)
 
-**Try the full app offline** · With Node 24, run `npm ci && npm run build:disk`, then open `dist/showup.html` directly in a browser. Or download the smaller [guided tour](docs/showup.html).
+**[Try the full app now](https://showup-fiber.pages.dev/)** · Simulated wallets. Offline with Node 24, run `npm ci && npm run build:disk`, then open `dist/showup.html` directly in a browser. Or download the smaller [guided tour](docs/showup.html).
 
 | [Live testnet · fnn 0.10.1](docs/LIVE.md) · simulated camera | Simulated Fiber · full walkthrough |
 | --- | --- |

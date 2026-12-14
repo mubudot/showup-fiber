@@ -2,6 +2,8 @@
 
 Follow one guest from a free RSVP to a released deposit, then follow the money for the guest who never arrived. Use the full offline app for the actions. Cut to two dated testnet records for evidence. All narration below is ready to read aloud.
 
+**One-click demo** · [Open the full simulation](https://showup-fiber.pages.dev/). The hosted file passed the [privacy and byte checks](../SHIP1.md). Use this link on the closing card. Keep the local files for an offline take.
+
 ## Screen-recording plan
 
 **Frame.** Capture the browser content at 1920 × 1080, 30 fps, 16:9. Use a 1280 × 720 CSS viewport at 150% zoom. Crop to the active panel for close-ups. Leave the mode label visible, hold each result for two seconds and place captions clear of the amounts. Hide the address bar, link previews, desktop, notifications and terminal prompt. Keep private links, QR contents, raw invoices, full signer keys and preimages out of frame.
@@ -79,7 +81,7 @@ google-chrome "file://$PWD/docs/screenshots/live-story.png"
 
 ### 02:27–02:40 · Give the judge the controls
 
-**Screen** · Open `google-chrome "file://$PWD/docs/showup.html"` off camera. Show the guided **Dashboard** with **Simulated Fiber** visible. End card reads **Open docs/showup.html locally · Door → Check in Alice → Dashboard**.
+**Screen** · Open `google-chrome "file://$PWD/docs/showup.html"` off camera. Show the guided **Dashboard** with **Simulated Fiber** visible. End card reads **showup-fiber.pages.dev · Simulated Fiber · Door → Check in Alice → Dashboard**.
 
 **Narration** · “The operator still controls settlement. A signature can't prove who attended or who owns the fund. Try the guided tour yourself. Check in Alice, leave Bob unscanned and verify the result.”
 
