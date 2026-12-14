@@ -1088,7 +1088,7 @@ export class Engine {
     );
     requireThat(typeof qr === "string", "Scan a ShowUp ticket.", 400);
     requireThat(
-      !/^fibt1/i.test(qr) || qr.length === 32,
+      !/^fib[tdm]1/i.test(qr) || qr.length === 32,
       "Payment invoice. Scan the door ticket instead.",
       400,
     );

@@ -1454,3 +1454,13 @@ test("stale Received cannot trigger dispatch at the exact settlement margin", as
   assert.ok(!calls.includes("settle_invoice"));
   assert.equal(e.ticket(ticket).status, "Refunded");
 });
+
+test("door rejects Fiber invoices across all network prefixes", (t) => {
+  const { engine, input } = setup(t);
+  const { id, door } = engine.create(input);
+  for (const prefix of ["fibt1", "fibD1", "fibm1"])
+    assert.throws(
+      () => engine.check(id, door, prefix + "sample"),
+      /Payment invoice/,
+    );
+});
