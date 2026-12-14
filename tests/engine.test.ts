@@ -1096,3 +1096,30 @@ test("only matched terminal payer sessions supply fee and shared channel observa
   );
   assert.equal(restart().ticket(ticket).fee, 100000);
 });
+
+test("door migration preserves the original token until owner rotation, including across restart", async (t) => {
+  const { createHmac } = await import("node:crypto");
+  const { id, owner, engine: e, lock, restart, ticket } = setup(t);
+  const qr = await lock();
+  const key = e.ledgerKey;
+  const legacy = createHmac("sha256", e.key)
+    .update("showup:door:" + id)
+    .digest()
+    .subarray(0, 24)
+    .toString("base64url");
+  e.db.exec("ALTER TABLE events DROP COLUMN door_epoch");
+  const migrated = restart();
+  assert.equal(migrated.roster(id, owner, true).door, legacy);
+  assert.ok(!("door_epoch" in migrated.event(id)));
+  assert.throws(() => migrated.rotateDoor(id, legacy));
+  const { door } = migrated.rotateDoor(id, owner);
+  assert.notEqual(door, legacy);
+  const current = restart();
+  assert.equal(current.ledgerKey, key);
+  assert.equal(current.ticket(ticket).qr, qr);
+  assert.throws(() => current.check(id, legacy, qr));
+  assert.equal(current.roster(id, owner, true).door, door);
+  assert.equal(current.check(id, door, qr).duplicate, false);
+  assert.notEqual(current.rotateDoor(id, owner).door, door);
+  assert.throws(() => current.roster(id, door));
+});

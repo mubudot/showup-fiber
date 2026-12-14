@@ -208,6 +208,7 @@ export class Engine {
       const eventColumns = this.db.prepare("PRAGMA table_info(events)").all();
       for (const [name, spec] of [
         ["auto_close", "INTEGER"],
+        ["door_epoch", "INTEGER NOT NULL DEFAULT 0"],
         ["quorum", "INTEGER NOT NULL DEFAULT 0"],
         ["quorum_count", "INTEGER"],
       ]) {
@@ -341,10 +342,24 @@ export class Engine {
       );
     return { id, owner, door: this.doorToken(id) };
   }
-  // Domain separation gives existing events a stable, independent credential too.
+  rotateDoor(id: string, owner: string) {
+    this.event(id, owner);
+    this.db
+      .prepare(
+        "UPDATE events SET door_epoch=door_epoch+1 WHERE id=? AND owner=?",
+      )
+      .run(id, digest(owner));
+    return { door: this.doorToken(id) };
+  }
+  // Epoch zero preserves the original HMAC for all existing events.
   private doorToken(id: string) {
+    const event = this.db
+      .prepare("SELECT door_epoch FROM events WHERE id=?")
+      .get(id);
+    requireThat(event, "Event not found.", 404);
+    const epoch = Number(event.door_epoch);
     return createHmac("sha256", this.key)
-      .update("showup:door:" + id)
+      .update("showup:door:" + id + (epoch ? ":" + epoch : ""))
       .digest()
       .subarray(0, 24)
       .toString("base64url");
@@ -362,9 +377,9 @@ export class Engine {
   }
   event(id: string, owner?: string) {
     const e = this.db.prepare("SELECT * FROM events WHERE id=?").get(id) as
-      (EventData & { owner: string }) | undefined;
+      (EventData & { owner: string; door_epoch: number }) | undefined;
     requireThat(e, "Event not found.", 404);
-    const { owner: hash, ...data } = e;
+    const { owner: hash, door_epoch, ...data } = e;
     if (owner !== undefined)
       requireThat(
         timingSafeEqual(Buffer.from(hash), Buffer.from(digest(owner))),

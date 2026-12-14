@@ -126,7 +126,7 @@ for (const hosted of [false, true])
       }),
       200,
     );
-    const { id, door } = e.create(input);
+    const { id, door, owner } = e.create(input);
     const headers = { authorization: "Bearer " + door };
     assert.equal(
       await send("events/" + id + "/roster", undefined, headers),
@@ -138,7 +138,34 @@ for (const hosted of [false, true])
     );
     assert.equal(await send("events/" + id + "/close", {}, headers), 403);
     assert.equal(await send("events/" + id + "/advance", {}, headers), 404);
+    const rotate = "events/" + id + "/door/rotate";
+    assert.equal(await send(rotate, {}, headers), 403);
+    assert.equal(await send(rotate, {}), 403);
+    assert.equal(
+      await send(rotate, {}, { authorization: "Bearer " + owner }),
+      200,
+    );
+    assert.equal(
+      await send("events/" + id + "/roster", undefined, headers),
+      403,
+    );
+    assert.equal(
+      await send("events/" + id + "/check", { qr: "old" }, headers),
+      403,
+    );
+    const fresh = e.roster(id, owner, true).door!;
+    assert.equal(
+      await send("events/" + id + "/roster", undefined, {
+        authorization: "Bearer " + fresh,
+      }),
+      200,
+    );
+    assert.equal(
+      await send("events/" + id + "/inbound", undefined, headers),
+      403,
+    );
     if (hosted) {
+      assert.equal(await send("inbound"), 403);
       // Six tabs polling every 750ms, plus independent POST ceilings.
       for (let i = 0; i < 480; i++)
         assert.equal(await send("events/" + id), 200);

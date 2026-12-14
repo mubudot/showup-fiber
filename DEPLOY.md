@@ -40,4 +40,6 @@ The origin must be an exact canonical HTTPS origin without a trailing slash. An 
 
 ## If a door link leaks
 
-Door links remain valid across restarts. There is no per-link revocation or rotation. Restrict access immediately at the proxy, including roster and check-in API requests. Blocking only the link path cannot stop a copied bearer token, because the fragment stays in the browser. Keep the watcher running and review admissions. If needed, restrict the service to trusted staff for the rest of the event. Do not replace the engine key to revoke a door link. Active deposits and signing continuity depend on that key.
+On the private dashboard, choose **Rotate door link** and confirm. All copies of that event’s old staff link lose roster and check-in access immediately. Share the new **Door QR** privately. Rotation survives restarts. It cannot undo admissions or erase data already copied. Review the check-ins and keep the watcher running.
+
+If the dashboard is unavailable, restrict roster and check-in requests at the proxy. Blocking a fragment alone cannot stop a copied credential. A compromised organiser link still grants full access. Restrict the service and investigate. Do not replace the engine key. Active deposits and signing continuity depend on it.

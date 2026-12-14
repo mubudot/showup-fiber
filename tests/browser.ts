@@ -307,6 +307,17 @@ try {
     document.dispatchEvent(new Event("visibilitychange"));
   });
   await resumed;
+  await host.getByRole("button", { name: "Rotate door link" }).click();
+  await host
+    .getByRole("dialog")
+    .getByText("Rotate door link", { exact: true })
+    .click();
+  await door.getByText(/Door access denied/).waitFor();
+  assert.equal(await door.getByLabel("Find a guest").count(), 0);
+  const rotated = await host.getByText("Door scanner").getAttribute("href");
+  assert.notEqual(rotated, scanner);
+  await door.goto(rotated!);
+  await door.getByText("Checked in 1 / 1").waitFor();
   await host.getByText("Node panel").click();
   await host.getByText("cancel_invoice", { exact: true }).first().waitFor();
   await fits(host);

@@ -255,7 +255,18 @@ export function Dashboard({
         <a className="button" href={scanner} target="_blank" rel="noopener">
           <ScanLine /> Door scanner
         </a>
-        <Share url={scanner} staff />
+        <Share key={scanner} url={scanner} staff />
+        <Confirm
+          label="Rotate door link"
+          disabled={busy}
+          detail="Revoke the current link for all staff immediately. Share the new Door QR with trusted staff. Existing check-ins stay recorded."
+          accept={() =>
+            run(async () => {
+              await api("events/" + e.id + "/door/rotate", auth, {});
+              refresh();
+            })
+          }
+        />
         <Share url={url} />
         <a className="sub" href={url} target="_blank" rel="noopener">
           RSVP page

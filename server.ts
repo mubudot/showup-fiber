@@ -32,6 +32,13 @@ async function api(
   const auth =
     req.headers.authorization?.match(/^Bearer ([\w-]{32})$/)?.[1] ?? "";
   const [, , resource, id, action, extra] = path.split("/");
+  if (
+    req.method === "POST" &&
+    /^\/api\/events\/[\w-]{32}\/door\/rotate$/.test(path)
+  ) {
+    await body(req);
+    return engine.rotateDoor(id, auth);
+  }
   if (extra !== undefined) throw new Problem("Unknown route.", 404);
   if (req.method === "GET") {
     if (path === "/api/inbound") return { inbound: await engine.inbound() };

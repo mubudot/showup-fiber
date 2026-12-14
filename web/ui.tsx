@@ -34,6 +34,7 @@ export const link = (path: string) => location.origin + "/#" + path;
 export function go(path: string) {
   location.hash = path;
 }
+class AccessDenied extends Error {}
 export async function api(path: string, key = "", body?: object) {
   const res = await fetch("/api/" + path, {
     method: body ? "POST" : "GET",
@@ -44,6 +45,7 @@ export async function api(path: string, key = "", body?: object) {
     body: JSON.stringify(body),
   });
   const data = await res.json();
+  if (res.status === 403) throw new AccessDenied(data.error);
   if (!res.ok) throw Error(data.error);
   return data;
 }
@@ -92,6 +94,15 @@ export function Live<T>({
           fail("");
         }
       } catch (e) {
+        if (!done && e instanceof AccessDenied) {
+          set(undefined);
+          fail(
+            path.endsWith("/roster")
+              ? "Door access denied. Ask the organiser for a new staff link."
+              : e.message,
+          );
+          return;
+        }
         if (!done) fail((e as Error).message);
       }
       pending = false;
