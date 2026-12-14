@@ -225,19 +225,25 @@ export function Dashboard({
         />
         <details open>
           <summary>Fiber activity</summary>
-          <small>
-            Recent calls since restart · cancellations and settlements first
-          </small>
+          <small>Recent calls since restart · newest first</small>
           <div className="calls">
             {!activity?.length && <p>Waiting for a ticket request.</p>}
             {activity?.map((a) => (
-              <div key={a.seq} className="call">
+              <div
+                key={a.seq}
+                className={
+                  ["cancel_invoice", "settle_invoice"].includes(a.method)
+                    ? "call action"
+                    : "call"
+                }
+              >
                 <time>{new Date(a.at).toLocaleTimeString()}</time>
                 <b>
                   {a.method} → {a.outcome}
                 </b>
                 <span>
-                  {a.node} · {a.ms} ms
+                  {a.node} ·{" "}
+                  {network === "Simulated Fiber" ? "sim" : a.ms + " ms"}
                   {a.fee !== null && <> · {formatCKB(a.fee)} CKB fee</>}
                 </span>
                 <a

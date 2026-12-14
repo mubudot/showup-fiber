@@ -3,6 +3,7 @@ import type { Engine } from "./engine.ts";
 
 // RFC 8410 PKCS#8 header for a 32-byte Ed25519 seed.
 const header = Buffer.from("302e020100300506032b657004220420", "hex");
+type Row = ReturnType<Engine["ledger"]>[number];
 export function ledgerSigner(key: Buffer) {
   const seed = hkdfSync("sha256", key, "", "showup:ledger:ed25519:v1", 32);
   const der = Buffer.concat([header, Buffer.from(seed)]);
@@ -20,7 +21,7 @@ export function ledgerSigner(key: Buffer) {
     publicKey,
     snapshot(
       event: string,
-      rows: ReturnType<Engine["ledger"]>,
+      rows: (Omit<Row, "timeline"> & Partial<Pick<Row, "timeline">>)[],
       meta?: { generated_at: number; closed: number | null },
     ) {
       // Fixed field order, sorted rows and no optional formatting.

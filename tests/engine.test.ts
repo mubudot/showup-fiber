@@ -149,6 +149,7 @@ test("check-in wins before close and survives a restart during refund", async (t
     "payment_hash",
     "status",
     "checked",
+    "timeline",
   ]);
 });
 test("only no-shows settle, exactly once across lost acknowledgement and repeated close", async (t) => {
@@ -379,7 +380,7 @@ test("free interest and unpaid invoices cannot squat a seat or oversell simultan
   assert.equal(e.event(id).count, 1);
 });
 
-test("ledger hides chronology and distinguishes unpaid cancellation, withdrawal and paid release", async (t) => {
+test("ledger sorts by hash and distinguishes unpaid cancellation, withdrawal and paid release", async (t) => {
   const { engine: e, id, lock, ticket, advance, owner } = setup(t);
   const unpaid = e.register(id, "unpaid").ticket;
   await e.confirm(unpaid);
@@ -696,6 +697,7 @@ test("Ed25519 snapshot binds the event and rows, survives restart and preserves 
     "payment_hash",
     "status",
     "checked",
+    "timeline",
   ]);
   const next = restart();
   assert.equal(next.ledgerKey, publicKey);
@@ -1189,4 +1191,81 @@ test("tiny fees and delayed quorum decisions have explicit display text", async 
   ]);
   assert.equal(quorumTime(1), "Quorum check in 00:00:01");
   for (const ms of [0, -1000]) assert.equal(quorumTime(ms), "Deciding quorum…");
+});
+
+test("durable public timelines distinguish hub and payer without private arguments", async (t) => {
+  const { engine: e, lock, id, owner, ticket, advance, restart } = setup(t);
+  const qr = await lock();
+  e.check(id, owner, qr);
+  await e.sweep();
+  const refund = e.ticket(ticket).timeline;
+  assert.deepEqual(
+    refund.steps.map((x) => x.outcome),
+    ["Invoice issued", "Received", "Locked", "cancel_invoice", "Cancelled"],
+  );
+  assert.deepEqual(e.ledger(id)[0].timeline, refund);
+  const other = e.register(id, "secret alias").ticket;
+  e.rpc = (await import("./simulator.ts")).simulator(0);
+  await e.confirm(other);
+  await e.pay(other, "bob");
+  await e.sweep();
+  advance(2);
+  e.close(id, owner);
+  await e.sweep();
+  assert.equal(e.ticket(other).timeline.steps.at(-1)?.outcome, "Paid");
+  await e.collectReceipts();
+  const before = e.ticket(other);
+  const next = restart();
+  const view = next
+    .ledger(id)
+    .find((x) => x.payment_hash === before.payment_hash)!;
+  assert.deepEqual(view.timeline, before.timeline);
+  assert.equal(view.timeline.expiry, before.payer_expiry);
+  assert.deepEqual(
+    view.timeline.steps.map((x) => x.outcome),
+    [
+      "Invoice issued",
+      "Received",
+      "Locked",
+      "settle_invoice",
+      "Paid",
+      "Success",
+    ],
+  );
+  for (const row of next.ledger(id)) {
+    const times = row.timeline.steps.map((s) => s.at);
+    assert.deepEqual(
+      times,
+      times.toSorted((a, b) => a - b),
+    );
+    for (const v of [
+      owner,
+      ticket,
+      other,
+      qr,
+      "alias",
+      "preimage",
+      "token",
+      view.payment_preimage!,
+    ])
+      assert.ok(!JSON.stringify(row.timeline).includes(v));
+  }
+});
+
+test("owner activity uses call time even when a slower older RPC finishes last", (t) => {
+  const { engine: e, id, owner } = setup(t);
+  const insert = e.db.prepare(
+    "INSERT INTO rpc_log(event,payment_hash,at,node,method,outcome,ms) VALUES(?,?,?,'hub',?,'OK',0)",
+  );
+  for (const [time, method] of [
+    [10, "cancel_invoice"],
+    [40, "get_invoice"],
+    [30, "get_invoice"],
+    [20, "settle_invoice"],
+  ] as const)
+    insert.run(id, "hash", time, method);
+  assert.deepEqual(
+    e.roster(id, owner, true).activity!.map((a) => a.at),
+    [40, 20, 10],
+  );
 });

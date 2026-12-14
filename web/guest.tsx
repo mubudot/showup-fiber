@@ -25,6 +25,7 @@ import {
   Confirm,
   CopyButton,
   Ledger,
+  Timeline,
   type Event,
   type Ticket,
   type Roster,
@@ -59,6 +60,7 @@ function Terms({ e, t }: { e: Event; t?: Ticket }) {
       </div>
       <details>
         <summary>Fiber hold details</summary>
+        {t && <Timeline value={t.timeline} />}
         <p>
           Check-in can end from {when(e.end)}.{" "}
           {e.auto_close
@@ -628,7 +630,16 @@ export function Pass({
             </form>
           </dialog>
         )}
-        {active && <Terms e={e} t={t} />}
+        {active ? (
+          <Terms e={e} t={t} />
+        ) : (
+          t.timeline.steps.length > 0 && (
+            <details className="card" open>
+              <summary>Fiber hold details</summary>
+              <Timeline value={t.timeline} />
+            </details>
+          )
+        )}
       </aside>
     </div>
   );

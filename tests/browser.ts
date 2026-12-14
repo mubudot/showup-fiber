@@ -229,7 +229,12 @@ try {
     .locator(".call")
     .getByText(/cancel_invoice/)
     .waitFor();
-  assert.match(await host.locator(".calls").innerText(), /hub · \d+ ms/);
+  assert.match(
+    await host.locator(".calls").innerText(),
+    mock ? /hub · sim/ : /hub · \d+ ms/,
+  );
+  await guest.locator(".timeline").getByText("Hub · Cancelled").waitFor();
+  await fits(guest);
   await host.getByText(/29 remaining × 1 CKB = 29 CKB needed/).waitFor();
   await fits(host);
   await host.getByLabel("Ticket status").selectOption("Checked in");
@@ -245,6 +250,11 @@ try {
   assert.equal(filtered, url + "?hash=" + hash);
   await ledger.goto(filtered!);
   await ledger.locator(".match").getByText("Refunded").waitFor();
+  await ledger
+    .locator(".match .timeline")
+    .getByText("Hub · Cancelled")
+    .waitFor();
+  await fits(ledger);
   await ledger.getByText("Verify ledger signature").click();
   await ledger.getByText(/Signature valid · 0 receipts verified/).waitFor();
   await ledger

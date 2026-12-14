@@ -356,6 +356,48 @@ function Receipt({ hash, proof }: { hash: string; proof: string }) {
     </details>
   );
 }
+export function Timeline({
+  value,
+  compact = false,
+}: {
+  value: Ticket["timeline"];
+  compact?: boolean;
+}) {
+  if (!value.steps.length && !value.expiry) return null;
+  return (
+    <div className="timeline">
+      <b>Fiber timeline</b> <small>· Operator-observed</small>
+      <ol>
+        {value.steps.map(({ at, outcome }) => (
+          <li key={outcome}>
+            <time
+              dateTime={new Date(at).toISOString()}
+              title={new Date(at).toISOString()}
+            >
+              {new Date(at).toLocaleTimeString()}
+            </time>
+            <span>
+              {["Success", "Failed"].includes(outcome)
+                ? "Payer · "
+                : ["Cancelled", "Paid", "Expired"].includes(outcome)
+                  ? "Hub · "
+                  : outcome.endsWith("_invoice")
+                    ? "Attempt · "
+                    : ""}
+              {outcome}
+            </span>
+          </li>
+        ))}
+      </ol>
+      {value.expiry && (
+        <small>
+          {value.side} TLC expiry · {when(value.expiry)}
+          {!compact && " · Not a refund deadline"}
+        </small>
+      )}
+    </div>
+  );
+}
 export function Ledger({
   rows,
   id,
@@ -518,6 +560,7 @@ export function Ledger({
               {r.checked && <small>Checked in</small>}
             </div>
             <code>{r.payment_hash}</code>
+            {searching && <Timeline compact value={r.timeline} />}
             {r.status === "Forfeited" && r.payment_preimage && (
               <Receipt hash={r.payment_hash} proof={r.payment_preimage} />
             )}

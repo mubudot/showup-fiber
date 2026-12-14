@@ -109,11 +109,47 @@ type Row = {
   wallet: Wallet | null;
   failed: number;
   fail_reason: string | null;
+  issued: number | null;
+  dispatched: number | null;
+  hub_result: "Cancelled" | "Paid" | "Expired" | null;
+  payer_at: number | null;
   sent: number;
   received: number | null;
   withdrawn: number;
   quorum_release: number;
 };
+// Only first observations and dispatch intent survive the temporary RPC log.
+type Stamps = Pick<
+  Row,
+  | "issued"
+  | "received"
+  | "locked"
+  | "dispatched"
+  | "sent"
+  | "finished"
+  | "hub_result"
+  | "payer_at"
+  | "status"
+  | "payer_expiry"
+  | "incoming_expiry"
+>;
+function timeline(r: Stamps) {
+  const steps: { at: number; outcome: string }[] = [];
+  function add(at: number | null, outcome: string) {
+    if (at !== null) steps.push({ at, outcome });
+  }
+  add(r.issued, "Invoice issued");
+  add(r.received, "Received");
+  add(r.locked, "Locked");
+  add(r.dispatched, r.sent ? "settle_invoice" : "cancel_invoice");
+  if (r.hub_result) add(r.finished, r.hub_result);
+  add(r.payer_at, r.status === "Forfeited" ? "Success" : "Failed");
+  return {
+    steps,
+    expiry: r.payer_expiry ?? r.incoming_expiry,
+    side: r.payer_expiry ? "Payer" : "Hub",
+  };
+}
 function spendable(c: Channel) {
   const value = Number(c.local_balance) - Number(c.offered_tlc_balance);
   return c.state?.state_name === "ChannelReady" &&
@@ -231,6 +267,10 @@ export class Engine {
       addColumn("payer_channel", "TEXT");
       addColumn("held_balance", "INTEGER");
       addColumn("final_balance", "INTEGER");
+      addColumn("issued", "INTEGER");
+      addColumn("dispatched", "INTEGER");
+      addColumn("hub_result", "TEXT");
+      addColumn("payer_at", "INTEGER");
       addColumn("fee", "INTEGER");
       addColumn("fail_reason", "TEXT");
       addColumn("received", "INTEGER");
@@ -417,24 +457,29 @@ export class Engine {
     this.event(id);
     const rows = this.db
       .prepare(
-        `SELECT t.payment_hash,t.status,t.checked IS NOT NULL AS checked,r.preimage
+        `SELECT t.payment_hash,t.status,t.checked IS NOT NULL AS checked,r.preimage,
+        t.issued,t.received,t.locked,t.dispatched,t.sent,t.finished,t.hub_result,t.payer_at,t.payer_expiry,t.incoming_expiry
         FROM tickets t LEFT JOIN receipts r ON t.payment_hash=r.payment_hash AND t.status='Forfeited' AND t.sent=1
         WHERE event=? AND t.payment_hash IS NOT NULL ORDER BY t.payment_hash`,
       )
-      .all(id) as {
+      .all(id) as (Stamps & {
       payment_hash: string;
       status: Status;
       checked: number;
       preimage: string | null;
-    }[];
-    return rows.map(({ payment_hash, status, checked, preimage }) => ({
-      payment_hash,
-      status,
-      checked: Boolean(checked),
-      ...(preimage && status === "Forfeited"
-        ? { payment_preimage: preimage }
-        : {}),
-    }));
+    })[];
+    return rows.map((row) => {
+      const { payment_hash, status, checked, preimage } = row;
+      return {
+        payment_hash,
+        status,
+        checked: Boolean(checked),
+        timeline: timeline(row),
+        ...(preimage && status === "Forfeited"
+          ? { payment_preimage: preimage }
+          : {}),
+      };
+    });
   }
   // Optional payer evidence. Never delay the watcher or infer a balance
   // from the deposit. A failed attempt alone cannot identify a refund.
@@ -464,6 +509,11 @@ export class Engine {
           result.status !== (refund ? "Failed" : "Success")
         )
           return;
+        this.db
+          .prepare(
+            "UPDATE tickets SET payer_at=? WHERE payment_hash=? AND payer_at IS NULL",
+          )
+          .run(this.now(), payment_hash);
         const fee = Number(result.fee);
         if (
           (typeof result.fee === "number" ||
@@ -576,9 +626,9 @@ export class Engine {
       .prepare(
         `SELECT seq,at,node,method,payment_hash,outcome,ms,
         (SELECT fee FROM tickets WHERE payment_hash=recent.payment_hash AND outcome!='Error' AND method IN ('settle_invoice','cancel_invoice')) fee FROM (
-      SELECT *,row_number() OVER(PARTITION BY payment_hash,node,method,outcome ORDER BY seq DESC) AS n
+      SELECT *,row_number() OVER(PARTITION BY payment_hash,node,method,outcome ORDER BY at DESC,seq DESC) AS n
       FROM rpc_log WHERE event=?
-    ) recent WHERE n=1 ORDER BY method IN ('cancel_invoice','settle_invoice') DESC, seq DESC LIMIT 24`,
+    ) recent WHERE n=1 ORDER BY at DESC, seq DESC LIMIT 24`,
       )
       .all(id) as {
       seq: number;
@@ -692,13 +742,25 @@ export class Engine {
     return row;
   }
   ticket(ticket: string) {
-    const { id, secret, sent, qr, invoice, payer_channel, ...row } = this.row(
-      digest(ticket),
-    );
+    const record = this.row(digest(ticket));
+    const {
+      id,
+      secret,
+      sent,
+      qr,
+      invoice,
+      payer_channel,
+      issued,
+      dispatched,
+      hub_result,
+      payer_at,
+      ...row
+    } = record;
     const event = this.event(row.event);
     return {
       ...row,
       event,
+      timeline: timeline(record),
       qr: row.status === "Locked" ? qr : null,
       invoice:
         row.status === "Open" &&
@@ -1026,13 +1088,15 @@ export class Engine {
     };
     await Promise.all(Array.from({ length: Math.min(6, rows.length) }, worker));
   }
-  finish(id: string, status: Status) {
+  finish(id: string, status: Status, hub: Row["hub_result"] = null) {
     this.db
-      .prepare("UPDATE tickets SET status=?,finished=?,secret=NULL WHERE id=?")
-      .run(status, this.now(), id);
+      .prepare(
+        "UPDATE tickets SET status=?,finished=?,hub_result=?,secret=NULL WHERE id=?",
+      )
+      .run(status, this.now(), hub, id);
   }
   private finalStatus(r: Row, status: string) {
-    if (status === "Paid") this.finish(r.id, "Forfeited");
+    if (status === "Paid") this.finish(r.id, "Forfeited", status);
     else if (status === "Cancelled" || status === "Expired")
       this.finish(
         r.id,
@@ -1041,6 +1105,7 @@ export class Engine {
           : r.withdrawn
             ? "Withdrawn"
             : "Expired",
+        status,
       );
     else return false;
     return true;
@@ -1125,8 +1190,10 @@ export class Engine {
     if (status !== "Received" && status !== "Open") return;
     if (!r.invoice)
       this.db
-        .prepare("UPDATE tickets SET invoice=? WHERE id=?")
-        .run(invoice.invoice_address, id);
+        .prepare(
+          "UPDATE tickets SET invoice=?,issued=COALESCE(issued,?) WHERE id=?",
+        )
+        .run(invoice.invoice_address, this.now(), id);
     const now = this.now();
     if (status === "Received" && !r.received)
       this.db.prepare("UPDATE tickets SET received=? WHERE id=?").run(now, id);
@@ -1143,15 +1210,19 @@ export class Engine {
       (status === "Open" && r.locked)
     ) {
       this.db
-        .prepare("UPDATE tickets SET status='Refunding',secret=NULL WHERE id=?")
-        .run(id);
+        .prepare(
+          "UPDATE tickets SET status='Refunding',secret=NULL,dispatched=COALESCE(dispatched,?) WHERE id=?",
+        )
+        .run(now, id);
       await this.ticketRpc(r, "hub", "cancel_invoice", params);
     } else if (r.status === "Settling" && status === "Received") {
       // Acknowledgement can precede Paid, or be lost. After dispatch only observe.
       const payment_preimage = this.reveal(r);
       this.db
-        .prepare("UPDATE tickets SET sent=1,secret=NULL WHERE id=?")
-        .run(id);
+        .prepare(
+          "UPDATE tickets SET sent=1,secret=NULL,dispatched=? WHERE id=?",
+        )
+        .run(now, id);
       await this.ticketRpc(r, "hub", "settle_invoice", {
         ...params,
         payment_preimage,
