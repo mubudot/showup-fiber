@@ -595,3 +595,39 @@ test("host counts separate a paid withdrawal from attendance and unpaid withdraw
   assert.equal(stats["Door refunds"], 0);
   assert.equal(stats["Other refunds"], 0);
 });
+
+test("organiser CKB totals reconcile paid holds through pending releases and settlement", async (t) => {
+  const { engine: e, id, ticket, owner, states, advance, lock } = setup(t);
+  const verify = (
+    Held: number,
+    Released: number,
+    Forfeited: number,
+    Pending: number,
+  ) => {
+    const { money } = e.roster(id, owner, true);
+    assert.deepEqual(money, { Held, Released, Forfeited, Pending });
+    assert.equal(
+      Object.values(money).reduce((a, b) => a + b),
+      4,
+    );
+  };
+  const qr = await lock();
+  const b = e.register(id, "absent").ticket;
+  const invoice = await e.confirm(b);
+  const unpaid = e.register(id, "unpaid").ticket;
+  await e.confirm(unpaid);
+  states.set(invoice.payment_hash!, "Received");
+  await e.sweep();
+  e.withdraw(unpaid);
+  verify(4, 0, 0, 0);
+  e.check(id, owner, qr);
+  verify(2, 0, 0, 2);
+  await e.sweep();
+  assert.equal(e.ticket(ticket).status, "Refunded");
+  verify(2, 2, 0, 0);
+  advance(2);
+  e.close(id, owner);
+  verify(0, 2, 0, 2);
+  await e.sweep();
+  verify(0, 2, 2, 0);
+});

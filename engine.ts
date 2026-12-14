@@ -354,12 +354,13 @@ export class Engine {
     const event = manage ? this.event(id, auth) : this.doorEvent(id, auth);
     const guests = this.db
       .prepare(
-        "SELECT name,qr,status,checked,locked,finished,withdrawn FROM tickets WHERE event=? ORDER BY rowid",
+        `SELECT name,qr,status,checked,locked,finished,withdrawn,
+        (received IS NOT NULL OR locked IS NOT NULL) AS paid FROM tickets WHERE event=? ORDER BY rowid`,
       )
-      .all(id) as Pick<
+      .all(id) as (Pick<
       Row,
       "name" | "qr" | "status" | "checked" | "locked" | "finished" | "withdrawn"
-    >[];
+    > & { paid: number })[];
     const refunds = guests.filter((g) => g.status === "Refunded");
     const stats = {
       Tickets: guests.length,
@@ -372,11 +373,20 @@ export class Engine {
         .length,
       Withdrawn: guests.filter((g) => g.status === "Withdrawn").length,
       Expired: guests.filter((g) => g.status === "Expired").length,
+      Pending: guests.filter(
+        (g) => g.paid && (g.status === "Refunding" || g.status === "Settling"),
+      ).length,
       Forfeited: guests.filter((g) => g.status === "Forfeited").length,
     };
     return {
       event,
       stats,
+      money: {
+        Held: stats.Locked * event.deposit,
+        Released: refunds.length * event.deposit,
+        Forfeited: stats.Forfeited * event.deposit,
+        Pending: stats.Pending * event.deposit,
+      },
       guests,
       ledger: this.ledger(id),
       door: manage ? this.doorToken(id) : undefined,

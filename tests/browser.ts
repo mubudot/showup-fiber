@@ -1,4 +1,5 @@
 // Real Alice hold, with the rendered ticket fed back as a camera frame.
+import jsQR from "jsqr";
 import { chromium, type Page } from "playwright-core";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
@@ -86,6 +87,40 @@ try {
   const door = await page();
   const scanner = await host.getByText("Door scanner").getAttribute("href");
   assert.ok(scanner && !scanner.includes(host.url().split("/").pop()!));
+  for (const [name, target] of [
+    ["Door QR", scanner],
+    ["RSVP QR", url!],
+  ]) {
+    await host.getByRole("button", { name }).click();
+    const share = host.getByRole("dialog", { name });
+    if (name === "Door QR") await share.getByText(/Staff only/).waitFor();
+    const pixels = await share.locator("svg.qr").evaluate((el) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 400;
+      const ctx = canvas.getContext("2d")!;
+      const n = Number(el.getAttribute("viewBox")!.split(" ")[2]);
+      ctx.scale(400 / n, 400 / n);
+      for (const path of el.querySelectorAll("path")) {
+        ctx.fillStyle = path.getAttribute("fill")!;
+        ctx.fill(new Path2D(path.getAttribute("d")!));
+      }
+      const rgba = ctx.getImageData(0, 0, 400, 400).data;
+      let binary = "";
+      for (let i = 0; i < rgba.length; i += 8192)
+        binary += String.fromCharCode(...rgba.subarray(i, i + 8192));
+      return btoa(binary);
+    });
+    assert.ok(
+      jsQR(Uint8ClampedArray.from(Buffer.from(pixels, "base64")), 400, 400)
+        ?.data === target,
+      "Share QR must match the scoped link",
+    );
+    await share.getByText("Done").click();
+  }
+  await host.getByLabel("Search roster").fill("gue");
+  await host.getByLabel("Ticket status").selectOption("Locked");
+  await host.getByText("Guest list · 1 / 1").waitFor();
+  await fits(host);
   await door.goto(scanner);
   await door.getByLabel("Find a guest").fill("Guest");
   await door.getByText("Checked in 0 / 1").waitFor();
@@ -151,6 +186,12 @@ try {
   assert.equal(await door.locator(".entry").count(), 0);
   assert.ok(await door.locator("video").isVisible());
   await door.getByText("Stop camera").click();
+  await host.getByText("Guest list · 0 / 1").waitFor();
+  await host.getByLabel("Ticket status").selectOption("Checked in");
+  await host.getByText("Guest list · 1 / 1").waitFor();
+  const exportFile = host.waitForEvent("download");
+  await host.getByText("Export CSV").click();
+  assert.equal((await exportFile).suggestedFilename(), "showup-roster.csv");
   await host.getByText("Node panel").click();
   await host.getByText("cancel_invoice", { exact: true }).first().waitFor();
   await fits(host);

@@ -6,6 +6,8 @@ import {
   AlertCircle,
   Radio,
 } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
+import { rosterCsv } from "./csv.ts";
 import jsQR from "jsqr";
 import type { panel } from "../fiber.ts";
 import {
@@ -23,8 +25,124 @@ import {
 } from "./ui.tsx";
 
 type Props = { data: Roster; auth: string; refresh: () => void };
+function Share({ url, staff = false }: { url: string; staff?: boolean }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const title = staff ? "Door QR" : "RSVP QR";
+  return (
+    <>
+      <button className="sub" onClick={() => dialog.current?.showModal()}>
+        {title}
+      </button>
+      <dialog className="share" ref={dialog} aria-label={title}>
+        <h2>{title}</h2>
+        <p>
+          {staff
+            ? "Staff only. Anyone with this link can view the roster and check guests in."
+            : "Share this code with guests to collect free RSVPs."}
+        </p>
+        <QRCodeSVG
+          className="qr"
+          title={title}
+          marginSize={4}
+          size={300}
+          value={url}
+        />
+        <form method="dialog" className="buttons">
+          <CopyButton
+            text={url}
+            label={staff ? "Copy door link" : "Copy RSVP link"}
+          />
+          <button>Done</button>
+        </form>
+      </dialog>
+    </>
+  );
+}
+
+function GuestList({ guests }: { guests: Roster["guests"] }) {
+  const [query, search] = useState(""),
+    [filter, select] = useState("All");
+  const filtered = guests.filter(
+    (g) =>
+      (filter === "All" ||
+        (filter === "Checked in" ? g.checked !== null : g.status === filter)) &&
+      g.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  return (
+    <section className="card stack">
+      <div className="line">
+        <h2>
+          Guest list · {filtered.length} / {guests.length}
+        </h2>
+        <a
+          className="sub"
+          download="showup-roster.csv"
+          href={
+            "data:text/csv;charset=utf-8," +
+            encodeURIComponent(rosterCsv(filtered))
+          }
+        >
+          Export CSV
+        </a>
+      </div>
+      <div className="pair">
+        <label>
+          Search roster
+          <input
+            type="search"
+            value={query}
+            onChange={(ev) => search(ev.target.value)}
+            placeholder="Find an alias"
+          />
+        </label>
+        <label>
+          Ticket status
+          <select value={filter} onChange={(ev) => select(ev.target.value)}>
+            {[
+              "All",
+              "Checked in",
+              "Locked",
+              "Registered",
+              "Open",
+              "Issuing",
+              "Refunding",
+              "Settling",
+              "Refunded",
+              "Forfeited",
+              "Withdrawn",
+              "Expired",
+            ].map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {!filtered.length && <p>No matching guests.</p>}
+      {filtered.map((g) => (
+        <div key={g.qr} className="entry">
+          <div className="line">
+            <b>{g.name}</b>
+            <span>
+              {g.status}
+              {g.withdrawn ? " · Withdrawal" : ""}
+            </span>
+          </div>
+          <small>
+            {[
+              g.locked && "Locked " + when(g.locked),
+              g.checked && "Checked in " + when(g.checked),
+              g.finished && "Finished " + when(g.finished),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </small>
+        </div>
+      ))}
+    </section>
+  );
+}
 export function Dashboard({
-  data: { event: e, guests, ledger, door, stats },
+  data: { event: e, guests, ledger, door, stats, money },
   auth,
   refresh,
 }: Props) {
@@ -43,12 +161,49 @@ export function Dashboard({
           {when(e.start)} · {e.venue} · {e.capacity} seats
         </p>
       </Heading>
+      <div className="stats">
+        {Object.entries(money).map(([name, value]) => (
+          <div key={name}>
+            <div className="mono">{name}</div>
+            <strong>
+              {value} <span>CKB</span>
+            </strong>
+          </div>
+        ))}
+      </div>
+      <div className="metrics">
+        <div>
+          <h2>
+            Seats · {e.count} / {e.capacity}
+          </h2>
+          <small>
+            {stats.Tickets} tickets · {stats.Interested} interested ·{" "}
+            {stats.Locked} locked
+          </small>
+        </div>
+        <div>
+          <h2>
+            Checked in · {stats["Checked in"]} / {e.count}
+          </h2>
+          <small>
+            {stats["Door refunds"]} door refunds · {stats["Withdrawal refunds"]}{" "}
+            withdrawal refunds · {stats["Other refunds"]} other refunds
+          </small>
+        </div>
+        <div>
+          <h2>Outcomes</h2>
+          <small>
+            {stats.Forfeited} forfeited · {stats.Withdrawn} withdrawn unpaid ·{" "}
+            {stats.Expired} expired · {stats.Pending} pending
+          </small>
+        </div>
+      </div>
       <div className="buttons">
         <a className="button" href={scanner} target="_blank" rel="noopener">
           <ScanLine /> Door scanner
         </a>
-        <CopyButton text={scanner} label="Copy door link" />
-        <CopyButton text={url} label="Copy RSVP link" />
+        <Share url={scanner} staff />
+        <Share url={url} />
         <a className="sub" href={url} target="_blank" rel="noopener">
           RSVP page
         </a>
@@ -58,14 +213,6 @@ export function Dashboard({
         Save your private dashboard link. Share the door link only with staff
         and the RSVP link with guests.
       </p>
-      <div className="stats">
-        {Object.entries(stats).map(([name, value]) => (
-          <div key={name}>
-            <div className="mono">{name}</div>
-            <strong>{value}</strong>
-          </div>
-        ))}
-      </div>
       <section className="line card">
         <div>
           <h2>{e.fund}</h2>
@@ -113,18 +260,7 @@ export function Dashboard({
         )}
       </section>
       {error}
-      <details className="card">
-        <summary>Guest list · {guests.length} tickets</summary>
-        {guests.map((g) => (
-          <div className="line entry" key={g.qr}>
-            <b>{g.name}</b>
-            <small>
-              {g.status}
-              {g.checked ? " · Checked in" : g.withdrawn ? " · Withdrawal" : ""}
-            </small>
-          </div>
-        ))}
-      </details>
+      <GuestList guests={guests} />
       <Ledger rows={ledger} />
     </>
   );
