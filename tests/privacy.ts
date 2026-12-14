@@ -14,6 +14,18 @@ const patterns = {
   transport:
     /FIBER_\w+_URL|https?:\/\/localhost|fib[td]1[a-z0-9]{60,}|#(?:manage|door|ticket)\/[\w-]{16,}/i,
 };
+// Only public payment hashes from the dated reports may enter the player.
+const payments = new Set(
+  ["E2E.md", "docs/STORY.md", "docs/QUORUM_E2E.md"].flatMap((path) =>
+    Array.from(
+      readFileSync(path, "utf8")
+        .split("## Reproducible simulation")[0]
+        .matchAll(/0x([a-f0-9]{64})\b/g),
+      (m) => m[1],
+    ),
+  ),
+);
+assert.equal(payments.size, 7);
 const curve = new Set(
   Object.values(ed25519.Point.CURVE()).map((n) => n.toString(16)),
 );
@@ -25,7 +37,7 @@ export function inspect(label: string, text: string) {
     if (value.includes(":") && isIPv6(value))
       throw Error(label + " contains possible address");
   for (const [value] of text.matchAll(/(?<![\da-f])[\da-f]{64}(?![\da-f])/gi))
-    if (!curve.has(value))
+    if (!curve.has(value) && !(label === "js" && payments.has(value)))
       throw Error(label + " contains unreviewed 32-byte value");
 }
 
