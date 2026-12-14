@@ -984,3 +984,69 @@ test("a missed event restores both simulated balances including the routed fee",
   assert.deepEqual(await balances(), [500, 500]);
   assert.equal(e.roster(id, owner).money.Released, 4);
 });
+
+test("owner activity logs each ticket RPC once without credentials or preimages", async (t) => {
+  const { engine: e, id, owner, ticket, lock, calls, advance, drop } = setup(t);
+  const qr = await lock();
+  const secret = e.reveal(
+    e.row(String(e.db.prepare("SELECT id FROM tickets").get()!.id)),
+  );
+  advance(2);
+  e.close(id, owner);
+  drop("settle_invoice");
+  await e.sweep();
+  const { door, activity } = e.roster(id, owner, true);
+  assert.deepEqual(
+    e.db
+      .prepare("SELECT method FROM rpc_log ORDER BY seq")
+      .all()
+      .map((r) => r.method),
+    calls,
+  );
+  assert.ok(
+    activity!.some(
+      (a) =>
+        a.method === "settle_invoice" && a.outcome === "Error" && a.ms >= 0,
+    ),
+  );
+  assert.ok(activity!.some((a) => a.outcome === "Received"));
+  const log = JSON.stringify(e.db.prepare("SELECT * FROM rpc_log").all());
+  for (const value of [
+    secret.slice(2),
+    ticket,
+    owner,
+    door!,
+    qr,
+    "alias",
+    "Lost RPC response",
+  ])
+    assert.ok(!log.includes(value));
+  assert.equal(e.roster(id, door!).activity, undefined);
+  assert.throws(() => e.roster(id, door!, true));
+  assert.ok(!("activity" in e.event(id)));
+});
+
+test("hub inbound shares a cached read and excludes pending, non-ready and UDT balances", async (t) => {
+  const { engine: e, advance } = setup(t);
+  let reads = 0;
+  const ready = {
+    state: { state_name: "ChannelReady" },
+    remote_balance: "0x11e1a300",
+    received_tlc_balance: "0x5f5e100",
+  };
+  e.rpc = async () => {
+    if (++reads > 1) throw Error();
+    return {
+      channels: [
+        ready,
+        ready,
+        { ...ready, state: { state_name: "Closed" } },
+        { ...ready, funding_udt_type_script: {} },
+      ],
+    };
+  };
+  assert.deepEqual(await Promise.all([e.inbound(), e.inbound()]), [4, 4]);
+  assert.equal(reads, 1);
+  advance(1);
+  assert.equal(await e.inbound(), null);
+});

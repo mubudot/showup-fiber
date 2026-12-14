@@ -17,6 +17,8 @@ import {
   paymentError,
   rpc,
   type Rpc,
+  type Channel,
+  type NodeName,
   type Wallet,
 } from "./fiber.ts";
 
@@ -168,6 +170,11 @@ export class Engine {
     this.db.exec(`
    PRAGMA journal_mode=WAL;
    PRAGMA synchronous=FULL;
+   CREATE TEMP TABLE rpc_log(
+     seq INTEGER PRIMARY KEY, event TEXT, payment_hash TEXT, at INTEGER,
+     node TEXT, method TEXT, outcome TEXT, ms INTEGER);
+   CREATE INDEX temp.rpc_event ON rpc_log(event,seq);
+   CREATE INDEX temp.rpc_ticket ON rpc_log(payment_hash,method,seq);
    CREATE TABLE IF NOT EXISTS events(
     id TEXT PRIMARY KEY,owner TEXT NOT NULL,title TEXT,venue TEXT,start INTEGER,end INTEGER,
     capacity INTEGER,deposit INTEGER,fund TEXT,window INTEGER,closed INTEGER);
@@ -398,17 +405,26 @@ export class Engine {
   async collectReceipts() {
     const rows = this.db
       .prepare(
-        `SELECT wallet,payment_hash FROM tickets
+        `SELECT event,wallet,payment_hash FROM tickets
       WHERE status='Forfeited' AND sent=1 AND wallet IS NOT NULL AND failed=0
       AND finished>? AND payment_hash NOT IN (SELECT payment_hash FROM receipts)
       ORDER BY finished LIMIT 6`,
       )
-      .all(this.now() - 60000) as { wallet: Wallet; payment_hash: string }[];
+      .all(this.now() - 60000) as {
+      event: string;
+      wallet: Wallet;
+      payment_hash: string;
+    }[];
     await Promise.all(
-      rows.map(async ({ wallet, payment_hash }) => {
-        const result = await this.rpc(wallet, "get_payment", {
-          payment_hash,
-        }).catch(() => null);
+      rows.map(async ({ event, wallet, payment_hash }) => {
+        const result = await this.ticketRpc(
+          { event, payment_hash },
+          wallet,
+          "get_payment",
+          {
+            payment_hash,
+          },
+        ).catch(() => null);
         const proof = result?.payment_preimage;
         if (
           result?.status !== "Success" ||
@@ -427,11 +443,104 @@ export class Engine {
       }),
     );
   }
+  // Retain a bounded window in temporary SQLite. Polls never fsync or
+  // accumulate on disk. Log only known outcomes, never arguments or errors.
+  private async ticketRpc(
+    r: Pick<Row, "event" | "payment_hash">,
+    node: NodeName,
+    method: string,
+    params: Record<string, unknown>,
+  ) {
+    const at = this.now(),
+      start = performance.now();
+    let outcome = "Error";
+    try {
+      const result = await this.rpc(node, method, params);
+      const status = result?.status;
+      outcome = [
+        "Open",
+        "Received",
+        "Paid",
+        "Expired",
+        "Cancelled",
+        "Inflight",
+        "Failed",
+        "Success",
+        "Unknown",
+      ].includes(status)
+        ? status
+        : "OK";
+      return result;
+    } catch (error) {
+      if (error instanceof MissingInvoice) outcome = "Missing";
+      throw error;
+    } finally {
+      const ms = Math.round(performance.now() - start);
+      try {
+        const { lastInsertRowid } = this.db
+          .prepare(
+            "INSERT INTO rpc_log(event,payment_hash,at,node,method,outcome,ms) VALUES(?,?,?,?,?,?,?)",
+          )
+          .run(r.event, r.payment_hash, at, node, method, outcome, ms);
+        if (Number(lastInsertRowid) % 128 === 0)
+          this.db
+            .prepare("DELETE FROM rpc_log WHERE seq<=?")
+            .run(Number(lastInsertRowid) - 2048);
+      } catch {
+        /* Diagnostics must never change an RPC result. */
+      }
+    }
+  }
+  private activity(id: string) {
+    return this.db
+      .prepare(
+        `SELECT seq,at,node,method,payment_hash,outcome,ms FROM (
+      SELECT *,row_number() OVER(PARTITION BY payment_hash,node,method,outcome ORDER BY seq DESC) AS n
+      FROM rpc_log WHERE event=?
+    ) WHERE n=1 ORDER BY seq DESC LIMIT 24`,
+      )
+      .all(id) as {
+      seq: number;
+      at: number;
+      node: NodeName;
+      method: string;
+      payment_hash: string;
+      outcome: string;
+      ms: number;
+    }[];
+  }
+  private liquidityCache?: { until: number; read: Promise<number | null> };
+  inbound() {
+    const now = this.now();
+    if (!this.liquidityCache || now >= this.liquidityCache.until) {
+      const read = this.rpc("hub", "list_channels", {})
+        .then(({ channels }: { channels: Channel[] }) => {
+          let total = 0;
+          for (const c of channels) {
+            if (
+              c.state.state_name !== "ChannelReady" ||
+              c.funding_udt_type_script
+            )
+              continue;
+            total += Math.max(
+              0,
+              Number(c.remote_balance) - Number(c.received_tlc_balance),
+            );
+          }
+          return Number.isSafeInteger(total) ? total / ckb : null;
+        })
+        .catch(() => null);
+      this.liquidityCache = { until: now + 10000, read };
+    }
+    return this.liquidityCache.read;
+  }
   roster(id: string, auth: string, manage = false) {
     const event = manage ? this.event(id, auth) : this.doorEvent(id, auth);
     const guests = this.db
       .prepare(
         `SELECT name,qr,status,checked,locked,finished,withdrawn,quorum_release,
+        (SELECT ms FROM rpc_log WHERE payment_hash=tickets.payment_hash AND method='cancel_invoice'
+        AND outcome!='Error' ORDER BY seq DESC LIMIT 1) AS cancel_ms,
         (received IS NOT NULL OR locked IS NOT NULL) AS paid FROM tickets WHERE event=? ORDER BY rowid`,
       )
       .all(id) as (Pick<
@@ -444,7 +553,7 @@ export class Engine {
       | "finished"
       | "withdrawn"
       | "quorum_release"
-    > & { paid: number })[];
+    > & { paid: number; cancel_ms: number | null })[];
     const refunds = guests.filter((g) => g.status === "Refunded");
     const stats = {
       Tickets: guests.length,
@@ -475,6 +584,7 @@ export class Engine {
       },
       guests,
       ledger: this.ledger(id),
+      activity: manage ? this.activity(id) : undefined,
       door: manage ? this.doorToken(id) : undefined,
     };
   }
@@ -568,9 +678,14 @@ export class Engine {
   async checkPayment(ticket: string) {
     const before = this.ticket(ticket);
     requireThat(before.invoice, "Invoice unavailable.");
-    const hub = await this.rpc("hub", "get_invoice", {
-      payment_hash: before.payment_hash,
-    });
+    const hub = await this.ticketRpc(
+      { event: before.event.id, payment_hash: before.payment_hash },
+      "hub",
+      "get_invoice",
+      {
+        payment_hash: before.payment_hash,
+      },
+    );
     // A competing payment or withdrawal may have won during the lookup.
     const t = this.ticket(ticket);
     requireThat(
@@ -599,13 +714,18 @@ export class Engine {
       requireThat(row.status === "Open", "Invoice unavailable.");
       const params = { payment_hash: row.payment_hash };
       if (row.wallet) {
-        const prior = await this.rpc(row.wallet, "get_payment", params);
+        const prior = await this.ticketRpc(
+          row,
+          row.wallet,
+          "get_payment",
+          params,
+        );
         requireThat(
           ["Failed", "Unknown"].includes(prior.status),
           "Previous payment is still pending.",
         );
       }
-      const hub = await this.rpc("hub", "get_invoice", params);
+      const hub = await this.ticketRpc(row, "hub", "get_invoice", params);
       const current = this.row(id);
       const event = this.event(current.event);
       requireThat(
@@ -624,7 +744,7 @@ export class Engine {
         )
         .run(wallet, id);
       try {
-        const sent = await this.rpc(wallet, "send_payment", {
+        const sent = await this.ticketRpc(row, wallet, "send_payment", {
           invoice: row.invoice,
           max_fee_amount: hex(demoFee),
           tlc_expiry_limit: hex(expiryLimit(row.delta, wallet)),
@@ -846,7 +966,7 @@ export class Engine {
       node: "hub" | Wallet,
       direction: "Inbound" | "Outbound",
     ) => {
-      const { channels } = await this.rpc(node, "list_channels", {});
+      const { channels } = await this.ticketRpc(r, node, "list_channels", {});
       let latest = 0;
       for (const channel of channels ?? [])
         for (const tlc of channel.pending_tlcs ?? []) {
@@ -880,7 +1000,7 @@ export class Engine {
     const params = { payment_hash: r.payment_hash };
     let invoice;
     try {
-      invoice = await this.rpc("hub", "get_invoice", params);
+      invoice = await this.ticketRpc(r, "hub", "get_invoice", params);
     } catch (err) {
       if (!(err instanceof MissingInvoice) || r.invoice) throw err;
       r = this.row(id);
@@ -892,7 +1012,7 @@ export class Engine {
       this.db
         .prepare("UPDATE tickets SET deadline=?,delta=? WHERE id=?")
         .run(deadline, Number(timing.final_expiry_delta), id);
-      invoice = await this.rpc("hub", "new_invoice", {
+      invoice = await this.ticketRpc(r, "hub", "new_invoice", {
         ...params,
         ...timing,
         amount: hex(e.deposit * ckb),
@@ -929,14 +1049,17 @@ export class Engine {
       this.db
         .prepare("UPDATE tickets SET status='Refunding',secret=NULL WHERE id=?")
         .run(id);
-      await this.rpc("hub", "cancel_invoice", params);
+      await this.ticketRpc(r, "hub", "cancel_invoice", params);
     } else if (r.status === "Settling" && status === "Received") {
       // Acknowledgement can precede Paid, or be lost. After dispatch only observe.
       const payment_preimage = this.reveal(r);
       this.db
         .prepare("UPDATE tickets SET sent=1,secret=NULL WHERE id=?")
         .run(id);
-      await this.rpc("hub", "settle_invoice", { ...params, payment_preimage });
+      await this.ticketRpc(r, "hub", "settle_invoice", {
+        ...params,
+        payment_preimage,
+      });
     } else if (status === "Received") {
       this.db
         .prepare(
@@ -949,7 +1072,7 @@ export class Engine {
     } else {
       this.db.prepare("UPDATE tickets SET status=? WHERE id=?").run("Open", id);
       if (r.wallet && !r.failed && !this.sending.has(id)) {
-        const result = await this.rpc(r.wallet, "get_payment", params);
+        const result = await this.ticketRpc(r, r.wallet, "get_payment", params);
         if (result.status === "Failed" || result.status === "Unknown")
           this.db
             .prepare(
@@ -968,7 +1091,7 @@ export class Engine {
       }
       return;
     }
-    const final = await this.rpc("hub", "get_invoice", params);
+    const final = await this.ticketRpc(r, "hub", "get_invoice", params);
     this.finalStatus(this.row(id), final.status);
   }
 }

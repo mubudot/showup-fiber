@@ -34,12 +34,17 @@ async function api(
   const [, , resource, id, action, extra] = path.split("/");
   if (extra !== undefined) throw new Problem("Unknown route.", 404);
   if (req.method === "GET") {
+    if (path === "/api/inbound") return { inbound: await engine.inbound() };
     if (path === "/api/nodes") return panel(engine.rpc);
     if (path === "/api/ledger-key") return { publicKey: engine.ledgerKey };
     if (resource === "events" && id) {
       if (!action) return engine.event(id);
       if (action === "ledger") return engine.ledger(id);
       if (action === "ledger.json") return engine.signedLedger(id);
+      if (action === "inbound") {
+        engine.event(id, auth);
+        return { inbound: await engine.inbound() };
+      }
       if (action === "manage") return engine.roster(id, auth, true);
       if (action === "roster") return engine.roster(id, auth);
     }
@@ -158,7 +163,7 @@ export function app(
       }
       if (path.startsWith("/api/")) {
         if (hosted) {
-          if (path === "/api/nodes")
+          if (path === "/api/nodes" || path === "/api/inbound")
             throw new Problem("Private node panel.", 403);
           limit(req, path);
         }
