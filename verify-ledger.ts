@@ -1,7 +1,5 @@
 // Shared by the browser and the offline Node verifier. Imports no signing code.
-import type { Engine } from "./engine.ts";
-
-type Snapshot = ReturnType<Engine["signedLedger"]>;
+import type { Snapshot } from "./ledger.ts";
 
 function decode(value: string) {
   return Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
@@ -38,7 +36,7 @@ export async function verifyLedger(
 ) {
   if (pin && pin !== publicKey) throw Error("Unexpected signer.");
   if (
-    (payload.version !== 1 && payload.version !== 2) ||
+    (payload.version !== 1 && payload.version !== 2 && payload.version !== 3) ||
     typeof payload.event !== "string" ||
     !/^[\w-]{32}$/.test(payload.event) ||
     (expected !== undefined && expected !== payload.event) ||
@@ -46,14 +44,33 @@ export async function verifyLedger(
   )
     throw Error("Invalid event or version.");
   if (
-    payload.version === 2 &&
+    payload.version !== 1 &&
     (Object.keys(payload).join(",") !==
-      "version,event,generated_at,closed,rows" ||
+      (payload.version === 2
+        ? "version,event,generated_at,closed,rows"
+        : "version,event,seq,prev,generated_at,closed,deposit,fund,simulated,payout,rows") ||
       !timestamp(payload.generated_at) ||
       (payload.closed !== null &&
         (!timestamp(payload.closed) || payload.closed > payload.generated_at)))
   )
     throw Error("Invalid snapshot metadata.");
+  if (payload.version === 3) {
+    const { seq, prev, deposit, fund, simulated } = payload;
+    if (
+      !Number.isSafeInteger(seq) ||
+      seq < 1 ||
+      (seq === 1
+        ? prev !== null
+        : typeof prev !== "string" || !/^[0-9a-f]{64}$/.test(prev)) ||
+      !Number.isSafeInteger(deposit * 1e8) ||
+      !Number.isSafeInteger(deposit) ||
+      deposit <= 0 ||
+      typeof fund !== "string" ||
+      !fund.trim() ||
+      typeof simulated !== "boolean"
+    )
+      throw Error("Invalid head metadata.");
+  }
   const der = decode(publicKey);
   if (btoa(String.fromCharCode(...der)) !== publicKey)
     throw Error("Invalid public key encoding.");
@@ -90,6 +107,35 @@ export async function verifyLedger(
       receipts++;
     }
   }
+  if (payload.version === 3 && payload.payout !== null) {
+    const p = payload.payout;
+    const minimum =
+      payload.rows.filter((r) => r.status === "Forfeited").length *
+      payload.deposit *
+      1e8;
+    if (
+      !p ||
+      Object.keys(p).join(",") !==
+        "payment_hash,amount,fee,payment_preimage,recorded_at" ||
+      payload.closed === null ||
+      !timestamp(p.recorded_at) ||
+      p.recorded_at < payload.closed ||
+      p.recorded_at > payload.generated_at ||
+      !Number.isSafeInteger(minimum) ||
+      minimum <= 0 ||
+      !Number.isSafeInteger(p.amount) ||
+      p.amount < minimum ||
+      !Number.isSafeInteger(p.fee) ||
+      p.fee < 0 ||
+      payload.rows.some(
+        (r) =>
+          r.payment_hash === p.payment_hash ||
+          !["Forfeited", "Refunded", "Withdrawn", "Expired"].includes(r.status),
+      ) ||
+      !(await receiptMatches(p.payment_hash, p.payment_preimage))
+    )
+      throw Error("Invalid payout attestation.");
+  }
   const timing =
     payload.version === 1
       ? "Legacy v1 · no timestamp or closure claim"
@@ -98,5 +144,14 @@ export async function verifyLedger(
         (payload.closed === null
           ? " · Event open"
           : " · Event closed " + new Date(payload.closed).toISOString());
-  return { fingerprint: await sha256(der), receipts, timing };
+  const attestation =
+    payload.version === 3
+      ? (payload.simulated ? " · Simulated Fiber" : "") +
+        (payload.payout ? " · Manual payout preimage verified" : "")
+      : "";
+  return {
+    fingerprint: await sha256(der),
+    receipts,
+    timing: timing + attestation,
+  };
 }

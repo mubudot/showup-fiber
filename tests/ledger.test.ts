@@ -103,3 +103,59 @@ test("v2 binds valid UTC generation and closure while CLI and browser retain v1"
     assert.ok(run.stdout.includes((await verifyLedger(snapshot)).timing));
   }
 });
+
+test("v3 verifies payout preimages and coverage even with a valid operator signature", async (t) => {
+  const dir = mkdtempSync(tmpdir() + "/showup-v3-");
+  t.after(() => rmSync(dir, { recursive: true }));
+  const signer = ledgerSigner(randomBytes(32)),
+    id = randomBytes(24).toString("base64url");
+  const secret = randomBytes(32);
+  const payout = {
+    payment_hash: "0x" + createHash("sha256").update(secret).digest("hex"),
+    amount: 1e8,
+    fee: 1,
+    payment_preimage: "0x" + secret.toString("hex"),
+    recorded_at: 3,
+  };
+  const rows = [
+    {
+      payment_hash: "0x" + randomBytes(32).toString("hex"),
+      checked: false,
+      status: "Forfeited" as const,
+      timeline: { steps: [], expiry: null, side: "Hub" },
+    },
+  ];
+  const meta = {
+    seq: 1,
+    prev: null,
+    generated_at: 4,
+    closed: 2,
+    deposit: 1,
+    fund: "Workshop",
+    simulated: true,
+    payout,
+  };
+  const doc = signer.head(id, rows, meta);
+  await verifyLedger(doc);
+  const edited = structuredClone(doc);
+  edited.payload.payout!.fee = 0;
+  const path = dir + "/snapshot.json";
+  for (const bad of [
+    edited,
+    ...[
+      { amount: 1 },
+      { fee: -1 },
+      { payment_preimage: payout.payment_hash },
+      { recorded_at: 1 },
+    ].map((change) =>
+      signer.head(id, rows, { ...meta, payout: { ...payout, ...change } }),
+    ),
+  ]) {
+    await assert.rejects(verifyLedger(bad), /signature|payout/);
+    writeFileSync(path, JSON.stringify(bad));
+    assert.equal(
+      spawnSync(process.execPath, ["tests/verify.ts", path]).status,
+      1,
+    );
+  }
+});

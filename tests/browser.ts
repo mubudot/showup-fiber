@@ -296,7 +296,7 @@ try {
   const signed = JSON.parse(
     readFileSync(await (await snapshot).path(), "utf8"),
   );
-  assert.equal(signed.payload.version, 2);
+  assert.equal(signed.payload.version, 3);
   assert.equal(signed.payload.closed, null);
   assert.equal(signed.payload.event, url!.split("/").pop()!);
   assert.deepEqual(signed.payload.rows, engine.ledger(signed.payload.event));

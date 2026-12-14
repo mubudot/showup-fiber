@@ -1,4 +1,4 @@
-import { ledgerSigner } from "./ledger.ts";
+import { ledgerSigner, type Head } from "./ledger.ts";
 import { expiryLimit } from "./payment.ts";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -247,6 +247,9 @@ export class Engine {
     payment_hash TEXT UNIQUE,secret BLOB,invoice TEXT,deadline INTEGER,checked INTEGER,
     locked INTEGER,finished INTEGER,wallet TEXT,failed INTEGER DEFAULT 0);
    CREATE INDEX IF NOT EXISTS roster ON tickets(event);
+   CREATE TABLE IF NOT EXISTS ledger_chain(
+     event TEXT REFERENCES events(id), seq INTEGER, hash TEXT NOT NULL,
+     state TEXT NOT NULL, snapshot TEXT NOT NULL, PRIMARY KEY(event,seq));
    CREATE TABLE IF NOT EXISTS payouts(
      event TEXT PRIMARY KEY REFERENCES events(id), payment_hash TEXT UNIQUE NOT NULL,
      amount INTEGER NOT NULL, fee INTEGER NOT NULL, payment_preimage TEXT NOT NULL, recorded_at INTEGER NOT NULL);
@@ -566,12 +569,60 @@ export class Engine {
   get ledgerKey() {
     return this.signer.publicKey;
   }
-  signedLedger(id: string) {
-    const { closed } = this.event(id);
-    return this.signer.snapshot(id, this.ledger(id), {
-      generated_at: Math.max(this.now(), closed ?? 0),
-      closed,
-    });
+  // Checkpoint on demand. Only a changed public view creates a new head.
+  // No RPC, await or snapshot signing on the ticket watcher path.
+  signedLedger(id: string, sequence?: number): Head {
+    if (sequence !== undefined) {
+      const record = this.db
+        .prepare("SELECT snapshot FROM ledger_chain WHERE event=? AND seq=?")
+        .get(id, sequence);
+      requireThat(record, "Snapshot not found.", 404);
+      return JSON.parse(String(record.snapshot));
+    }
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const { closed, deposit, fund, payout } = this.event(id);
+      const rows = this.ledger(id);
+      const view = {
+        closed,
+        deposit,
+        fund,
+        simulated: "simulated" in this.rpc,
+        payout,
+      };
+      const state = digest(JSON.stringify({ ...view, rows }));
+      const last = this.db
+        .prepare(
+          "SELECT hash,state,snapshot FROM ledger_chain WHERE event=? ORDER BY seq DESC LIMIT 1",
+        )
+        .get(id);
+      const prior: Head | undefined = last && JSON.parse(String(last.snapshot));
+      let head;
+      if (prior && last?.state === state) head = prior;
+      else {
+        const seq = (prior?.payload.seq ?? 0) + 1;
+        head = this.signer.head(id, rows, {
+          ...view,
+          seq,
+          prev: last ? String(last.hash) : null,
+          generated_at: Math.max(
+            this.now(),
+            closed ?? 0,
+            payout?.recorded_at ?? 0,
+            prior?.payload.generated_at ?? 0,
+          ),
+        });
+        const snapshot = JSON.stringify(head);
+        this.db
+          .prepare("INSERT INTO ledger_chain VALUES(?,?,?,?,?)")
+          .run(id, seq, digest(snapshot), state, snapshot);
+      }
+      this.db.exec("COMMIT");
+      return head;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
   }
   ledger(id: string) {
     this.event(id);

@@ -47,7 +47,13 @@ async function api(
     if (resource === "events" && id) {
       if (!action) return engine.event(id);
       if (action === "ledger") return engine.ledger(id);
-      if (action === "ledger.json") return engine.signedLedger(id);
+      if (action === "ledger.json") {
+        const seq = new URLSearchParams(req.url!.split("?")[1]).get("seq");
+        if (seq === null) return engine.signedLedger(id);
+        if (!/^[1-9]\d*$/.test(seq) || !Number.isSafeInteger(Number(seq)))
+          throw new Problem("Invalid sequence.", 400);
+        return engine.signedLedger(id, Number(seq));
+      }
       if (action === "inbound") {
         engine.event(id, auth);
         return { inbound: await engine.inbound() };

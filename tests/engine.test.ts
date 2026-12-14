@@ -1345,3 +1345,43 @@ test("local payout requires final forfeits, a native invoice and a successful ma
     recorded_at: input.end,
   });
 });
+
+test("signed checkpoints persist, reuse identical views and append late receipts", async (t) => {
+  const { engine: e, id, owner, ticket, advance, restart } = setup(t);
+  const rpc = (await import("./simulator.ts")).simulator(0);
+  e.rpc = rpc;
+  const first = e.signedLedger(id);
+  assert.equal(first.payload.seq, 1);
+  assert.equal(first.payload.prev, null);
+  await e.confirm(ticket);
+  await e.pay(ticket, "alice");
+  await e.sweep();
+  advance(2);
+  e.close(id, owner);
+  await e.sweep();
+  const closed = e.signedLedger(id);
+  assert.equal(closed.payload.seq, 2);
+  assert.equal(
+    closed.payload.prev,
+    createHash("sha256").update(JSON.stringify(first)).digest("hex"),
+  );
+  await e.collectReceipts();
+  const proof = e.signedLedger(id);
+  assert.equal(proof.payload.seq, 3);
+  assert.ok(proof.payload.rows[0].payment_preimage);
+  assert.deepEqual(e.signedLedger(id, 2), closed);
+  await e.recordPayout(id, owner, "simulated-payout-" + id + "-3");
+  const paid = e.signedLedger(id);
+  assert.equal(paid.payload.seq, 4);
+  const { verifyLedger } = await import("../verify-ledger.ts");
+  assert.match(
+    (await verifyLedger(paid)).timing,
+    /Simulated Fiber .*payout preimage verified/,
+  );
+  advance(1);
+  const next = restart();
+  next.rpc = rpc;
+  assert.deepEqual(next.signedLedger(id), paid);
+  assert.deepEqual(next.signedLedger(id, 1), first);
+  assert.throws(() => next.signedLedger(id, 5), /not found/);
+});

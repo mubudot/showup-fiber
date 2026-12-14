@@ -1,5 +1,5 @@
 import { createPrivateKey, createPublicKey, hkdfSync, sign } from "node:crypto";
-import type { Engine } from "./engine.ts";
+import type { Engine, Payout } from "./engine.ts";
 
 // RFC 8410 PKCS#8 header for a 32-byte Ed25519 seed.
 const header = Buffer.from("302e020100300506032b657004220420", "hex");
@@ -17,8 +17,44 @@ export function ledgerSigner(key: Buffer) {
   const publicKey = createPublicKey(privateKey)
     .export({ format: "der", type: "spki" })
     .toString("base64");
+  function signed<T>(payload: T) {
+    const signature = sign(
+      null,
+      Buffer.from(JSON.stringify(payload)),
+      privateKey,
+    ).toString("base64");
+    return { payload, publicKey, signature };
+  }
   return {
     publicKey,
+    head(
+      event: string,
+      rows: Row[],
+      meta: {
+        seq: number;
+        prev: string | null;
+        generated_at: number;
+        closed: number | null;
+        deposit: number;
+        fund: string;
+        simulated: boolean;
+        payout: Payout | null;
+      },
+    ) {
+      return signed({
+        version: 3 as const,
+        event,
+        seq: meta.seq,
+        prev: meta.prev,
+        generated_at: meta.generated_at,
+        closed: meta.closed,
+        deposit: meta.deposit,
+        fund: meta.fund,
+        simulated: meta.simulated,
+        payout: meta.payout,
+        rows,
+      });
+    },
     snapshot(
       event: string,
       rows: (Omit<Row, "timeline"> & Partial<Pick<Row, "timeline">>)[],
@@ -34,12 +70,11 @@ export function ledgerSigner(key: Buffer) {
             rows,
           }
         : { version: 1 as const, event, rows };
-      const signature = sign(
-        null,
-        Buffer.from(JSON.stringify(payload)),
-        privateKey,
-      ).toString("base64");
-      return { payload, publicKey, signature };
+      return signed(payload);
     },
   };
 }
+
+export type Head = ReturnType<ReturnType<typeof ledgerSigner>["head"]>;
+export type Snapshot =
+  Head | ReturnType<ReturnType<typeof ledgerSigner>["snapshot"]>;
