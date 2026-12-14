@@ -87,6 +87,9 @@ type Row = {
   secret: Buffer | null;
   invoice: string | null;
   deadline: number | null;
+  delta: number | null;
+  incoming_expiry: number | null;
+  payer_expiry: number | null;
   checked: number | null;
   locked: number | null;
   finished: number | null;
@@ -142,6 +145,9 @@ export class Engine {
         addColumn("sent", "INTEGER DEFAULT 0");
         this.db.exec("UPDATE tickets SET sent=1 WHERE status='Settling'");
       }
+      addColumn("delta", "INTEGER");
+      addColumn("incoming_expiry", "INTEGER");
+      addColumn("payer_expiry", "INTEGER");
       addColumn("fail_reason", "TEXT");
       addColumn("received", "INTEGER");
       addColumn("withdrawn", "INTEGER DEFAULT 0");
@@ -182,7 +188,9 @@ export class Engine {
       400,
     );
     requireThat(
-      end - start + (window + 2) * hour < 14 * 24 * hour,
+      // Leave two days below fnn's 14 day ceiling for forwarding and privacy padding.
+      Number(clocks(end, start - window * hour).final_expiry_delta) <=
+        12 * 24 * hour,
       "Shorten the event or confirmation window for Fiber.",
       400,
     );
@@ -406,6 +414,14 @@ export class Engine {
       try {
         const sent = await this.rpc(wallet, "send_payment", {
           invoice: row.invoice,
+          // fnn reserves 4h of random padding plus 4h for Bottle's forwarding hop.
+          ...(row.delta
+            ? {
+                tlc_expiry_limit: hex(
+                  row.delta + (wallet === "alice" ? 4 : 8) * hour,
+                ),
+              }
+            : {}),
         });
         if (sent.status === "Failed") throw Error(sent.failed_error);
       } catch (err) {
@@ -546,6 +562,32 @@ export class Engine {
     else return false;
     return true;
   }
+  private async recordExpiry(r: Row) {
+    const expiry = async (
+      node: "hub" | Wallet,
+      direction: "Inbound" | "Outbound",
+    ) => {
+      const { channels } = await this.rpc(node, "list_channels", {});
+      let latest = 0;
+      for (const channel of channels ?? [])
+        for (const tlc of channel.pending_tlcs ?? []) {
+          if (
+            tlc.payment_hash === r.payment_hash &&
+            tlc.status?.[direction] &&
+            tlc.status[direction] !== "RemoveAckConfirmed"
+          )
+            latest = Math.max(latest, Number(tlc.expiry));
+        }
+      return latest || null;
+    };
+    const [incoming, payer] = await Promise.all([
+      expiry("hub", "Inbound").catch(() => null),
+      r.wallet ? expiry(r.wallet, "Outbound").catch(() => null) : null,
+    ]);
+    this.db
+      .prepare("UPDATE tickets SET incoming_expiry=?,payer_expiry=? WHERE id=?")
+      .run(incoming, payer, r.id);
+  }
   async reconcile(id: string) {
     let r = this.row(id);
     if (terminal.includes(r.status)) return;
@@ -567,8 +609,8 @@ export class Engine {
       }
       const { deadline, ...timing } = clocks(e.end, this.now());
       this.db
-        .prepare("UPDATE tickets SET deadline=? WHERE id=?")
-        .run(deadline, id);
+        .prepare("UPDATE tickets SET deadline=?,delta=? WHERE id=?")
+        .run(deadline, Number(timing.final_expiry_delta), id);
       invoice = await this.rpc("hub", "new_invoice", {
         ...params,
         ...timing,
@@ -618,6 +660,7 @@ export class Engine {
           "UPDATE tickets SET status='Locked',locked=COALESCE(locked,?) WHERE id=?",
         )
         .run(now, id);
+      if (!r.incoming_expiry) await this.recordExpiry(r);
       return;
     } else {
       this.db.prepare("UPDATE tickets SET status=? WHERE id=?").run("Open", id);

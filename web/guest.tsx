@@ -25,9 +25,7 @@ import {
   type Roster,
 } from "./ui.tsx";
 
-function Terms({ e, deadline }: { e: Event; deadline?: number }) {
-  const release =
-    deadline ?? Math.max(e.end + 2 * hour, Date.now() + 160 * 60000);
+function Terms({ e, t }: { e: Event; t?: Ticket }) {
   return (
     <div className="terms">
       <div>
@@ -47,8 +45,25 @@ function Terms({ e, deadline }: { e: Event; deadline?: number }) {
       <div>
         <Clock />
         <p>
-          If ShowUp disappears, unsettled holds refund automatically on expiry.
-          Target {when(release)}. Channel recovery may take longer.
+          {t?.delta && (
+            <>
+              Invoice requests at least {Math.ceil(t.delta / 60000)} minutes
+              from payment.{" "}
+            </>
+          )}
+          {t?.incoming_expiry && (
+            <>Hub TLC expires {when(t.incoming_expiry)}. </>
+          )}
+          {t?.payer_expiry ? (
+            <b>Payer TLC expires {when(t.payer_expiry)}. </b>
+          ) : (
+            <>
+              Routing and privacy padding can extend a lock to 14 days from
+              payment. Check your sending channel for its expiry.{" "}
+            </>
+          )}
+          If ShowUp stops before settlement, Fiber can release the hold on
+          timeout. Offline recovery can take longer.
         </p>
       </div>
     </div>
@@ -145,13 +160,14 @@ function Payment({
 }) {
   const [mode, set] = useState("Demo wallet");
   const browser = useAction();
+  const [submitted, setSubmitted] = useState(false);
   const invoice = t.invoice!;
   const command = "fnn-cli payment send_payment --invoice " + invoice;
   return (
     <div className="card stack">
       <h2>Lock {t.event.deposit} CKB</h2>
       <div className="tabs">
-        {["Demo wallet", "Fiber node", "Browser"].map((name) => (
+        {["Demo wallet", "Fiber node", "Browser (experimental)"].map((name) => (
           <button
             key={name}
             aria-pressed={name === mode}
@@ -161,7 +177,9 @@ function Payment({
           </button>
         ))}
       </div>
-      {mode === "Demo wallet" ? (
+      {submitted ? (
+        <p role="status">Submitted · Waiting for the hub…</p>
+      ) : mode === "Demo wallet" ? (
         <>
           <small>Custodial testnet wallets · shared funds</small>
           {t.fail_reason && (
@@ -208,12 +226,12 @@ function Payment({
       ) : (
         <>
           <p>
-            Use a funded fiber-js testnet node connected to this page. Keep it
-            online through release. Prefer a direct channel and a short hold.
+            Experimental only. Requires a custom window.fiber.sendPayment
+            adapter and a funded testnet node. Keep the node online.
           </p>
           {window.fiber?.sendPayment ? (
             <button
-              disabled={browser.busy}
+              disabled={browser.busy || Boolean(t.wallet && !t.failed)}
               onClick={() =>
                 browser.run(async () => {
                   const result = await window.fiber!.sendPayment({ invoice });
@@ -224,10 +242,11 @@ function Payment({
                     throw Error(
                       "Check your browser wallet for the payment result.",
                     );
+                  setSubmitted(true);
                 })
               }
             >
-              Pay with fiber-js
+              Pay with connected adapter
             </button>
           ) : (
             <small>
@@ -268,6 +287,7 @@ export function Pass({
       await api("ticket/" + path, auth, body);
       refresh();
     });
+  const verify = "fnn-cli payment get_payment --payment-hash " + t.payment_hash;
   const active = ["Registered", "Issuing", "Open", "Locked"].includes(t.status);
   const notes: Record<Ticket["status"], string> = {
     Registered:
@@ -292,13 +312,19 @@ export function Pass({
         <Heading tag={t.name + " / Private ticket"} title={e.title} />
         <div className="line">
           <b className="pill">{t.status}</b>
-          {t.deadline && active && (
-            <span className="mono">
-              {countdown(t.deadline - now)} TO EXPIRY
-            </span>
+          {active && !t.locked && (
+            <span className="mono">{countdown(e.start - now)} TO CONFIRM</span>
           )}
         </div>
-        <p role="status">{notes[t.status]}</p>
+        <p role="status">
+          {now >= e.start &&
+          ["Registered", "Issuing", "Open"].includes(t.status)
+            ? "Confirmation closed. Late payments will be cancelled."
+            : notes[t.status]}
+        </p>
+        {t.checked && t.finished && t.status === "Refunded" && (
+          <p>Refunded in {t.finished - t.checked} ms · Hub confirmation</p>
+        )}
         {t.locked && (
           <div className="steps">
             <span>
@@ -353,11 +379,16 @@ export function Pass({
         </div>
         <small>Keep this link to return to your ticket.</small>
         {t.payment_hash && (
-          <details>
-            <summary>Payment hash</summary>
-            <code>{t.payment_hash}</code>
-            <CopyButton text={t.payment_hash} />
-          </details>
+          <section className="card stack">
+            <h2>Verify yourself</h2>
+            <small>
+              Run on the sending node. Shared demo wallets need operator access.
+              A released hold can show Failed.
+            </small>
+            <code>{verify}</code>
+            <CopyButton text={verify} label="Copy verification command" />
+            <CopyButton text={t.payment_hash} label="Copy payment hash" />
+          </section>
         )}
         {active && now < e.start && (
           <Confirm
@@ -381,7 +412,7 @@ export function Pass({
             </div>
           ) : undefined}
         </Poster>
-        {active && <Terms e={e} deadline={t.deadline ?? undefined} />}
+        {active && <Terms e={e} t={t} />}
       </aside>
     </div>
   );

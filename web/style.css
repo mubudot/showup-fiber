@@ -778,3 +778,6 @@ dialog::backdrop {
 .failure p {
   margin: 0;
 }
+code {
+  overflow-wrap: anywhere;
+}

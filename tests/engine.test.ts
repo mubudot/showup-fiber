@@ -467,3 +467,40 @@ test("door staff can admit but cannot manage, close, or scan another event", asy
   assert.equal(next.check(id, door, qr).duplicate, true);
   next.close(id, owner);
 });
+
+test("reserve multi-hop headroom and show actual channel expiries instead of the invoice clock", async (t) => {
+  const { engine: e, input, ticket, states } = setup(t);
+  assert.throws(
+    () => e.create({ ...input, end: input.start + 12 * 24 * hour }),
+    /Shorten/,
+  );
+  e.create({ ...input, end: input.start + (12 * 24 - 26) * hour });
+  const invoice = await e.confirm(ticket);
+  const rpc = e.rpc;
+  const expiry = invoice.deadline! + 6 * hour;
+  let limit = 0;
+  e.rpc = async (n, m, a) => {
+    if (m === "list_channels")
+      return {
+        channels: [
+          {
+            pending_tlcs: [
+              {
+                payment_hash: invoice.payment_hash,
+                expiry: n === "hub" ? expiry : expiry + 4 * hour,
+                status: { [n === "hub" ? "Inbound" : "Outbound"]: "Committed" },
+              },
+            ],
+          },
+        ],
+      };
+    if (m === "send_payment") limit = Number(a!.tlc_expiry_limit);
+    return rpc(n, m, a);
+  };
+  await e.pay(ticket, "bob");
+  assert.equal(limit, invoice.delta! + 8 * hour);
+  states.set(invoice.payment_hash!, "Received");
+  await e.sweep();
+  assert.equal(e.ticket(ticket).incoming_expiry, expiry);
+  assert.equal(e.ticket(ticket).payer_expiry, expiry + 4 * hour);
+});
