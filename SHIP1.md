@@ -17,7 +17,7 @@
 
 - A fresh testnet account received 10,000 test CKB from [faucet](https://faucet.nervos.org/) claim 709699. The sole input came from that grant. An external script using CCC core 1.25.0 verified the testnet genesis and returned both outputs to that account. Output 0 holds 100 test CKB and the 32-byte commitment. The network fee was 992 shannons. No mainnet funds, node keys or private snapshot were used.
 - The commitment is SHA-256 of UTF-8 `showup:anchor:v1:<event>:2:<head>` using the public event ID and lowercase checkpoint digest from the direct browser run. Only this digest of the commitment input was added as output data. The ledger and receipts remain private.
-- Both RPC endpoints reported **committed** at block 23,384,279, transaction index 2, block time 12:16:13.764 UTC. Run `npm run verify:anchor` to recompute the commitment and check genesis, canonical block by height, transaction, funding reference and exact output data on both endpoints. The explorer rate-limited our HTTP check (429). The read-only comparison above trusts the RPC responses. It does not verify the private snapshot, attendance, beneficiary or later ledger history.
+- Both RPC endpoints reported **committed** at block 23,384,279, transaction index 2, block time 12:16:13.764 UTC. Run `npm run verify:anchor` to recompute the commitment and check genesis, canonical block by height, transaction, funding cell, exact commitment bytes, fee and output locks on both endpoints. The explorer rate-limited our HTTP check (429). The read-only comparison above trusts the RPC responses. It does not verify the private snapshot, attendance, beneficiary or later ledger history.
 
 ## C · Offline replay
 
@@ -50,7 +50,9 @@ npm run verify -- docs/story/opening.json docs/story/anchored.json --anchor-reco
 npm run verify:anchor
 ```
 
-Add `--online` to the middle command for just the mock output. These read-only RPC checks trust the returned blocks. The top-level record remains the private direct run from section B.
+Add `--online` to the middle command to check just the mock transaction. For each anchor, the verifier reads the committed funding transaction with `get_transaction` and selects the output spent by the sole input. It subtracts the capacities of outputs 0 and 1 from that input and compares the difference with `feeShannons`. Both the commitment and change lock scripts must match the input lock. These read-only checks trust the blocks and transactions returned by each RPC.
+
+Look for one result per endpoint per anchor. If an endpoint is unavailable, the command continues with a warning. The chain check for that endpoint is incomplete and the fee and locks are **informational only**. A mismatch or invalid RPC result fails verification.
 
 ## E · Guided release checks
 

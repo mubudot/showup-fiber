@@ -26,7 +26,7 @@ Free RSVPs leave organisers guessing how many guests will show up. A Fiber hold 
 
 For the local server, unset `SHOWUP_ORIGIN` and run `npm ci && npm run demo:sandbox`. [Full disk build and operations](docs/OPERATIONS.md)
 
-**Check the testnet anchors** · Run `npm run verify:anchor` to check the [public mock](docs/story/anchored.json) from sequence 1 through the signature, receipts, sequence-2 commitment and CKB testnet output. The earlier direct event has a private snapshot, so only its commitment can be checked. [Release evidence](SHIP1.md) · [Reproduce offline](docs/STORY.md#reproducible-simulation--separate-from-the-live-event-above)
+**Check the testnet anchors** · Run `npm run verify:anchor` to verify the [public mock](docs/story/anchored.json) signatures, receipts and checkpoint history. The direct event’s snapshot stays private. Online, two CKB testnet RPCs let you check both commitments, fees and output locks. The command warns if either endpoint is unavailable. [Release evidence](SHIP1.md) · [Reproduce offline](docs/STORY.md#reproducible-simulation--separate-from-the-live-event-above)
 
 ## How a seat works
 

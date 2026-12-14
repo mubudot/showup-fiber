@@ -97,7 +97,7 @@ In the separate browser run (10:15–10:18 UTC, docs/STORY.md, build 783c500), b
 
 **Short**
 
-Run npm run verify:anchor to check the public mock’s signed checkpoints, receipts and exact CKB testnet output. Download an event report and signed snapshot after close. A valid ledger cannot prove attendance or identify the beneficiary.
+Run npm run verify:anchor to check the public mock’s signed checkpoints and receipts. Online it checks both CKB testnet commitments, fees and output locks. Download the report and signed snapshot after close. A valid ledger cannot prove attendance or identify the beneficiary.
 
 **Long**
 
@@ -105,7 +105,7 @@ The public ledger omits aliases. Each v3 snapshot signs the event terms, simulat
 
 In the direct browser run (docs/STORY.md), the pinned checks passed from sequence 1 to 2. Changing the payout fee by one shannon in a copy caused rejection. The repo preserves hashes and a screenshot. The original snapshot is private. A separate CKB testnet transaction anchored the sequence-2 commitment in output 0 at block 23,384,279. Check 0x0e13946373fb82ecf1537cba8bfad030b7a90cda95513059e535238d314a9cc3 with npm run verify:anchor (docs/anchor.json). A consistent ledger alone cannot prove attendance, completeness, actual payment amount or beneficiary identity.
 
-A second faucet-funded transaction, 0xd74611e20e9e27fc25fc09c48b85bc48f7c41851532006569e852f4c31dc1fb8, anchors the public mock at CKB testnet block 23,384,827, output 0. Run npm run story -- --mock to reproduce the fixture. Then run npm run verify -- docs/story/opening.json docs/story/anchored.json --anchor-record docs/anchor.json to compare the signatures, receipt hashes, chain and commitment offline. Add --online for both public RPCs. Anyone can reproduce the fixture’s signer. Each visitor starts a separate, unanchored simulation.
+A second faucet-funded transaction, 0xd74611e20e9e27fc25fc09c48b85bc48f7c41851532006569e852f4c31dc1fb8, anchors the public mock at CKB testnet block 23,384,827, output 0. Run npm run story -- --mock to reproduce the fixture. Then run npm run verify -- docs/story/opening.json docs/story/anchored.json --anchor-record docs/anchor.json to compare the signatures, receipt hashes, chain and commitment offline. Add --online to check the mock transaction through two public testnet RPCs. For each anchor, npm run verify:anchor checks that both outputs use the input lock and that the difference in capacity matches the recorded fee (992 shannons for the direct run and 1,000 for the mock). If an endpoint is unavailable, the verifier warns that it could not confirm the fee or locks there. Anyone can reproduce the fixture’s signer. Each visitor starts a separate, unanchored simulation.
 
 A closed dashboard offers Event report (docs/screenshots/report.png). Print one A4 sheet with attendance, outcomes, amounts in CKB and shannons, fund payout and checkpoint. Download the same verified snapshot and run the command printed on the sheet. The title and aggregate payer fees are unsigned. Keep the dashboard URL out of print headers.
 
