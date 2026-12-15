@@ -91,10 +91,12 @@ function Terms({ e, t: ticket }: { e: Event; t?: Ticket }) {
         <summary>{t("terms.holdDetails")}</summary>
         {ticket && <Timeline value={ticket.timeline} />}
         <p>
-          {t("terms.checkinEnd", { end: when(e.end, lang) })}{" "}
+          {t("terms.checkinEnd", { end: when(e.end, lang) })}
+          {lang === "zh" ? "" : " "}
           {e.auto_close
             ? t("terms.autoCloseAt", { when: when(e.auto_close, lang) })
-            : t("terms.manualCloseOnly")}{" "}
+            : t("terms.manualCloseOnly")}
+          {lang === "zh" ? "" : " "}
           {t("terms.watcherCancel", { cutoff: when(e.cutoff, lang) })}
         </p>
         <p>{t("terms.otherWallets")}</p>
@@ -176,7 +178,8 @@ export function RSVP({
               <small>
                 {e.count >= e.capacity
                   ? t("rsvp.waitlist")
-                  : t("rsvp.interestOnly")}{" "}
+                  : t("rsvp.interestOnly")}
+                {lang === "zh" ? "" : " "}
                 {Date.now() < open
                   ? t("rsvp.comeBack", { when: when(open, lang) })
                   : t("rsvp.lockBeforeStart")}
@@ -311,7 +314,8 @@ function Payment({
           </small>
           {ticket.fail_reason && (
             <p role="alert">
-              {tBackend(ticket.fail_reason)}{" "}
+              {tBackend(ticket.fail_reason)}
+              {lang === "zh" ? "" : " "}
               {t(ticket.failed ? "pay.retryOrSwitch" : "pay.checkingPayment")}
             </p>
           )}

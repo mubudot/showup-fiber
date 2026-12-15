@@ -763,7 +763,7 @@ export function Door({ id, auth }: { id: string; auth: string }) {
         {t("door.accessDenied")}
         {denied.length > 0 && (
           <>
-            {" "}
+            {lang === "zh" ? "" : " "}
             {t("door.revokedQueued", {
               count: denied.length,
               names: denied
