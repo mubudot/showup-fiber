@@ -14,6 +14,17 @@ export function lane() {
     offline: false,
     failedReturn: false,
     lostReturn: false,
+    rejectReturns: 0,
+    returnCalls: 0,
+    retirements: 0,
+    rejectSettle: false,
+    discardCancel: false,
+    cancelCalls: 0,
+    settleWins: false,
+    missingThrows: false,
+    returnLookupError: "",
+    hideReturn: false,
+    delayedFailure: false,
     lostSettle: false,
     lostDeposit: false,
     disconnect: false,
@@ -116,6 +127,11 @@ export function lane() {
           fee: "0x0",
           payment_preimage: "",
         };
+        if (n === "hub") {
+          f.returnCalls++;
+          if (f.returnCalls <= f.rejectReturns)
+            throw Error("rejected before session");
+        }
         sessions.set(id, session);
         if (n === "alice") {
           f.sends++;
@@ -143,13 +159,35 @@ export function lane() {
         if (!bill) throw new MissingInvoice();
         return structuredClone(bill);
       case "get_payment":
+        if (n === "hub") {
+          if (f.returnLookupError) throw Error(f.returnLookupError);
+          if (f.hideReturn || !sessions.has(hash)) {
+            if (f.missingThrows)
+              throw Error(
+                "InvalidParameter: Payment session not found: Hash256(" +
+                  hash +
+                  ")",
+              );
+            return { status: "Unknown" };
+          }
+        }
         return sessions.get(hash) ?? { status: "Unknown" };
       case "cancel_invoice":
-        assert.ok(bill.status !== "Paid");
+        if (n === "alice") {
+          f.retirements++;
+          assert.equal(bill.status, "Open");
+          bill.status = "Cancelled";
+          return {};
+        }
+        f.cancelCalls++;
+        if (f.settleWins) f.completeSettlement();
+        if (bill.status === "Paid") throw Error("already paid");
+        if (f.discardCancel) throw Error("lost cancel");
         bill.status = "Cancelled";
         f.held = "";
         f.cancels++;
-        if (sessions.has(hash)) sessions.get(hash).status = "Failed";
+        if (sessions.has(hash) && !f.delayedFailure)
+          sessions.get(hash).status = "Failed";
         return {};
       case "settle_invoice":
         assert.equal(hash, receiptHash(String(params.payment_preimage)));
@@ -164,6 +202,7 @@ export function lane() {
             payment_preimage: params.payment_preimage,
           });
         };
+        if (f.rejectSettle) throw Error("lost before delivery");
         if (f.delay) {
           f.completeSettlement = complete;
           return {};
@@ -175,5 +214,5 @@ export function lane() {
         throw Error("Unexpected RPC");
     }
   };
-  return { f, rpc };
+  return { f, rpc, sessions, bills };
 }

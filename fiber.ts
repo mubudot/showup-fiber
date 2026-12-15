@@ -20,6 +20,17 @@ export const testnet =
   "0x10639e0895502b5688a6be8cf69460d76541bfa4821629d86d62ba0aae3f9606";
 export class MissingInvoice extends Error {}
 export class FiberError extends Error {}
+// fnn 0.10.1 formats a missing payment with the queried Hash256.
+export function missingSession(message: unknown, hash: unknown) {
+  return (
+    typeof hash === "string" &&
+    /^0x[0-9a-f]{64}$/.test(hash) &&
+    typeof message === "string" &&
+    (/^payment session not found$/i.test(message) ||
+      message ===
+        "InvalidParameter: Payment session not found: Hash256(" + hash + ")")
+  );
+}
 // Only expose known diagnostics. RPC errors can embed node addresses or invoices.
 export function paymentError(value: unknown) {
   const message = String(value);
@@ -83,8 +94,7 @@ async function call(
     if (
       error.code === -32000 &&
       method === "get_payment" &&
-      typeof error.message === "string" &&
-      error.message.includes("Payment session not found")
+      missingSession(error.message, params?.payment_hash)
     )
       return { status: "Unknown" };
     throw new FiberError(
@@ -93,6 +103,9 @@ async function call(
         : "Fiber rejected " + method,
     );
   }
+  // Only the specific missing-session error above represents absence.
+  if (method === "get_payment" && result?.status === "Unknown")
+    throw new FiberError("Unexpected payment status.");
   return result;
 }
 

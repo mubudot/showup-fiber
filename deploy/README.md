@@ -73,17 +73,19 @@ SHOWUP_API_ORIGIN=https://showup-fiber.duckdns.org npm run build:disk
 npm run scan:disk
 ```
 
-The output is `dist/showup.html`. See [release staging](../docs/release/SHIP3.md) before publication. For the backend bundle, unset `SHOWUP_API_ORIGIN` and build again. The server injects its origin into the default simulation at startup.
+The output is `dist/showup.html`. The [deployed Pages build](../docs/release/SHIP3.md) uses this origin. Keep it exported when checking parity. For the backend bundle, unset `SHOWUP_API_ORIGIN` and build again. The server injects its origin into the default simulation at startup.
 
 **Optional redirect.** Keep a valid certificate for the former name. In a separate TLS server block with `server_name old.example;`, use `return 308 https://primary.example$request_uri;`. Replace both placeholders. Configure the client to call the primary origin directly because API requests reject redirects.
 
 ## Limits and recovery
 
-One direct run at a time. Each IPv4 /24 or IPv6 /64 shares three starts per rolling hour and six per rolling 24 hours. The global limits are 40 starts and 20 settlement attempts per UTC day. On upgrade, the old address digests cannot be regrouped. Prefix counters start fresh and global counters persist.
+One direct run at a time. Each IPv4 /24 or IPv6 /64 shares three starts per rolling hour and six per rolling 24 hours. The global limits are 40 starts and 20 settlement attempts per UTC day. GET and OPTIONS share a separate fixed-minute limit of 900 per client address and 6,000 globally. Writes retain 180 requests per prefix and 1,200 globally per minute. Each action requires an existing run capability and permits one decision. Polling cannot consume starts. The nginx template allows 15 requests per second per address with a separate four-per-second POST limit.
 
-Run one service process per data directory. The two-minute deadline starts cancellation for unattended holds. Restart cancels undecided holds. Once settlement has been dispatched, the worker observes the invoice without issuing a competing cancellation. An unreachable node can delay recovery.
+Use one process per data directory. On first open, the service adds missing recovery columns to `runs` automatically. Keep the original database, WAL, key and quotas. Restart cancels undecided holds. Node outages can delay any recovery.
 
-An RPC error or a return overdue by 60 seconds pauses admission. The worker rechecks paused returns every 30 seconds. Before dispatch it requires Alice’s completed payment, the original idle channel and exact changes of −1 and +1 CKB. It commits the return hash before sending. Once that hash exists it only observes the payment. A successful return clears the pause when the receipt, invoice and both original balances match. An invalid return invoice needs operator review.
+- **Settlement.** The two-minute deadline starts cancellation for unattended holds. After settlement dispatch, wait two more minutes beyond that deadline. A matching Received invoice, Alice’s Inflight payment and the matching direct hold permit one cancellation. Its claim is durable before RPC. Reconciliation requires a failed payment and restored idle channel for cancellation. Paid always enters the usual return path. Never replay a cancellation claim after a crash.
+- **Return.** RPC failure or a 60-second delay pauses starts. The worker rechecks every 30 seconds. It commits a return hash before sending and requires Alice’s completed payment, the original idle channel and exact −1/+1 CKB deltas. A completed return requires the correct receipt, paid invoice and both balances back at baseline.
+- **Missing session.** Wait at least two minutes from the return claim, or from first observation for a legacy row with no send time. A specific missing-session response permits retiring an Open return invoice once. Confirm it is Cancelled or Expired and recheck session absence. Only then can the worker queue one fresh invoice and recheck the old invoice, session, payment and channel before dispatch. A successful send reply, observed session, Received or Paid invoice, or restored balances prevent another automatic transfer. An explicit failed session or a second unsent attempt with a shortfall needs operator review.
 
 ### Offline reconciliation
 
@@ -93,11 +95,11 @@ An RPC error or a return overdue by 60 seconds pauses admission. The worker rech
 cd /opt/showup/app
 web_account=$(systemctl show showup-live.service --property=User --value)
 test -n "$web_account"
-runuser -u "$web_account" -- /opt/node/bin/node --input-type=module -e 'import {DatabaseSync} from "node:sqlite"; const db=new DatabaseSync("/var/lib/showup-live/live.sqlite",{readOnly:true}); console.table(db.prepare("SELECT phase,hash,returnHash,pause FROM runs WHERE done=0").all()); console.table(db.prepare("SELECT * FROM audit ORDER BY time DESC LIMIT 12").all())'
+runuser -u "$web_account" -- /opt/node/bin/node --input-type=module -e 'import {DatabaseSync} from "node:sqlite"; const db=new DatabaseSync("/var/lib/showup-live/live.sqlite",{readOnly:true}); console.table(db.prepare("SELECT phase,hash,returnHash,priorHash,cancelAt,sentAt,retireAt,seen,pause FROM runs WHERE done=0").all()); console.table(db.prepare("SELECT * FROM audit ORDER BY time DESC LIMIT 12").all())'
 ```
 
-2. For a terminal failure, stop only the web service. Keep the nodes running. Confirm the invoice and payment statuses privately by full hash. If a return was definitively unsuccessful, reconcile the exact shortfall on the same channel while the worker is stopped. If a payment may still complete, do not transfer anything. Restart observation and investigate.
-3. Set `DEPOSIT_HASH` to the full original deposit payment hash from the paused row. Run the resolver as the same service account, in the same shell. It checks service state, uses read-only RPC calls and requires the original idle channel and both exact starting balances. An existing return hash needs a confirmed failed payment and an unpaid invoice. A refusal leaves the database unchanged.
+2. For a terminal failure, stop only the web service. Keep the nodes running. Confirm the invoice and payment statuses privately by full hash. For a confirmed Failed return with an unpaid invoice, reconcile the exact shortfall on the same channel while the worker is stopped. For a missing session use the resolver first. If a payment may still complete, do not transfer anything. Restart observation and investigate.
+3. Set `DEPOSIT_HASH` to the full original deposit payment hash from the paused row. Run the resolver as the same service account, in the same shell. It requires the web service to be inactive. It may claim and cancel an overdue hold or retire an unpaid return invoice under the same guards as the worker. It never settles or sends payments. A refusal may leave a durable claim or observation. Never clear it manually.
 
 ```sh
 set -eu
@@ -107,4 +109,4 @@ systemctl start showup-live.service
 curl --fail "$BACKEND_ORIGIN/api/health"
 ```
 
-A successful resolution records `operator resolved returned` or `operator resolved cancelled` in the same transaction as the terminal state. No funds move through this command. On refusal the shell stops before restart. Review the reason and resume the service for observation when safe. Check health before allowing new runs.
+If the command prints `returnDue`, restart the worker as shown to verify and send the pending return. If a second unsent return has been retired, confirm both sessions are absent and invoices unpayable before manual reconciliation. A terminal result requires restored balances on the original idle channel and records `operator resolved returned` or `operator resolved cancelled` in the same transaction as the terminal state. On refusal the shell stops before restart. Review the reason and resume the service for observation when safe. Check health before allowing new runs.

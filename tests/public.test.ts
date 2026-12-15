@@ -12,7 +12,7 @@ import { lane } from "./public-fixture.ts";
 
 function setup(t: TestContext) {
   const dir = mkdtempSync(tmpdir() + "/showup-public-");
-  const { rpc, f } = lane();
+  const { rpc, f, sessions, bills } = lane();
   let now = Date.UTC(2026, 11, 15, 10);
   let runs = new PublicRuns(dir, rpc, () => now);
   const tick = async (n = 1) => {
@@ -45,6 +45,10 @@ function setup(t: TestContext) {
     },
     dir,
     rpc,
+    bills,
+    sessions,
+    now: () => now,
+    operator: () => new PublicRuns(dir, rpc, () => now, true),
     tick,
     restart,
     f,
@@ -188,11 +192,11 @@ test("rolling IP quota, UTC global quota and settlement quota survive reboot", a
   });
 });
 
-test("public HTTP surface is JSON-only, origin-scoped, bounded and separate from private routes", async (t) => {
+async function httpFixture(t: TestContext) {
   const x = setup(t);
   const host = "api.invalid",
     origin = "https://demo.invalid";
-  const server = publicServer(x.runs, "https://" + host, origin, "page");
+  const server = publicServer(x.runs, "https://" + host, origin, "page", x.now);
   server.listen(0, "localhost");
   await once(server, "listening");
   const address = server.address();
@@ -235,6 +239,11 @@ test("public HTTP surface is JSON-only, origin-scoped, bounded and separate from
         req.end(payload);
       },
     );
+  return { x, server, origin, send };
+}
+
+test("public HTTP surface is JSON-only, origin-scoped, bounded and separate from private routes", async (t) => {
+  const { x, server, origin, send } = await httpFixture(t);
   try {
     const path = "/api/run";
     for (const p of [
@@ -406,7 +415,7 @@ test("overdue returns still require the original idle channel and exact deltas",
   assert.equal(x.f.returns, 1);
 });
 
-test("a dispatched settlement past the deadline is observed across restart and never cancelled", async (t) => {
+test("a dispatched settlement inside the recovery grace period is observed across restart", async (t) => {
   const x = setup(t),
     key = await x.hold();
   x.f.delay = true;
@@ -570,4 +579,398 @@ test("operator resolution records cancellation only after the held payment has f
   } finally {
     await op.close();
   }
+});
+
+async function dispatchSettlement(x: ReturnType<typeof setup>) {
+  const key = await x.hold();
+  x.runs.decide(key, "no-show");
+  x.advance(16000);
+  await x.tick();
+  assert.equal(x.runs.read(key).phase, "settling");
+  return key;
+}
+
+test("a settlement lost before delivery claims one cancellation and waits for confirmed failure", async (t) => {
+  const x = setup(t);
+  x.f.rejectSettle = true;
+  const key = await dispatchSettlement(x);
+  const hash = x.runs.read(key).paymentHash;
+  x.advance(224000 - 1);
+  await x.tick(2);
+  assert.equal(x.f.cancelCalls, 0);
+  assert.ok((await x.runs.health()).paused);
+  x.advance(1);
+  x.f.delayedFailure = true;
+  await Promise.all([x.runs.tick(), x.runs.tick()]);
+  assert.equal(x.f.cancelCalls, 1);
+  assert.equal(x.runs.read(key).phase, "settling");
+  await x.restart();
+  await x.tick(2);
+  await assert.rejects(x.runs.start("other"));
+  x.sessions.get(hash).status = "Failed";
+  x.f.hub++;
+  await x.tick();
+  assert.ok((await x.runs.health()).active);
+  x.f.hub--;
+  await x.tick(3);
+  assert.equal(x.runs.read(key).phase, "cancelled");
+  assert.equal((await x.runs.health()).active, false);
+  assert.equal(x.f.cancels, 1);
+  assert.equal(x.f.cancelCalls, 1);
+  assert.equal(x.f.settles, 1);
+  assert.equal(x.f.returns, 0);
+});
+
+test("a lost settlement cancel is never replayed, including after restart or offline review", async (t) => {
+  const x = setup(t);
+  x.f.rejectSettle = x.f.discardCancel = true;
+  const key = await dispatchSettlement(x);
+  const hash = x.runs.read(key).paymentHash;
+  x.advance(250000);
+  x.f.held = "other";
+  await x.tick();
+  x.f.held = hash;
+  x.sessions.get(hash).status = "Failed";
+  await x.tick();
+  assert.equal(x.f.cancelCalls, 0);
+  x.sessions.get(hash).status = "Inflight";
+  await x.tick(3);
+  await x.restart();
+  await x.tick(2);
+  await x.runs.close();
+  const op = x.operator();
+  try {
+    await assert.rejects(op.resolve(hash), /outcome unresolved/);
+  } finally {
+    await op.close();
+  }
+  assert.equal(x.f.cancelCalls, 1);
+  assert.equal(x.f.cancels, 0);
+  assert.equal(x.f.settles, 1);
+});
+
+test("a landed or racing settlement wins over timeout and receives only one return", async (t) => {
+  for (const late of [false, true]) {
+    const x = setup(t);
+    x.f.delay = x.f.settleWins = late;
+    x.f.lostSettle = !late;
+    const key = await dispatchSettlement(x);
+    x.advance(300000);
+    await x.tick(5);
+    assert.equal(x.runs.read(key).phase, "returned");
+    assert.equal(x.f.cancelCalls, Number(late));
+    assert.equal(x.f.cancels, 0);
+    assert.equal(x.f.settles, 1);
+    assert.equal(x.f.returns, 1);
+  }
+});
+
+test("the stopped-service resolver can cancel a missing settlement or queue a confirmed payment", async (t) => {
+  for (const paid of [true, false]) {
+    const x = setup(t);
+    x.f.delay = paid;
+    x.f.rejectSettle = !paid;
+    const key = await dispatchSettlement(x);
+    x.advance(120000);
+    await x.tick();
+    const hash = x.runs.read(key).paymentHash;
+    await x.runs.close();
+    const op = x.operator();
+    try {
+      await assert.rejects(op.resolve(hash), /outcome unresolved/);
+      assert.equal(x.f.cancelCalls, 0);
+      x.advance(120000);
+      if (paid) x.f.completeSettlement();
+      assert.equal(await op.resolve(hash), paid ? "returnDue" : "cancelled");
+      assert.equal(x.f.returnCalls, 0);
+    } finally {
+      await op.close();
+    }
+    await x.restart();
+    await x.tick();
+    x.advance(30000);
+    await x.tick(2);
+    assert.equal(x.runs.read(key).phase, paid ? "returned" : "cancelled");
+    assert.equal(x.f.cancels, Number(!paid));
+    assert.equal(x.f.returns, Number(paid));
+  }
+});
+
+async function rejectedReturn(x: ReturnType<typeof setup>) {
+  x.f.rejectReturns = 1;
+  const key = await dispatchSettlement(x);
+  await x.tick(2);
+  const row = x.runs.read(key);
+  assert.equal(row.phase, "returning");
+  assert.ok(row.returnHash);
+  assert.ok(row.reason);
+  return { key, old: row.returnHash, hash: row.paymentHash };
+}
+
+test("a rejected send with no hub session retires the invoice before a single replacement", async (t) => {
+  for (const status of ["Open", "Cancelled", "Expired"]) {
+    const x = setup(t);
+    x.f.missingThrows = status === "Open";
+    const { key, old } = await rejectedReturn(x);
+    x.bills.get(old).status = status;
+    x.advance(119999);
+    await x.tick();
+    assert.equal(x.f.retirements, 0);
+    assert.equal(x.f.returnCalls, 1);
+    x.advance(30000);
+    await x.tick();
+    assert.equal(x.runs.read(key).phase, "returnDue");
+    assert.equal(x.f.retirements, Number(status === "Open"));
+    assert.notEqual(x.bills.get(old).status, "Open");
+    await x.restart();
+    x.f.lostReturn = true;
+    await Promise.all([x.runs.tick(), x.runs.tick()]);
+    assert.notEqual(x.runs.read(key).returnHash, old);
+    assert.equal(x.f.returnCalls, 2);
+    await x.restart();
+    await x.tick(3);
+    assert.equal(x.runs.read(key).phase, "returned");
+    assert.equal(x.f.returns, 1);
+    assert.deepEqual((await x.runs.health()).spendable, { alice: 30, hub: 15 });
+    assert.equal((await x.runs.health()).today.settledOrReserved, 1);
+  }
+});
+
+test("a second missing session cannot cause a third send, even across restarts", async (t) => {
+  const x = setup(t);
+  const { key } = await rejectedReturn(x);
+  x.f.rejectReturns = 2;
+  for (let i = 0; i < 5; i++) {
+    x.advance(180000);
+    await x.restart();
+    await x.tick(3);
+  }
+  assert.equal(x.f.returnCalls, 2);
+  assert.equal(x.f.returns, 0);
+  assert.equal(x.runs.read(key).phase, "returning");
+  assert.ok((await x.runs.health()).paused);
+});
+
+test("a session, paid invoice or restored balances preclude a replacement return", async (t) => {
+  for (const evidence of [
+    "session",
+    "paid",
+    "restored",
+    "receipt",
+    "received",
+  ]) {
+    const x = setup(t);
+    const { old, key } = await rejectedReturn(x);
+    if (evidence === "session")
+      x.sessions.set(old, { status: "Inflight", payment_hash: old });
+    if (evidence === "paid") x.bills.get(old).status = "Paid";
+    if (evidence === "received") x.bills.get(old).status = "Received";
+    if (evidence === "restored") {
+      x.f.alice++;
+      x.f.hub--;
+    }
+    if (evidence === "receipt")
+      x.sessions.get(x.runs.read(key).paymentHash).payment_preimage = "";
+    x.advance(140000);
+    await x.tick();
+    if (evidence === "session") x.sessions.delete(old);
+    if (["paid", "received"].includes(evidence))
+      x.bills.get(old).status = "Open";
+    await x.restart();
+    for (let i = 0; i < 4; i++) {
+      x.advance(35000);
+      await x.tick();
+    }
+    assert.equal(x.f.returnCalls, 1, evidence);
+    assert.equal(x.f.returns, 0);
+    assert.equal(
+      x.runs.read(key).phase,
+      evidence === "restored" ? "returned" : "returning",
+    );
+  }
+});
+
+test("old return is checked again after restart and a prior session blocks the replacement", async (t) => {
+  const x = setup(t);
+  const { key, old } = await rejectedReturn(x);
+  x.advance(130000);
+  await x.tick();
+  assert.equal(x.runs.read(key).phase, "returnDue");
+  x.sessions.set(old, { status: "Inflight", payment_hash: old });
+  await x.restart();
+  await x.tick();
+  x.sessions.delete(old);
+  await x.restart();
+  await x.tick();
+  assert.equal(x.f.returnCalls, 1);
+  assert.ok((await x.runs.health()).paused);
+});
+
+test("ambiguous RPC errors and unrelated missing-session hashes cannot authorize a new send", async (t) => {
+  const x = setup(t);
+  const { hash } = await rejectedReturn(x);
+  for (const message of [
+    "not found",
+    "RPC offline",
+    "InvalidParameter: Payment session not found: Hash256(" + hash + ")",
+  ]) {
+    x.f.returnLookupError = message;
+    x.advance(160000);
+    await x.tick();
+    assert.ok((await x.runs.health()).paused);
+    assert.equal(x.f.retirements, 0);
+    assert.equal(x.f.returnCalls, 1);
+  }
+});
+
+test("offline review retires a definitively unsent return without sending funds", async (t) => {
+  const x = setup(t);
+  const { key, hash } = await rejectedReturn(x);
+  x.f.missingThrows = true;
+  await x.runs.close();
+  const op = x.operator();
+  try {
+    await assert.rejects(op.resolve(hash), /unconfirmed/);
+    x.advance(120000);
+    assert.equal(await op.resolve(hash), "returnDue");
+    assert.equal(x.f.retirements, 1);
+    assert.equal(x.f.returnCalls, 1);
+  } finally {
+    await op.close();
+  }
+  await x.restart();
+  await x.tick();
+  x.advance(30000);
+  await x.tick(3);
+  assert.equal(x.runs.read(key).phase, "returned");
+  assert.equal(x.f.returns, 1);
+});
+
+test("polling is bounded per individual address and independent of prefix start quotas", async (t) => {
+  const { x, send, server } = await httpFixture(t);
+  const addr = (n: number) => ({ "X-Real-IP": [192, 0, 2, n].join(".") });
+  const start = (n: number) => send("/api/run", "POST", "{}", addr(n));
+  const health = (n: number) => send("/api/health", "GET", "", addr(n));
+  try {
+    const res = await start(1);
+    assert.equal(res.status, 201);
+    await x.tick(2);
+    const auth = { Authorization: "Bearer " + JSON.parse(res.body).key };
+    for (let i = 0; i < 30; i++) {
+      const replies = await Promise.all(
+        Array.from({ length: 10 }, (_, k) =>
+          i % 2
+            ? health(k + 1)
+            : send("/api/run", "GET", "", { ...addr(k + 1), ...auth }),
+        ),
+      );
+      assert.ok(replies.every((reply) => reply.status === 200));
+      if (i < 29) x.advance(2000);
+    }
+    // Each client has used 30 of 900 read requests in this fixed minute.
+    for (let i = 0; i < 87; i++) {
+      const burst = await Promise.all(
+        Array.from({ length: 10 }, () => health(1)),
+      );
+      assert.ok(burst.every((reply) => reply.status === 200));
+    }
+    assert.equal((await health(1)).status, 429);
+    assert.equal((await health(2)).status, 200);
+    assert.equal(
+      (await send("/api/run/check-in", "POST", "{}", { ...auth, ...addr(1) }))
+        .status,
+      200,
+    );
+    await x.tick(3);
+    assert.equal((await x.runs.health()).today.runs, 1);
+    x.advance(2000);
+    assert.equal((await health(1)).status, 200);
+    for (const n of [2, 3]) {
+      const run = await start(n);
+      assert.equal(run.status, 201);
+      await x.tick(2);
+      x.runs.decide(JSON.parse(run.body).key, "check-in");
+      await x.tick(3);
+    }
+    assert.equal((await start(200)).status, 429);
+    assert.equal((await x.runs.health()).today.runs, 3);
+    assert.equal((await x.runs.health()).limits.perDay, 40);
+  } finally {
+    server.close();
+    await server.drained;
+  }
+});
+
+test("competing offline recovery claims dispatch a single cancellation", async (t) => {
+  const x = setup(t);
+  x.f.rejectSettle = true;
+  const key = await dispatchSettlement(x);
+  const hash = x.runs.read(key).paymentHash;
+  x.advance(120000);
+  await x.tick();
+  await x.runs.close();
+  x.advance(120000);
+  const first = x.operator(),
+    second = x.operator();
+  try {
+    const results = await Promise.allSettled([
+      first.resolve(hash),
+      second.resolve(hash),
+    ]);
+    assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+    assert.equal(first.read(key).phase, "cancelled");
+    assert.equal(x.f.cancelCalls, 1);
+    assert.equal(x.f.settles, 1);
+  } finally {
+    await first.close();
+    await second.close();
+  }
+});
+
+test("an upgrade retains the old return hash and starts a new wait before replacing a missing session", async (t) => {
+  const x = setup(t);
+  const { key, old } = await rejectedReturn(x);
+  await x.runs.close();
+  const db = new DatabaseSync(x.dir + "/live.sqlite");
+  try {
+    for (const name of ["cancelAt", "sentAt", "retireAt", "priorHash", "seen"])
+      db.exec("ALTER TABLE runs DROP COLUMN " + name);
+  } finally {
+    db.close();
+  }
+  x.advance(600000);
+  await x.restart();
+  await x.tick();
+  assert.equal(x.runs.read(key).returnHash, old);
+  assert.equal(x.f.retirements, 0);
+  await x.restart();
+  x.advance(120000);
+  for (let i = 0; i < 3; i++) {
+    await x.tick();
+    x.advance(30000);
+  }
+  assert.equal(x.runs.read(key).phase, "returned");
+  assert.equal(x.f.returns, 1);
+  assert.deepEqual((await x.runs.health()).today, {
+    runs: 1,
+    settledOrReserved: 1,
+  });
+});
+
+test("restored liquidity while a replacement is queued prevents further dispatch", async (t) => {
+  const x = setup(t);
+  const { key } = await rejectedReturn(x);
+  x.advance(120000);
+  await x.tick();
+  assert.equal(x.runs.read(key).phase, "returnDue");
+  x.f.alice++;
+  x.f.hub--;
+  await x.restart();
+  await x.tick();
+  x.f.alice--;
+  x.f.hub++;
+  await x.restart();
+  await x.tick();
+  assert.equal(x.f.returnCalls, 1);
+  assert.ok((await x.runs.health()).paused);
 });

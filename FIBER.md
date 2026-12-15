@@ -26,7 +26,7 @@ The hub paid Alice 1 CKB as the stand-in fund at zero fee.
 | Demo payer | [send_payment](engine.ts#L1137) locks the deposit · [get_payment](engine.ts#L745) checks fee and receipt |
 | Hub | [parse_invoice](engine.ts#L574) and [get_payment](engine.ts#L600) check a separately paid beneficiary invoice |
 | Both | [list_channels](engine.ts#L1365) checks TLCs and expiry, plus [hub liquidity](engine.ts#L895) |
-| All | [node_info](fiber.ts#L43) verifies chain and version · [list_peers](tests/walkthrough.ts#L37) checks connectivity |
+| All | [node_info](fiber.ts#L54) verifies chain and version · [list_peers](tests/walkthrough.ts#L37) checks connectivity |
 
 [Direct testnet xUDT](docs/UDT_E2E.md) uses the same hold lifecycle and a separate channel.
 

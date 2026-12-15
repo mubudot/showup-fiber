@@ -23,7 +23,12 @@ async function main() {
   const { dir } = liveConfig();
   const runs = new PublicRuns(dir, rpc, Date.now, true);
   try {
-    console.log(hash, await runs.resolve(hash));
+    const outcome = await runs.resolve(hash);
+    console.log(hash, outcome);
+    if (outcome === "returnDue")
+      console.log(
+        "Restart the service to verify and dispatch the pending return.",
+      );
   } finally {
     await runs.close();
   }

@@ -7,6 +7,7 @@ import {
   hex,
   testnet,
   MissingInvoice,
+  missingSession,
   type Rpc,
   type NodeName,
 } from "../fiber.ts";
@@ -15,6 +16,7 @@ import { invoiceAsset } from "../assets.ts";
 
 const hour = 3600000;
 const day = 24 * hour;
+const recoveryWait = 120000;
 const hashPattern = /^0x[0-9a-f]{64}$/;
 export const limits = Object.freeze({
   amount: 1,
@@ -64,6 +66,11 @@ type Row = {
   decision: string | null;
   attempt: number | null;
   returnHash: string | null;
+  cancelAt: number | null;
+  sentAt: number | null;
+  retireAt: number | null;
+  priorHash: string | null;
+  seen: number;
   returnAt: number | null;
   pause: string | null;
   beforeAlice: number;
@@ -168,18 +175,75 @@ export class PublicRuns {
     expect(this.key.length === 32);
     this.db = new DatabaseSync(file);
     // An offline review must not apply service boot recovery to any row.
-    if (operator) return;
-    this.db
-      .exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=2000;
+    this.db.exec("PRAGMA synchronous=FULL; PRAGMA busy_timeout=2000;");
+    if (!operator)
+      this.db.exec(`PRAGMA journal_mode=WAL;
       CREATE TABLE IF NOT EXISTS runs(
         id TEXT PRIMARY KEY, hash TEXT UNIQUE NOT NULL, sealed BLOB, client TEXT NOT NULL,
         phase TEXT NOT NULL, created INTEGER NOT NULL, deadline INTEGER NOT NULL,
         actionAt INTEGER, decision TEXT, attempt INTEGER, returnHash TEXT UNIQUE, returnAt INTEGER, pause TEXT,
         beforeAlice INTEGER NOT NULL, beforeHub INTEGER NOT NULL, channel TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);
       CREATE UNIQUE INDEX IF NOT EXISTS single_active ON runs(done) WHERE done=0;
-      CREATE TABLE IF NOT EXISTS audit(hash TEXT, time INTEGER, action TEXT);
-      UPDATE runs SET phase='cancelling',decision='restart',sealed=NULL
-        WHERE done=0 AND phase IN ('starting','paying','held','closing');`);
+      CREATE TABLE IF NOT EXISTS audit(hash TEXT, time INTEGER, action TEXT);`);
+    // Additive and restartable, including when opening a pre-upgrade paused run.
+    const columns = new Set(
+      this.db
+        .prepare("PRAGMA table_info(runs)")
+        .all()
+        .map((c) => c.name),
+    );
+    for (const definition of [
+      "cancelAt INTEGER",
+      "sentAt INTEGER",
+      "retireAt INTEGER",
+      "priorHash TEXT",
+      "seen INTEGER NOT NULL DEFAULT 0",
+    ])
+      if (!columns.has(definition.split(" ")[0]))
+        this.db.exec("ALTER TABLE runs ADD COLUMN " + definition);
+    if (operator) {
+      // Keep operator audit and terminal transition in one autocommit statement.
+      this.db.function("review_time", () => this.now());
+      this.db
+        .exec(`CREATE TEMP TRIGGER operator_finish AFTER UPDATE OF done ON runs
+        WHEN OLD.done=0 AND NEW.done=1 BEGIN
+        INSERT INTO audit VALUES(NEW.hash,review_time(),'operator resolved ' || NEW.phase);
+        INSERT INTO audit VALUES(NEW.hash,review_time(),NEW.phase);
+        END;`);
+      return;
+    }
+    const r = this.active();
+    if (r && ["starting", "paying", "held", "closing"].includes(r.phase))
+      this.cancel(r, "restart");
+  }
+  // Claim a transition from exactly the state inspected before awaiting RPC.
+  // Every dispatch is downstream of a durable, single-row compare-and-swap.
+  private change(r: Row, fields: Partial<Row & { done: number }>) {
+    const assignments = Object.keys(fields)
+      .map((k) => k + "=?")
+      .join(",");
+    const result = this.db
+      .prepare(
+        `UPDATE runs SET ${assignments}
+      WHERE id=? AND done=0 AND phase=? AND attempt IS ? AND pause IS ?
+        AND returnHash IS ? AND priorHash IS ? AND sentAt IS ? AND seen=?
+        AND cancelAt IS ? AND retireAt IS ?`,
+      )
+      .run(
+        ...Object.values(fields),
+        r.id,
+        r.phase,
+        r.attempt,
+        r.pause,
+        r.returnHash,
+        r.priorHash,
+        r.sentAt,
+        r.seen,
+        r.cancelAt,
+        r.retireAt,
+      );
+    expect(result.changes === 1);
+    Object.assign(r, fields);
   }
   private active() {
     return this.db.prepare("SELECT * FROM runs WHERE done=0").get() as
@@ -216,23 +280,26 @@ export class PublicRuns {
       .run(r.hash, this.now(), action);
   }
   private pause(r: Row, reason: string) {
-    if (
-      !this.db
-        .prepare("UPDATE runs SET pause=? WHERE id=? AND pause IS NULL")
-        .run(reason, r.id).changes
-    )
-      return;
+    if (r.pause) return;
+    this.change(r, { pause: reason });
     this.reviewAt = this.now() + 30000;
     this.log(r, reason);
   }
   private finish(r: Row, phase: "cancelled" | "refunded" | "returned") {
-    this.db
-      .prepare(
-        "UPDATE runs SET phase=?,done=1,sealed=NULL,pause=NULL WHERE id=?",
-      )
-      .run(phase, r.id);
+    if (phase === "returned" && r.returnHash && (this.operator || !r.seen))
+      this.log(r, "reconciled without payment receipt " + r.returnHash);
+    this.change(r, {
+      phase,
+      done: 1,
+      sealed: null,
+      pause: null,
+      // An operator repair or an unsent invoice is not a payment receipt.
+      ...((this.operator || !r.seen) && phase === "returned"
+        ? { returnHash: null }
+        : {}),
+    });
     this.reviewAt = 0;
-    this.log(r, phase);
+    if (!this.operator) this.log(r, phase);
     this.cached = undefined;
   }
   private async snapshot(hash?: string): Promise<Snapshot> {
@@ -302,7 +369,14 @@ export class PublicRuns {
     s.channel = x.channel_id;
     s.alice = al - ao;
     s.hub = hl - ho;
-    s.idle = !ao && !ho && !ai && !hi;
+    s.idle =
+      !ao &&
+      !ho &&
+      !ai &&
+      !hi &&
+      [x, y].every(
+        (c) => Array.isArray(c.pending_tlcs) && c.pending_tlcs.length === 0,
+      );
     s.held =
       !!hash &&
       ao === ckb &&
@@ -444,7 +518,7 @@ export class PublicRuns {
     const result = this.db
       .prepare(
         `UPDATE runs SET phase=?,decision=?,actionAt=?,sealed=CASE WHEN ? THEN sealed ELSE NULL END
-      WHERE id=? AND phase='held' AND deadline>? AND pause IS NULL`,
+      WHERE id=? AND done=0 AND phase='held' AND deadline>? AND pause IS NULL`,
       )
       .run(
         close ? "closing" : "cancelling",
@@ -454,7 +528,7 @@ export class PublicRuns {
         digest(key),
         now + (close ? 25000 : 0),
       );
-    if (!result.changes)
+    if (result.changes !== 1)
       throw new Refusal("Hold unavailable or decision already made.");
     return this.read(key);
   }
@@ -486,21 +560,17 @@ export class PublicRuns {
   private async send(
     from: "alice" | "hub",
     bill: { hash: string; invoice: string },
+    returning?: Row,
   ) {
     const reply = await this.rpc(from, "send_payment", {
       invoice: bill.invoice,
       ...payment,
     });
+    if (returning) this.change(returning, { seen: 1 });
     expect(reply.payment_hash === bill.hash && reply.status !== "Failed");
   }
   private cancel(r: Row, why: string) {
-    this.db
-      .prepare(
-        "UPDATE runs SET phase='cancelling',sealed=NULL,decision=? WHERE id=?",
-      )
-      .run(why, r.id);
-    r.decision = why;
-    r.phase = "cancelling";
+    this.change(r, { phase: "cancelling", sealed: null, decision: why });
   }
   tick(): Promise<void> {
     return (this.current ??= this.step()
@@ -526,7 +596,8 @@ export class PublicRuns {
       // An unresolved return keeps the lane occupied. Back off when paused.
       if (r.pause && this.now() < this.reviewAt) return;
       if (r.pause) this.reviewAt = this.now() + 30000;
-      return this.rebalance(r);
+      await this.rebalance(r);
+      return;
     }
     if (
       this.now() >= r.deadline &&
@@ -543,7 +614,7 @@ export class PublicRuns {
         return;
       }
       // Commit each dispatch before yielding to RPC. Never retry a send.
-      this.db.prepare("UPDATE runs SET phase='paying' WHERE id=?").run(r.id);
+      this.change(r, { phase: "paying" });
       await this.send("alice", bill);
       return;
     }
@@ -552,41 +623,17 @@ export class PublicRuns {
         return { status: "Missing" };
       throw err;
     });
+    if (r.phase === "settling") {
+      await this.observeSettlement(r, result);
+      return;
+    }
     const status = result.status;
     if (status === "Paid") {
-      if (!r.attempt) {
-        this.pause(r, "Unexpected payment. Operator review required.");
-        return;
-      }
-      this.db
-        .prepare(
-          "UPDATE runs SET phase='returnDue',sealed=NULL,returnAt=? WHERE id=?",
-        )
-        .run(this.now(), r.id);
-      this.log(r, "settled");
+      this.pause(r, "Unexpected payment. Operator review required.");
       return;
     }
     if (["Cancelled", "Expired", "Missing"].includes(status)) {
-      const p = await this.rpc("alice", "get_payment", key);
-      if (
-        (p.status === "Unknown" ||
-          (p.status === "Failed" && p.payment_hash === r.hash)) &&
-        this.restored(r, await this.snapshot())
-      ) {
-        this.finish(
-          r,
-          r.decision === "check-in" && p.status === "Failed"
-            ? "refunded"
-            : "cancelled",
-        );
-      } else if (this.now() >= r.deadline)
-        this.pause(r, "Cancellation pending. Operator review required.");
-      return;
-    }
-    // A settlement may have succeeded even if the RPC reply was lost.
-    if (r.phase === "settling") {
-      if (this.now() >= r.deadline)
-        this.pause(r, "Settlement pending. Waiting for confirmation.");
+      await this.confirmCancellation(r);
       return;
     }
     if (r.phase === "cancelling" || this.now() >= r.deadline) {
@@ -606,9 +653,31 @@ export class PublicRuns {
     }
     if (status !== "Received" || r.phase === "held") return;
     if (r.phase === "closing" && this.now() < r.actionAt!) return;
+    if (!(await this.matchingHold(r, result))) return;
+    const now = this.now();
+    if (now >= r.deadline) {
+      this.cancel(r, "timeout");
+      return;
+    }
+    if (r.phase === "paying") {
+      this.change(r, { phase: "held" });
+      this.cached = undefined;
+    } else if (r.phase === "closing") {
+      if (this.usage(now).settledOrReserved >= limits.settledPerDay) {
+        this.cancel(r, "limit");
+        return;
+      }
+      const payment_preimage = unseal(this.key, r.hash, r.sealed!);
+      this.change(r, { phase: "settling", sealed: null, attempt: now });
+      this.log(r, "settle dispatched");
+      await this.rpc("hub", "settle_invoice", { ...key, payment_preimage });
+    }
+  }
+  private async matchingHold(r: Row, bill: any) {
+    if (bill.status !== "Received") return false;
     const [s, p] = await Promise.all([
       this.snapshot(r.hash),
-      this.rpc("alice", "get_payment", key),
+      this.rpc("alice", "get_payment", { payment_hash: r.hash }),
     ]);
     if (
       !s.held ||
@@ -618,30 +687,63 @@ export class PublicRuns {
       p.status !== "Inflight" ||
       p.payment_hash !== r.hash
     )
-      return;
-    verifiedInvoice(result.invoice, r.hash, s.hubKey);
-    const now = this.now();
-    if (now >= r.deadline) {
-      this.cancel(r, "timeout");
-      return;
+      return false;
+    verifiedInvoice(bill.invoice, r.hash, s.hubKey);
+    return true;
+  }
+  private async confirmCancellation(r: Row) {
+    const p = await this.rpc("alice", "get_payment", { payment_hash: r.hash });
+    if (
+      ((p.status === "Unknown" && !r.attempt) ||
+        (p.status === "Failed" && p.payment_hash === r.hash)) &&
+      this.restored(r, await this.snapshot())
+    ) {
+      const phase =
+        r.decision === "check-in" && p.status === "Failed"
+          ? "refunded"
+          : "cancelled";
+      this.finish(r, phase);
+      return phase;
     }
-    if (r.phase === "paying") {
-      this.db.prepare("UPDATE runs SET phase='held' WHERE id=?").run(r.id);
-      this.cached = undefined;
-    } else if (r.phase === "closing") {
-      if (this.usage(now).settledOrReserved >= limits.settledPerDay) {
-        this.cancel(r, "limit");
-        return;
-      }
-      const payment_preimage = unseal(this.key, r.hash, r.sealed!);
-      this.db
-        .prepare(
-          "UPDATE runs SET phase='settling',sealed=NULL,attempt=? WHERE id=?",
-        )
-        .run(now, r.id);
-      this.log(r, "settle dispatched");
-      await this.rpc("hub", "settle_invoice", { ...key, payment_preimage });
+    if (this.now() >= r.deadline)
+      this.pause(r, "Cancellation pending. Operator review required.");
+  }
+  private async observeSettlement(r: Row, bill: any) {
+    expect(r.attempt !== null && !r.returnHash);
+    const key = { payment_hash: r.hash };
+    if (
+      this.now() >= r.deadline + recoveryWait &&
+      r.cancelAt === null &&
+      (await this.matchingHold(r, bill))
+    ) {
+      // Keep settling across restart. Never enter the ordinary cancel loop.
+      this.change(r, { cancelAt: this.now() });
+      this.log(
+        r,
+        this.operator
+          ? "operator settlement cancel claimed"
+          : "settlement cancel claimed",
+      );
+      await this.rpc("hub", "cancel_invoice", key).catch(() => {});
+      // A late settle can win. Ignore even a successful cancellation reply.
+      bill = await this.rpc("hub", "get_invoice", key);
     }
+    if (bill.status === "Paid") {
+      const s = await this.snapshot();
+      if (!s.ready || s.channel !== r.channel) return;
+      verifiedInvoice(bill.invoice, r.hash, s.hubKey);
+      this.change(r, {
+        phase: "returnDue",
+        sealed: null,
+        returnAt: this.now(),
+      });
+      this.log(r, "settled");
+      return "returnDue";
+    }
+    if (["Cancelled", "Expired"].includes(bill.status))
+      return this.confirmCancellation(r);
+    if (this.now() >= r.deadline)
+      this.pause(r, "Settlement pending. Waiting for confirmation.");
   }
   private restored(r: Row, s: Snapshot) {
     return (
@@ -652,11 +754,96 @@ export class PublicRuns {
       s.hub === r.beforeHub
     );
   }
+  private due(r: Row, s: Snapshot) {
+    return (
+      s.ready &&
+      s.idle &&
+      s.channel === r.channel &&
+      s.alice === r.beforeAlice - ckb &&
+      s.hub === r.beforeHub + ckb
+    );
+  }
+  private async paymentSession(hash: string) {
+    // The adapter maps fnn's missing-session error to Unknown. A transport
+    // failure or a generic RPC rejection must never authorize a replacement.
+    try {
+      return await this.rpc("hub", "get_payment", { payment_hash: hash });
+    } catch (error) {
+      if (error instanceof Error && missingSession(error.message, hash))
+        return { status: "Unknown" };
+      throw error;
+    }
+  }
+  private async retired(r: Row, hash: string, payee: string) {
+    const bill = await this.rpc("alice", "get_invoice", { payment_hash: hash });
+    verifiedInvoice(bill.invoice, hash, payee);
+    if (bill.status === "Open") return false;
+    if (
+      ["Cancelled", "Expired"].includes(bill.status) &&
+      (await this.paymentSession(hash)).status === "Unknown"
+    )
+      return true;
+    if (!r.seen) this.change(r, { seen: 1 });
+    return false;
+  }
+  private async recoverMissing(r: Row) {
+    const hash = r.returnHash!;
+    if (r.seen) return;
+    const ref = { payment_hash: hash };
+    const bill = await this.rpc("alice", "get_invoice", ref);
+    if (!["Open", "Cancelled", "Expired"].includes(bill.status)) {
+      this.change(r, { seen: 1 });
+      return;
+    }
+    if (r.sentAt === null) {
+      // Older rows have no dispatch timestamp. Start a full observation window.
+      this.change(r, { sentAt: this.now() });
+      return;
+    }
+    if (this.now() < r.sentAt + recoveryWait) return;
+    const payer = await this.rpc("alice", "get_payment", {
+      payment_hash: r.hash,
+    });
+    if (!completed(payer, r.hash)) return;
+    const s = await this.snapshot();
+    const restored = this.restored(r, s);
+    if (!restored && !this.due(r, s)) return;
+    verifiedInvoice(bill.invoice, hash, s.aliceKey);
+    if (bill.status === "Open" && r.retireAt === null) {
+      this.change(r, { retireAt: this.now() });
+      this.log(r, "retire unsent return " + hash);
+      await this.rpc("alice", "cancel_invoice", ref).catch(() => {});
+    }
+    // Prove the old invoice can no longer be paid, even after a lost reply.
+    if (!(await this.retired(r, hash, s.aliceKey))) return;
+    const current = await this.snapshot();
+    if (restored && this.restored(r, current)) {
+      this.log(r, "balance restored outside the unsent return");
+      this.finish(r, "returned");
+      return "returned";
+    }
+    if (restored || this.restored(r, current)) {
+      this.change(r, { seen: 1 });
+      return;
+    }
+    if (!this.due(r, current) || r.priorHash) return;
+    // One replacement at most. Only the worker can dispatch it.
+    this.change(r, {
+      phase: "returnDue",
+      priorHash: hash,
+      returnHash: null,
+      sentAt: null,
+      retireAt: null,
+    });
+    this.log(r, "unsent return retired " + hash);
+    return "returnDue";
+  }
   private async rebalance(r: Row) {
     if (this.now() - r.returnAt! >= 60000)
       this.pause(r, "Return unconfirmed. Operator review required.");
     if (r.phase === "returnDue") {
       expect(r.returnHash === null);
+      if (r.seen) return;
       const p = await this.rpc("alice", "get_payment", {
         payment_hash: r.hash,
       });
@@ -666,105 +853,108 @@ export class PublicRuns {
       }
       if (!completed(p, r.hash)) return;
       const s = await this.snapshot();
-      if (
-        !s.ready ||
-        !s.idle ||
-        s.channel !== r.channel ||
-        s.alice !== r.beforeAlice - ckb ||
-        s.hub !== r.beforeHub + ckb
-      )
-        return;
-      // An invalid payee or asset needs manual review even after RPC recovery.
       if (r.pause === unsafeInvoice) return;
+      if (r.priorHash && this.restored(r, s)) {
+        // Someone restored liquidity while the replacement was queued.
+        this.change(r, { seen: 1 });
+        return;
+      }
+      if (!this.due(r, s)) return;
       let bill;
       try {
         bill = await this.invoice("alice", s.aliceKey);
-        if (bill.hash === r.hash) throw new InvalidInvoice();
+        if (bill.hash === r.hash || bill.hash === r.priorHash)
+          throw new InvalidInvoice();
       } catch (error) {
         if (!(error instanceof InvalidInvoice)) throw error;
-        this.db
-          .prepare("UPDATE runs SET pause=? WHERE id=?")
-          .run(unsafeInvoice, r.id);
+        this.change(r, { pause: unsafeInvoice });
         this.log(r, unsafeInvoice);
         this.reviewAt = this.now() + 30000;
         return;
       }
-      // Autocommit this one-shot claim before yielding to send_payment.
-      const claim = this.db
-        .prepare(
-          `UPDATE runs SET phase='returning',returnHash=?
-          WHERE id=? AND done=0 AND phase='returnDue' AND returnHash IS NULL`,
-        )
-        .run(bill.hash, r.id);
-      expect(claim.changes === 1);
+      if (r.priorHash && !(await this.retired(r, r.priorHash, s.aliceKey)))
+        return;
+      if (r.priorHash) {
+        const latest = await this.snapshot();
+        if (this.restored(r, latest)) this.change(r, { seen: 1 });
+        if (!this.due(r, latest)) return;
+      }
+      this.change(r, {
+        phase: "returning",
+        returnHash: bill.hash,
+        sentAt: this.now(),
+      });
       this.log(r, "return dispatched");
-      await this.send("hub", bill);
+      await this.send("hub", bill, r);
       return;
     }
-    const key = { payment_hash: r.returnHash! };
-    const p = await this.rpc("hub", "get_payment", key);
+    const hash = r.returnHash!;
+    const p = await this.paymentSession(hash);
+    if (p.status === "Unknown") return this.recoverMissing(r);
+    if (!r.seen) this.change(r, { seen: 1 });
     if (p.status === "Failed") {
       this.pause(r, "Return failed. Operator review required.");
       return;
     }
-    if (!completed(p, r.returnHash!)) return;
-    const bill = await this.rpc("alice", "get_invoice", key);
+    if (!completed(p, hash)) return;
+    const bill = await this.rpc("alice", "get_invoice", { payment_hash: hash });
     const s = await this.snapshot();
     if (bill.status === "Paid" && this.restored(r, s)) {
-      verifiedInvoice(bill.invoice, r.returnHash!, s.aliceKey);
+      verifiedInvoice(bill.invoice, hash, s.aliceKey);
       this.finish(r, "returned");
     }
   }
-  // Offline reconciliation only. No invoice creation, dispatch or cancellation.
+  // Offline recovery may cancel an overdue hold or retire an unpaid invoice.
+  // A paid deposit or replacement always goes back to the worker for dispatch.
   async resolve(hash: string) {
     if (!this.operator || !hashPattern.test(hash))
       throw Error("Offline operator and full deposit hash required.");
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
-      const r = this.active();
-      if (!r?.pause || r.hash !== hash)
-        throw Error("No paused run matches this deposit hash.");
-      const key = { payment_hash: hash };
-      const bill = await this.rpc("hub", "get_invoice", key);
-      const paid = bill.status === "Paid";
-      if (
-        paid
-          ? !r.attempt || !["returnDue", "returning"].includes(r.phase)
-          : !["Cancelled", "Expired"].includes(bill.status) || r.returnHash
-      )
-        throw Error("Deposit outcome unresolved.");
-      const payer = await this.rpc("alice", "get_payment", key);
-      const failed = payer.status === "Failed" && payer.payment_hash === hash;
-      if (
-        !failed &&
-        !(paid ? completed(payer, hash) : payer.status === "Unknown")
-      )
-        throw Error("Payer status unresolved.");
-      if (r.returnHash) {
-        const ref = { payment_hash: r.returnHash };
-        const p = await this.rpc("hub", "get_payment", ref);
-        if (p.status === "Failed" && p.payment_hash === r.returnHash) {
-          const invoice = await this.rpc("alice", "get_invoice", ref);
-          if (!["Open", "Cancelled", "Expired"].includes(invoice.status))
-            throw Error("Return invoice unresolved.");
-        } else {
-          // A successful return is reconciled by the normal worker.
-          throw Error("Return not definitively failed. Resume observation.");
-        }
-      }
-      const s = await this.snapshot();
-      if (!this.restored(r, s))
-        throw Error("Original idle channel and exact balances required.");
-      verifiedInvoice(bill.invoice, hash, s.hubKey);
-      const phase = paid ? "returned" : "cancelled";
-      this.log(r, "operator resolved " + phase);
-      this.finish(r, phase);
-      this.db.exec("COMMIT");
+    const r = this.active();
+    if (!r?.pause || r.hash !== hash)
+      throw Error("No paused run matches this deposit hash.");
+    const key = { payment_hash: hash };
+    const bill = await this.rpc("hub", "get_invoice", key);
+    if (r.phase === "settling") {
+      const phase = await this.observeSettlement(r, bill);
+      if (!phase) throw Error("Deposit outcome unresolved.");
       return phase;
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
     }
+    const paid = bill.status === "Paid";
+    if (
+      paid
+        ? !r.attempt || !["returnDue", "returning"].includes(r.phase)
+        : !["Cancelled", "Expired"].includes(bill.status) || r.returnHash
+    )
+      throw Error("Deposit outcome unresolved.");
+    const payer = await this.rpc("alice", "get_payment", key);
+    const failed = payer.status === "Failed" && payer.payment_hash === hash;
+    if (
+      !failed &&
+      !(paid ? completed(payer, hash) : payer.status === "Unknown")
+    )
+      throw Error("Payer status unresolved.");
+    if (r.returnHash) {
+      const ref = { payment_hash: r.returnHash };
+      const p = await this.paymentSession(r.returnHash);
+      if (p.status === "Unknown") {
+        const phase = await this.recoverMissing(r);
+        if (phase) return phase;
+        throw Error("Unsent return unconfirmed. Resume observation.");
+      }
+      if (!r.seen) this.change(r, { seen: 1 });
+      if (p.status !== "Failed" || p.payment_hash !== r.returnHash)
+        throw Error("Return not definitively failed. Resume observation.");
+      const invoice = await this.rpc("alice", "get_invoice", ref);
+      if (!["Open", "Cancelled", "Expired"].includes(invoice.status))
+        throw Error("Return invoice unresolved.");
+    }
+    const s = await this.snapshot();
+    if (!this.restored(r, s))
+      throw Error("Original idle channel and exact balances required.");
+    verifiedInvoice(bill.invoice, hash, s.hubKey);
+    const phase = paid ? "returned" : "cancelled";
+    this.finish(r, phase);
+    return phase;
   }
   async close() {
     await this.current;

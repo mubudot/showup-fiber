@@ -1,5 +1,10 @@
 # Include in the http context. Render only the named placeholders.
-limit_req_zone $binary_remote_addr zone=showup_rate:1m rate=4r/s;
+limit_req_zone $binary_remote_addr zone=showup_rate:1m rate=15r/s;
+map $request_method $showup_write_key {
+    default "";
+    POST $binary_remote_addr;
+}
+limit_req_zone $showup_write_key zone=showup_write:1m rate=4r/s;
 server {
     server_tokens off;
     listen 443 ssl;
@@ -12,7 +17,8 @@ server {
     client_body_timeout 10s;
     limit_req_status 429;
     location ~ ^/(?:api/(?:health|run(?:/(?:check-in|no-show))?))?$ {
-        limit_req zone=showup_rate burst=12 nodelay;
+        limit_req zone=showup_rate burst=30 nodelay;
+        limit_req zone=showup_write burst=12 nodelay;
         proxy_pass http://${LOOPBACK}:4173;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
@@ -26,3 +32,18 @@ server {
     }
     location / { return 404; }
 }
+
+# Optional examples. Substitute names, certificate files and challenge root.
+# server {
+#     listen 80;
+#     server_name primary.example old.example;
+#     location ^~ /.well-known/acme-challenge/ { root /var/www/acme; }
+#     location / { return 308 https://primary.example$request_uri; }
+# }
+# server {
+#     listen 443 ssl;
+#     server_name old.example;
+#     ssl_certificate /etc/nginx/old.example.crt;
+#     ssl_certificate_key /etc/nginx/old.example.key;
+#     return 308 https://primary.example$request_uri;
+# }

@@ -5,7 +5,10 @@ import { httpsOrigin } from "./page.ts";
 
 function client(req: IncomingMessage) {
   // nginx overwrites X-Real-IP. Never trust a browser-supplied forwarding chain.
-  return clientPrefix(req.headers["x-real-ip"]);
+  const address = req.headers["x-real-ip"];
+  const prefix = clientPrefix(address);
+  // nginx sends a canonical address. Keep it in memory for this minute only.
+  return { address: address as string, prefix };
 }
 
 export function clientPrefix(value: unknown) {
@@ -61,17 +64,37 @@ const paths = new Set([
   "/api/run/check-in",
   "/api/run/no-show",
 ]);
+function minuteLimit(perClient: number, global: number) {
+  let bucket = -1,
+    hits = 0;
+  const clients = new Map<string, number>();
+  return (key: string, now: number) => {
+    const minute = Math.floor(now / 60000);
+    if (minute !== bucket) {
+      clients.clear();
+      bucket = minute;
+      hits = 0;
+    }
+    const count = (clients.get(key) ?? 0) + 1;
+    if (count > perClient || hits >= global)
+      throw new Refusal("Too many requests. Wait a minute.", 429);
+    // Only admitted requests add keys, so the global budget bounds the map.
+    clients.set(key, count);
+    hits++;
+  };
+}
+
 export function publicServer(
   runs: PublicRuns,
   backend: string,
   pages: string,
   html: string,
+  now = Date.now,
 ) {
   const allowed = new Set([httpsOrigin(backend), httpsOrigin(pages)]);
   const host = new URL(backend).host;
-  let bucket = -1,
-    hits = 0;
-  const clients = new Map<string, number>();
+  const poll = minuteLimit(900, 6000),
+    write = minuteLimit(180, 1200);
   const timer = setInterval(() => void runs.tick(), 1000);
   const server = createServer(
     { maxHeaderSize: 8192, headersTimeout: 10000, requestTimeout: 12000 },
@@ -106,17 +129,9 @@ export function publicServer(
           return;
         }
         if (!paths.has(path)) throw new Refusal("Unknown route.", 404);
-        const ip = client(req);
-        const minute = Math.floor(Date.now() / 60000);
-        if (bucket !== minute) {
-          clients.clear();
-          hits = 0;
-          bucket = minute;
-        }
-        const count = (clients.get(ip) ?? 0) + 1;
-        if (++hits > 1200 || count > 180)
-          throw new Refusal("Too many requests. Wait a minute.", 429);
-        clients.set(ip, count);
+        const { address, prefix } = client(req);
+        if (method === "GET" || method === "OPTIONS") poll(address, now());
+        else write(prefix, now());
         if (method === "OPTIONS" && origin) {
           res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
           res.setHeader(
@@ -138,7 +153,7 @@ export function publicServer(
             if (req.headers.authorization)
               throw new Refusal("Unexpected credentials.", 400);
             res.statusCode = 201;
-            res.end(JSON.stringify(await runs.start(ip)));
+            res.end(JSON.stringify(await runs.start(prefix)));
             return;
           }
         }

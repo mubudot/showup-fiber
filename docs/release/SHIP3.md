@@ -1,16 +1,16 @@
 # ShowUp on Cloudflare Pages · 15 December 2026
 
-[Production](https://showup-fiber.pages.dev/) · [Deployment 3a80c9cd](https://3a80c9cd.showup-fiber.pages.dev/) · [Verify a ledger](https://showup-fiber.pages.dev/#verify)
+[Production](https://showup-fiber.pages.dev/) · [Live testnet backend](https://showup-fiber.duckdns.org) · [Verify a ledger](https://showup-fiber.pages.dev/#verify)
 
-The production parity check returned 940,571 bytes, SHA-256 `48c483ae7adb4adbbfc9708e169afb0db42110d64ac5a7c6617ab9bce5d03494`. `npm run release:check` exited 0 with **in sync**. The HTTP 200 response matched the local disk build and all seven [manifest](current.json) markers for the verifier, report, time zone and simulated tUSD. Only the scanned `index.html` went to the existing `showup-fiber` project on `main`. That release ran all payments in the browser simulator.
+The Pages build with the optional **Live testnet run** button is deployed. The production parity check returned 951,156 bytes, SHA-256 `f2d9412abeafd96cb30187d829dae26147e680c2c3a8f56d86c1de92e6c70b5a`. With the API origin exported, `npm run release:check` reported **in sync**. HTTP 200, the full digest and all seven [manifest](current.json) markers matched. This read-only check covers the Pages file. It does not contact the payment service.
 
-The [previous deployment](https://4f019cb5.showup-fiber.pages.dev/) remains available for rollback. Its 940,367-byte build had SHA-256 `960d36672c41e0d7acc46e1b9c61dc61433adc1f570421481fe21eaa1c03f2b1`.
+The [previous deployment](https://3a80c9cd.showup-fiber.pages.dev/) served 940,571 bytes, SHA-256 `48c483ae7adb4adbbfc9708e169afb0db42110d64ac5a7c6617ab9bce5d03494`. The [earlier build](https://4f019cb5.showup-fiber.pages.dev/) served 940,367 bytes.
 
 ## Pages build with optional live testnet run
 
 [Pages](https://showup-fiber.pages.dev/) opens in simulation. **Live testnet run** opens a separate panel that calls [the public backend](https://showup-fiber.duckdns.org). The operator runs the payer and hub and controls settlement. No guest wallet is connected. Deposits in the panel use testnet CKB only. The tUSD demo stays simulated. Replay includes a recorded direct testnet tUSD run.
 
-This candidate was built and scanned locally. Publication and production parity are pending. The manifest above still describes the previous deployment. With Node 24, locked dependencies and Chrome installed, check the default offline build first.
+With Node 24, locked dependencies and Chrome installed, check the default offline build first.
 
 ```sh
 unset SHOWUP_API_ORIGIN
@@ -21,9 +21,10 @@ npm run browser:disk
 export SHOWUP_API_ORIGIN=https://showup-fiber.duckdns.org
 npm run build:disk
 npm run scan:disk
+npm run release:check
 ```
 
-The live-enabled `dist/showup.html` was 951,156 bytes, SHA-256 `f2d9412abeafd96cb30187d829dae26147e680c2c3a8f56d86c1de92e6c70b5a`. Only the configured origin is allowed by `connect-src`. The simulation needs no live connection. For the offline file or backend bundle, unset `SHOWUP_API_ORIGIN` and rebuild.
+Only the configured origin is allowed by `connect-src`. The simulation needs no live connection. For the offline file or backend bundle, unset `SHOWUP_API_ORIGIN` and rebuild.
 
 ## Previous production checks
 
@@ -44,4 +45,4 @@ wrangler pages deploy dist/pages --project-name showup-fiber --branch main &&
 npm run release:check
 ```
 
-Require `in sync` and check the public verifier and report at both widths. Record production evidence here, replace stale hosted-version notices, rerun the docs tests and retain the previous deployment for rollback. Publishing the repository is a separate decision.
+Require `in sync` and check the public verifier and report at both widths. Record production evidence here, replace stale hosted-version notices, rerun the docs tests and retain the previous deployment for rollback.
