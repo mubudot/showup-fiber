@@ -2,6 +2,8 @@
 
 ## Verified
 
+- Pending backend upgrade · 200 live starts per UTC day across the site. The separate 20-settlement limit, network quotas and read limits are unchanged. [Upgrade and liquidity](FIXES25.md#daily-live-run-cap)
+
 - [Pages](https://showup-fiber.pages.dev/) is deployed with the optional **Live testnet run** panel connected to [the public backend](https://showup-fiber.duckdns.org). The [production check](docs/release/SHIP3.md) matched all 951,156 bytes and seven release markers.
 - The operator reported a paused check-in on backend `ba1aac3`. The local fix passed isolated restart tests with retained `RemoveAckConfirmed` records. Live recovery still needs verification after upgrade.
 - The [live service](deploy/README.md) uses operator-run nodes, no guest wallet and operator-controlled settlement. The network quotas, delayed return recovery and audited offline resolution passed isolated tests. Pages tUSD deposits stay simulated.

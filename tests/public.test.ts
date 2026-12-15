@@ -346,15 +346,25 @@ test("public mode rejects wrong network, low reserve, unavailable channel and in
   assert.equal(x.f.sends, 0);
 });
 
-test("rolling IP quota, UTC global quota and settlement quota survive reboot", async (t) => {
+test("200 starts per UTC day, run 201 refused and settlement and network caps survive reboot", async (t) => {
   const x = setup(t);
   for (let i = 0; i < 3; i++) await x.finish("one");
   await x.restart();
   await assert.rejects(x.runs.start("one"), /per hour/);
   x.advance(3600000);
   await x.finish("one");
-  for (let i = 4; i < 40; i++) await x.finish(String(i));
-  await assert.rejects(x.runs.start("other"), /Daily/);
+  for (let i = 4; i < 200; i++) await x.finish(String(i));
+  await x.restart();
+  const full = await x.runs.health();
+  assert.equal(full.limits.perDay, 200);
+  assert.deepEqual(full.today, { runs: 200, settledOrReserved: 0 });
+  assert.equal(full.reason, "Daily limit reached.");
+  await assert.rejects(x.runs.start("other"), {
+    status: 429,
+    message: /Daily limit reached/,
+  });
+  assert.equal((await x.runs.health()).today.runs, 200);
+  assert.equal(x.f.sends, 200);
   x.advance(86400000);
   for (let i = 0; i < 20; i++) await x.finish(String(i), true);
   await x.restart();
@@ -1195,7 +1205,11 @@ test("polling is bounded per individual address and independent of prefix start 
     }
     assert.equal((await start(200)).status, 429);
     assert.equal((await x.runs.health()).today.runs, 3);
-    assert.equal((await x.runs.health()).limits.perDay, 40);
+    const limits = JSON.parse((await health(2)).body).limits;
+    assert.equal(limits.perDay, 200);
+    assert.equal(limits.perHour, 3);
+    assert.equal(limits.perClientDay, 6);
+    assert.equal(limits.settledPerDay, 20);
   } finally {
     server.close();
     await server.drained;

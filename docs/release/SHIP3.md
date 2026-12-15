@@ -4,6 +4,8 @@
 
 **Pending deployment.** The hosted page predates the local UI update. The [staged candidate](current.json) uses an outlined replay link and a white background for live payment hashes. It is 951,646 bytes, SHA-256 `bd292e55d3fab6f35db022483a363765d9e5de00cb94855d36d9c5878a79e7da`.
 
+The [backend update](../../FIXES25.md#daily-live-run-cap) raises the daily site limit to 200 starts. The separate stop at 20 settlement attempts per UTC day remains. The panel reads the installed limit from `/api/health`. Staging Pages alone does not change it.
+
 The Pages build with the optional **Live testnet run** button is deployed. The last production parity check returned 951,156 bytes, SHA-256 `f2d9412abeafd96cb30187d829dae26147e680c2c3a8f56d86c1de92e6c70b5a`. With the API origin exported, `npm run release:check` reported **in sync**. HTTP 200, the full digest and all seven feature markers matched the previous build. This read-only check covers the Pages file. It does not contact the payment service.
 
 The [previous deployment](https://3a80c9cd.showup-fiber.pages.dev/) served 940,571 bytes, SHA-256 `48c483ae7adb4adbbfc9708e169afb0db42110d64ac5a7c6617ab9bce5d03494`. The [earlier build](https://4f019cb5.showup-fiber.pages.dev/) served 940,367 bytes.

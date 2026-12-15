@@ -121,6 +121,7 @@ try {
     }
     await live.click();
     const dialog = page.locator("#live-run");
+    await dialog.getByText(/of 200 daily runs used/).waitFor();
     await dialog.locator('[data-act="start"]').click();
     await dialog
       .getByText(/separate from the simulated dashboard and ledger/)

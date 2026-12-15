@@ -81,7 +81,7 @@ The output is `dist/showup.html`. The [deployed Pages build](../docs/release/SHI
 
 These instructions cover **backend `cec1e10` and later** with the matching nginx template. Verify the installed `REVISION` before using this procedure. Pages can run independently of a backend upgrade.
 
-One direct run at a time. Each IPv4 /24 or IPv6 /64 shares three starts per rolling hour and six per rolling 24 hours. The global limits are 40 starts and 20 settlement attempts per UTC day. Each action requires the run capability and permits one decision.
+One direct run at a time. Each IPv4 /24 or IPv6 /64 shares three starts per rolling hour and six per rolling 24 hours. With the [daily cap update](../FIXES25.md#daily-live-run-cap), 200 starts or 20 settlement attempts across the site stop new runs until UTC midnight. Check the installed values in `/api/health`. Each action requires the run capability and permits one decision.
 
 | Independent app budget per fixed minute | Per client | Global |
 | --- | ---: | ---: |

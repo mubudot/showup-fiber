@@ -25,7 +25,7 @@ export const limits = Object.freeze({
   concurrent: 1,
   perHour: 3,
   perClientDay: 6,
-  perDay: 40,
+  perDay: 200,
   settledPerDay: 20,
   timeoutSeconds: 120,
   noShowSeconds: 15,
