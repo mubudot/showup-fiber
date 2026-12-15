@@ -561,13 +561,13 @@
     "role.My ticket": "\u6211\u7684\u95E8\u7968",
     "status.Locked": "\u5DF2\u9501\u5B9A",
     "status.Refunded": "\u5DF2\u9000\u56DE",
-    "status.Forfeited": "\u5DF2\u6CA1\u6536",
+    "status.Forfeited": "\u5DF2\u6263\u9664",
     doorHeading: "\u6309\u6635\u79F0\u7B7E\u5230",
     doorIntro: "\u70B9\u51FB\u5609\u5BBE\u5373\u53EF\u53D6\u6D88\u62BC\u91D1\u51BB\u7ED3\u3002\u4FDD\u7559 Bob \u4E0D\u7B7E\u5230\u4EE5\u4F53\u9A8C\u7F3A\u5E2D\u7ED3\u7B97\u3002",
     doorEmpty: "\u6CA1\u6709\u5F85\u7B7E\u5230\u7684\u5DF2\u9501\u5B9A\u5E2D\u4F4D\u3002",
     checkIn: "\u7B7E\u5230",
     rsvpEnded: "\u62A5\u540D\u5DF2\u622A\u6B62",
-    rsvpLockedIntro: "\u9501\u5B9A 1 CKB \u786E\u8BA4\u5E2D\u4F4D\uFF1B\u82E5\u7F3A\u5E2D\u672A\u7B7E\u5230\uFF0C\u67A2\u7EBD\u5C06\u6CA1\u6536\u62BC\u91D1\u3002",
+    rsvpLockedIntro: "\u9501\u5B9A 1 CKB \u786E\u8BA4\u5E2D\u4F4D\uFF1B\u82E5\u7F3A\u5E2D\u672A\u7B7E\u5230\uFF0C\u67A2\u7EBD\u5C06\u6263\u9664\u62BC\u91D1\u3002",
     rsvpFreeTag: "{name} \xB7 \u514D\u8D39\u62A5\u540D",
     lockBtn: "\u9501\u5B9A 1 CKB",
     rsvpHeading: "\u9884\u7559\u5E2D\u4F4D",
@@ -603,7 +603,7 @@
     eventStandard: "Fiber \u5F00\u53D1\u8005\u4E4B\u591C",
     totalHeld: "\u51BB\u7ED3\u4E2D",
     totalReleased: "\u5DF2\u9000\u56DE",
-    totalForfeited: "\u5DF2\u6CA1\u6536",
+    totalForfeited: "\u5DF2\u6263\u9664",
     ledgerHeading: "\u516C\u5F00\u8D26\u672C",
     ledgerIntro: "\u5BF9\u6A21\u62DF\u652F\u4ED8\u751F\u6210\u771F\u5B9E\u7684 v3 \u7B7E\u540D\u3002\u6BCF\u6B21\u5237\u65B0\u9875\u9762\u90FD\u4F1A\u751F\u6210\u5168\u65B0\u7684\u7B7E\u540D\u5BC6\u94A5\u3002",
     verifyBtn: "\u9A8C\u8BC1\u8D26\u672C\u7B7E\u540D",
@@ -611,8 +611,8 @@
     checkedNote: "{name} \xB7 \u5DF2\u901A\u8FC7 cancel_invoice \u9000\u56DE 1 CKB",
     aliasTaken: "\u8BF7\u6362\u4E00\u4E2A\u4E0D\u540C\u7684\u6635\u79F0\u3002",
     verifySuccess: "\u7B7E\u540D\u6709\u6548 \xB7 \u5E8F\u53F7 {seq} \xB7 {count}{payout}",
-    receiptSingular: "{n} \u4EFD\u6CA1\u6536\u6536\u636E",
-    receiptPlural: "{n} \u4EFD\u6CA1\u6536\u6536\u636E",
+    receiptSingular: "{n} \u4EFD\u6263\u9664\u6536\u636E",
+    receiptPlural: "{n} \u4EFD\u6263\u9664\u6536\u636E",
     payoutVerifiedSuffix: " \xB7 \u62E8\u4ED8\u539F\u50CF\u5DF2\u9A8C\u8BC1",
     commitmentLabel: "\u68C0\u67E5\u70B9\u627F\u8BFA\u503C",
     verifyUnavailable: "\u65E0\u6CD5\u5B8C\u6210\u9A8C\u8BC1\uFF0C\u8BF7\u4F7F\u7528\u652F\u6301 Web Crypto Ed25519 \u7684\u6D4F\u89C8\u5668\u3002"
@@ -624,6 +624,13 @@
     if (lower === "en" || lower.startsWith("en-")) return "en";
     return null;
   }
+  function tourStore() {
+    try {
+      return globalThis.localStorage ?? null;
+    } catch {
+      return null;
+    }
+  }
   function resolveTourLang() {
     if (typeof location !== "undefined") {
       const fromUrl = normalizeLang(
@@ -631,12 +638,10 @@
       );
       if (fromUrl) return fromUrl;
     }
-    if (typeof localStorage !== "undefined") {
-      try {
-        const stored = normalizeLang(localStorage.getItem("showup.lang"));
-        if (stored) return stored;
-      } catch {
-      }
+    try {
+      const stored = normalizeLang(tourStore()?.getItem("showup.lang"));
+      if (stored) return stored;
+    } catch {
     }
     if (typeof navigator !== "undefined") {
       const list = navigator.languages?.length ? navigator.languages : navigator.language ? [navigator.language] : [];
@@ -874,8 +879,22 @@
           if (next && next !== lang) {
             lang = next;
             try {
-              localStorage.setItem("showup.lang", next);
+              tourStore()?.setItem("showup.lang", next);
             } catch {
+            }
+            if (typeof location !== "undefined" && typeof history !== "undefined") {
+              try {
+                const url = new URL(location.href);
+                if (url.searchParams.has("lang")) {
+                  url.searchParams.set("lang", next);
+                  history.replaceState(
+                    history.state,
+                    "",
+                    url.pathname + url.search + url.hash
+                  );
+                }
+              } catch {
+              }
             }
             render();
           }

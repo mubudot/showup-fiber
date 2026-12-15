@@ -107,13 +107,13 @@ export const tourZh: Record<TourKey, string> = {
   "role.My ticket": "我的门票",
   "status.Locked": "已锁定",
   "status.Refunded": "已退回",
-  "status.Forfeited": "已没收",
+  "status.Forfeited": "已扣除",
   doorHeading: "按昵称签到",
   doorIntro: "点击嘉宾即可取消押金冻结。保留 Bob 不签到以体验缺席结算。",
   doorEmpty: "没有待签到的已锁定席位。",
   checkIn: "签到",
   rsvpEnded: "报名已截止",
-  rsvpLockedIntro: "锁定 1 CKB 确认席位；若缺席未签到，枢纽将没收押金。",
+  rsvpLockedIntro: "锁定 1 CKB 确认席位；若缺席未签到，枢纽将扣除押金。",
   rsvpFreeTag: "{name} · 免费报名",
   lockBtn: "锁定 1 CKB",
   rsvpHeading: "预留席位",
@@ -150,7 +150,7 @@ export const tourZh: Record<TourKey, string> = {
   eventStandard: "Fiber 开发者之夜",
   totalHeld: "冻结中",
   totalReleased: "已退回",
-  totalForfeited: "已没收",
+  totalForfeited: "已扣除",
   ledgerHeading: "公开账本",
   ledgerIntro:
     "对模拟支付生成真实的 v3 签名。每次刷新页面都会生成全新的签名密钥。",
@@ -159,8 +159,8 @@ export const tourZh: Record<TourKey, string> = {
   checkedNote: "{name} · 已通过 cancel_invoice 退回 1 CKB",
   aliasTaken: "请换一个不同的昵称。",
   verifySuccess: "签名有效 · 序号 {seq} · {count}{payout}",
-  receiptSingular: "{n} 份没收收据",
-  receiptPlural: "{n} 份没收收据",
+  receiptSingular: "{n} 份扣除收据",
+  receiptPlural: "{n} 份扣除收据",
   payoutVerifiedSuffix: " · 拨付原像已验证",
   commitmentLabel: "检查点承诺值",
   verifyUnavailable: "无法完成验证，请使用支持 Web Crypto Ed25519 的浏览器。",
@@ -186,6 +186,14 @@ function normalizeLang(value: string | null | undefined): Lang | null {
   return null;
 }
 
+function tourStore(): Storage | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function resolveTourLang(): Lang {
   if (typeof location !== "undefined") {
     const fromUrl = normalizeLang(
@@ -193,12 +201,10 @@ function resolveTourLang(): Lang {
     );
     if (fromUrl) return fromUrl;
   }
-  if (typeof localStorage !== "undefined") {
-    try {
-      const stored = normalizeLang(localStorage.getItem("showup.lang"));
-      if (stored) return stored;
-    } catch {}
-  }
+  try {
+    const stored = normalizeLang(tourStore()?.getItem("showup.lang"));
+    if (stored) return stored;
+  } catch {}
   if (typeof navigator !== "undefined") {
     const list = navigator.languages?.length
       ? navigator.languages
@@ -517,8 +523,24 @@ function runTour() {
         if (next && next !== lang) {
           lang = next;
           try {
-            localStorage.setItem("showup.lang", next);
+            tourStore()?.setItem("showup.lang", next);
           } catch {}
+          if (
+            typeof location !== "undefined" &&
+            typeof history !== "undefined"
+          ) {
+            try {
+              const url = new URL(location.href);
+              if (url.searchParams.has("lang")) {
+                url.searchParams.set("lang", next);
+                history.replaceState(
+                  history.state,
+                  "",
+                  url.pathname + url.search + url.hash,
+                );
+              }
+            } catch {}
+          }
           render();
         }
         return;

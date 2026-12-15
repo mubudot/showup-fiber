@@ -74,7 +74,7 @@
         "由运营方节点在测试网真实划转 CKB。你无需连接钱包，也不会收到资金。本次运行与模拟控制台及账本完全独立。",
       depositLabel: "押金",
       depositAmount: "1 CKB",
-      depositNote: "直连通道 · 零手续费上限",
+      depositNote: "直连通道 · 手续费上限为 0",
       actStart: "锁定 1 测试网 CKB",
       actCheckIn: "签到 · 退回押金",
       actNoShow: "缺席 · 结算押金",
@@ -87,11 +87,11 @@
       activeRun: "当前已有运行进行中，请稍后再试。",
       ready: "已就绪 · 今日已用 {runs} / {perDay} 次。",
       readyBasic: "已就绪。",
-      readyPerNetwork: "每个网络每小时最多 {perHour}，24 小时最多 {perClientDay}。",
+      readyPerNetwork: "同一 IP 网段每小时最多 {perHour}，24 小时最多 {perClientDay}。",
       oneRun: "1 次",
       manyRuns: "{n} 次",
-      errPerHour: "当前网络每小时最多运行 {count}，请稍后再试。",
-      errPerDay: "当前网络 24 小时内最多运行 {count}，请稍后再试。",
+      errPerHour: "你所在的 IP 网段每小时最多运行 {count}，请稍后再试。",
+      errPerDay: "你所在的 IP 网段 24 小时内最多运行 {count}，请稍后再试。",
       errRunSingular: "1 次",
       errRunPlural: "{n} 次",
       secondsLeft: " 剩余 {s} 秒",
@@ -134,9 +134,9 @@
     "Another live run is active. Try again shortly.":
       "当前已有另一场实时测试网运行进行中，请稍后再试。",
     "Six runs per network in 24 hours. Try again later.":
-      "当前网络 24 小时内最多运行 6 次，请稍后再试。",
+      "你所在的 IP 网段 24 小时内最多运行 6 次，请稍后再试。",
     "Three runs per hour per network. Try again later.":
-      "当前网络每小时最多运行 3 次，请稍后再试。",
+      "你所在的 IP 网段每小时最多运行 3 次，请稍后再试。",
     "Daily limit reached. Try after midnight UTC.":
       "今日全站运行次数已达上限，请于 UTC 零点后再试。",
     "Another run is starting.": "另一场运行正在启动中，请稍候。",

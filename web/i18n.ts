@@ -11,7 +11,7 @@ export const LANG_EVENT = "showup-lang-change";
  *   no-show            -> 缺席
  *   settle / settlement-> 结算
  *   release / refund   -> 退回
- *   forfeit            -> 没收
+ *   forfeit            -> 扣除
  *   ledger             -> 账本
  *   Live testnet run   -> 实时测试网运行
  *   Testnet replay     -> 测试网回放
@@ -867,7 +867,7 @@ export const zh: Record<DictKey, string> = {
   "status.Refunding": "退回中",
   "status.Settling": "结算中",
   "status.Refunded": "已退回",
-  "status.Forfeited": "已没收",
+  "status.Forfeited": "已扣除",
   "status.Withdrawn": "已退出",
   "status.Expired": "已过期",
   "pill.Registered": "已登记意向",
@@ -880,7 +880,7 @@ export const zh: Record<DictKey, string> = {
   "release.Other": "其他退回",
   "money.Held": "冻结中",
   "money.Released": "已退回",
-  "money.Forfeited": "已没收",
+  "money.Forfeited": "已扣除",
   "money.Pending": "处理中",
 
   // 局限性说明弹窗
@@ -966,7 +966,7 @@ export const zh: Record<DictKey, string> = {
   "quorum.progressLabel": "已确认席位占最低成团人数进度",
   "quorum.progressText": "已确认 {seats} 人 · 需 {quorum} 人",
   "quorum.missedBody":
-    "所有冻结押金均会取消，不会没收。请在门票和钱包中查看退回状态。",
+    "所有冻结押金均会取消，不会扣除。请在门票和钱包中查看退回状态。",
   "quorum.pendingBody":
     "仅计入活动开始前经监听服务确认的冻结押金，请尽早支付。若未达最低人数，活动将关闭并自动发起取消。",
   "quorum.deciding": "正在核验成团状态…",
@@ -1013,7 +1013,7 @@ export const zh: Record<DictKey, string> = {
   "ledger.sigValid": "✓ 签名有效 · {network}",
   "ledger.pinnedSigner": "已验证固定签名方 · SHA-256 {fp}…",
   "ledger.unconfirmedSigner": "未固定签名方 · SHA-256 {fp}…",
-  "ledger.receiptsVerified": "没收收据已验 · {receipts}/{forfeits} 笔",
+  "ledger.receiptsVerified": "扣除收据已验 · {receipts}/{forfeits} 笔",
   "ledger.payoutVerified": "✓ 手动拨付原像已验证",
   "ledger.noPayout": "– 尚未登记拨付",
   "ledger.commitmentCalculated": "✓ 已计算承诺值 · 请在下方独立核对",
@@ -1021,7 +1021,7 @@ export const zh: Record<DictKey, string> = {
   "ledger.differs": "当前账本与已验证快照不一致，请刷新后重新验证。",
   "ledger.findHash": "查找你的支付哈希",
   "ledger.findHashPlaceholder": "至少 6 位十六进制（可含 0x）",
-  "ledger.counts": "共 {total} 笔账单 · {released} 笔退回 · {forfeited} 笔没收",
+  "ledger.counts": "共 {total} 笔账单 · {released} 笔退回 · 扣除 {forfeited} 笔",
   "ledger.noMatch": "未找到匹配的支付哈希。",
   "ledger.noInvoices": "暂无账单记录。",
   "ledger.checkedIn": "已签到",
@@ -1031,7 +1031,7 @@ export const zh: Record<DictKey, string> = {
   "ledger.failPinnedDiffers": "与固定的签名公钥不一致",
   "ledger.failPayoutInvalid": "拨付证明无效",
   "ledger.failPayoutDiffers": "拨付信息与页面展示记录不一致",
-  "ledger.failReceiptInvalid": "没收收据无效",
+  "ledger.failReceiptInvalid": "扣除收据无效",
   "ledger.failCheckSignature": "请检查活动 ID、签名公钥与签名内容",
   "liquidity.unavailable": "枢纽流动性 · 暂不可用",
   "liquidity.inbound": "枢纽流动性 · 约 {inbound} {asset} 入站容量",
@@ -1053,7 +1053,7 @@ export const zh: Record<DictKey, string> = {
 
   // 链上锚定行
   "anchor.directRun": "直连实测 · 私有快照",
-  "anchor.publicMock": "独立公开示例 · docs/story/anchored.json",
+  "anchor.publicMock": "独立公开模拟示例 · docs/story/anchored.json",
   "anchor.anchored": "序号 2 已锚定至 CKB 测试网 · 区块 {block}",
   "anchor.unanchored": "当前会话尚未上链锚定。",
 
@@ -1062,7 +1062,7 @@ export const zh: Record<DictKey, string> = {
   "terms.withdrawBefore": "在 {when} 前主动退出同样全额退回。",
   "terms.tusdSimulated": "仅模拟 tUSD，无实时 UDT 或法币价值。",
   "terms.tusdTestnet": "测试网 xUDT，无法币价值。",
-  "terms.missCheckinBefore": "若缺席未签到，活动关闭时枢纽将没收押金并归入 ",
+  "terms.missCheckinBefore": "若缺席未签到，活动关闭时枢纽将扣除押金并归入 ",
   "terms.missCheckinAfter": "，随后手动拨付。",
   "terms.channelExpiry": "你的通道显示到期时间为 {when}。",
   "terms.keepOnline":
@@ -1148,11 +1148,11 @@ export const zh: Record<DictKey, string> = {
   "pass.noteSettling": "活动已关闭，正在等待结算。",
   "pass.noteRefunded":
     "枢纽已取消押金冻结。你的钱包可能会将该笔支付标记为 Failed，这是正常现象。",
-  "pass.noteForfeited": "枢纽已没收你的押金，归入「{fund}」。",
+  "pass.noteForfeited": "押金已扣除，归入「{fund}」。",
   "pass.noteExpired": "此预约已过期，请在钱包中检查通道资金是否已释放。",
   "pass.noteWithdrawn": "你已退出本次报名。",
   "pass.outcomeReleased": "已退回 {deposit} {asset}",
-  "pass.outcomeForfeited": "已没收 {deposit} {asset}",
+  "pass.outcomeForfeited": "已扣除 {deposit} {asset}",
   "pass.routingFee": "路由费 {fee}",
   "pass.refundedIn": "{ms} ms 内退回 · 枢纽已确认",
   "pass.spendableChange": "{wallet} 可用余额 · {before} → {after}",
@@ -1216,7 +1216,7 @@ export const zh: Record<DictKey, string> = {
   "dash.quorumReleases": " · 未成团退回 {quorum}",
   "dash.outcomes": "结算结果",
   "dash.outcomesSummary":
-    "没收 {forfeited} · 未付退出 {withdrawn} · 过期 {expired} · 处理中 {pending}",
+    "扣除 {forfeited} · 未付退出 {withdrawn} · 过期 {expired} · 处理中 {pending}",
   "dash.fiberActivity": "Fiber 调用记录",
   "dash.activityHint": "重启以来的近期调用 · 按时间倒序",
   "dash.activityEmpty": "等待门票请求。",
@@ -1241,7 +1241,7 @@ export const zh: Record<DictKey, string> = {
   "dash.noShowSingular": "{count} 人缺席",
   "dash.noShowPlural": "{count} 人缺席",
   "dash.forfeitBreakdown":
-    "{noShows} × {deposit} {asset} · 没收笔付款方手续费 {fees}",
+    "{noShows} × {deposit} {asset} · 被扣押金的付款手续费 {fees}",
   "dash.feesUnknown": "未知（外部钱包或尚未确认）",
   "dash.payManually": "请手动向基金完成打款。",
   "dash.beneficiaryInvoice": "已支付的收款方账单",
@@ -1260,7 +1260,7 @@ export const zh: Record<DictKey, string> = {
   "dash.closeEventDetail":
     "结束签到并将 {locked} 笔未签到冻结押金结算至「{fund}」。此操作不可撤销。",
   "dash.statusCancelled": "已取消",
-  "dash.statusClosedCutoff": "超期关闭 · 不再没收押金",
+  "dash.statusClosedCutoff": "超期关闭 · 不再扣除押金",
   "dash.statusClosed": "已关闭",
   "camera.unavailable": "摄像头不可用，请在下方按昵称查找签到。",
   "camera.ariaLabel": "门票扫码摄像头",
@@ -1337,14 +1337,14 @@ export const zh: Record<DictKey, string> = {
   "events.storageUnavailableList": "本地存储不可用，请另行保管控制台私密链接。",
   "events.empty": "打开任意活动控制台并选择「我的活动」即可保存链接。",
   "events.checkedInTotal": "累计签到 {n} 人",
-  "events.forfeitedTotal": " · 没收 {total} {asset}",
+  "events.forfeitedTotal": " · 扣除 {total} {asset}",
   "events.stateMinimumMissed": "未成团",
   "events.statePayoutPending": "待拨付",
   "events.stateClosed": "已关闭",
   "events.stateCloseDue": "待结算",
   "events.stateOpen": "进行中",
   "events.cardSummary":
-    "{count} / {capacity} 名额 · 冻结 {held} · 退回 {released} · 没收 {forfeited}（{asset}）",
+    "{count} / {capacity} 名额 · 冻结 {held} · 退回 {released} · 扣除 {forfeited}（{asset}）",
   "events.itemFallback": "活动 {n} · {state}",
   "events.unavailable": "暂不可用",
   "events.forget": "移除",
@@ -1365,7 +1365,7 @@ export const zh: Record<DictKey, string> = {
   "verify.check.Signer pin": "签名方公钥固定",
   "verify.check.Metadata": "元数据校验",
   "verify.check.Signature": "数字签名",
-  "verify.check.Receipts": "没收收据",
+  "verify.check.Receipts": "扣除收据",
   "verify.check.Arithmetic": "金额核算",
   "verify.check.Payout preimage": "拨付原像",
   "verify.check.History link": "历史链衔接",
@@ -1382,7 +1382,7 @@ export const zh: Record<DictKey, string> = {
   "verify.passMetaV3": "v3 · CKB",
   "verify.passSig": "Ed25519 有效",
   "verify.passReceipts": "已验证 {receipts}/{forfeits} 份收据证明",
-  "verify.passArithmetic": "拨付金额覆盖全部没收押金",
+  "verify.passArithmetic": "拨付金额覆盖全部已扣押金",
   "verify.passPayoutPreimage": "哈希匹配",
   "verify.passCheckpoints": "已连续校验 {n} 个检查点",
   "verify.summary": "{net} · 序号 {seq}{anchor}{missing}",
@@ -1408,7 +1408,7 @@ export const zh: Record<DictKey, string> = {
   "report.attendanceHeading": "到场与结算统计",
   "report.attendanceRate": "到场率 · {rate}",
   "report.ofInvoices": "（共 {total} 笔账单 · {checked} 人签到）",
-  "report.releasedForfeited": "退回 {refunded} 笔 · 没收 {forfeited} 笔",
+  "report.releasedForfeited": "退回 {refunded} 笔 · 扣除 {forfeited} 笔",
   "report.otherOutcomes":
     "过期 {expired} 笔 · 退出 {withdrawn} 笔 · 处理中 {pending} 笔",
   "report.interim": "当前为阶段性汇总，请待处理中的账单完成后重新打开报告。",
@@ -1416,8 +1416,8 @@ export const zh: Record<DictKey, string> = {
   "report.rowDeposit": "单人押金",
   "report.rowReleasedAll": "全部账单退回总额",
   "report.rowReturnedAttendees": "已签到嘉宾退回总额",
-  "report.rowForfeited": "没收至枢纽总额",
-  "report.rowPayerFees": "没收笔付款方手续费¹",
+  "report.rowForfeited": "扣除至枢纽总额",
+  "report.rowPayerFees": "被扣押金的付款手续费¹",
   "report.rowManualPayout": "手动拨付",
   "report.rowPayoutFee": "拨付手续费",
   "report.payoutRecorded": "已登记 · {amount}",
@@ -1427,7 +1427,7 @@ export const zh: Record<DictKey, string> = {
   "report.baseUnits": "{formatted} · {raw} 最小单位",
   "report.payoutHash": "拨付哈希 ",
   "report.checkpointHeading": "签名检查点 · v{version} · 序号 {seq}",
-  "report.checkpointSummary": "签名有效 · 已验证 {receipts}/{forfeited} 份没收收据",
+  "report.checkpointSummary": "签名有效 · 已验证 {receipts}/{forfeited} 份扣除收据",
   "report.checkpointPayout": " · 拨付原像已验证",
   "report.headSha": "快照头 SHA-256 ",
   "report.commitmentLabel": "showup:anchor:v1 承诺值 ",
@@ -1501,7 +1501,7 @@ export const zh: Record<DictKey, string> = {
   "replay.run.2.step.2.observed": "锁定耗时 1777 ms",
   "replay.run.2.step.2.detail":
     "Bob 经由 Bottle 路由支付，预留 1 CKB 押金及 0.001 CKB 路由费。",
-  "replay.run.2.step.3.title": "关闭时没收 Bob 押金",
+  "replay.run.2.step.3.title": "关闭时扣除 Bob 押金",
   "replay.run.2.step.3.observed": "余额结算耗时 1043 ms",
   "replay.run.2.step.3.detail":
     "可用余额无变化 · 枢纽 +1 CKB。Bob 支付成功，0.001 CKB 路由费在锁定时已预扣。",
@@ -1569,8 +1569,8 @@ export const backendZh: Record<string, string> = {
   "Payout already recorded.": "拨付记录已登记，请勿重复操作。",
   "Wait for all pending invoices.": "请等待所有处理中的账单完成后再操作。",
   "No payable forfeits or total out of range.":
-    "没有可拨付的没收押金，或总额超出范围。",
-  "Invoice must cover all forfeits.": "账单金额必须不少于全部没收押金总额。",
+    "没有可拨付的已扣押金，或总额超出范围。",
+  "Invoice must cover all forfeits.": "账单金额必须不少于全部已扣押金总额。",
   "Cannot use a ticket invoice.": "不能使用门票账单作为基金拨付账单。",
   "No matching successful hub payment.": "未找到匹配的枢纽成功付款记录。",
   "Invalid payout preimage.": "拨付原像无效。",
@@ -1628,7 +1628,7 @@ export const backendZh: Record<string, string> = {
   "Invalid signature or public key.": "签名或公钥格式无效。",
   "Invalid ledger row.": "账本行记录无效。",
   "Invalid timeline.": "时间线数据无效。",
-  "Invalid receipt.": "没收收据无效。",
+  "Invalid receipt.": "扣除收据无效。",
   "Invalid payout attestation.": "拨付证明无效。",
   "A v3 or v4 checkpoint is required.": "需要 v3 或 v4 版本的检查点快照。",
   "Event, version or signer changed.": "活动 ID、版本或签名方发生变更。",
@@ -1657,9 +1657,9 @@ export const backendZh: Record<string, string> = {
   "Another live run is active. Try again shortly.":
     "当前已有另一场实时测试网运行进行中，请稍后再试。",
   "Six runs per network in 24 hours. Try again later.":
-    "当前网络 24 小时内最多运行 6 次，请稍后再试。",
+    "你所在的 IP 网段 24 小时内最多运行 6 次，请稍后再试。",
   "Three runs per hour per network. Try again later.":
-    "当前网络每小时最多运行 3 次，请稍后再试。",
+    "你所在的 IP 网段每小时最多运行 3 次，请稍后再试。",
   "Daily limit reached. Try after midnight UTC.":
     "今日全站运行次数已达上限，请于 UTC 零点后再试。",
   "Another run is starting.": "另一场运行正在启动中，请稍候。",
@@ -1700,6 +1700,14 @@ export function normalizeLang(value: string | null | undefined): Lang | null {
   return null;
 }
 
+function store(): Storage | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function resolveLang(input?: {
   search?: string;
   storage?: string | null;
@@ -1714,9 +1722,9 @@ export function resolveLang(input?: {
     if (fromUrl) return fromUrl;
   }
   let stored = input?.storage;
-  if (stored === undefined && typeof localStorage !== "undefined") {
+  if (stored === undefined) {
     try {
-      stored = localStorage.getItem(STORAGE_KEY);
+      stored = store()?.getItem(STORAGE_KEY) ?? null;
     } catch {
       stored = null;
     }
@@ -1766,9 +1774,20 @@ export function applyDocumentLang(lang: Lang) {
 
 export function setLang(next: Lang) {
   currentLang = next;
-  if (typeof localStorage !== "undefined") {
+  try {
+    store()?.setItem(STORAGE_KEY, next);
+  } catch {}
+  if (typeof location !== "undefined" && typeof history !== "undefined") {
     try {
-      localStorage.setItem(STORAGE_KEY, next);
+      const url = new URL(location.href);
+      if (url.searchParams.has("lang")) {
+        url.searchParams.set("lang", next);
+        history.replaceState(
+          history.state,
+          "",
+          url.pathname + url.search + url.hash,
+        );
+      }
     } catch {}
   }
   applyDocumentLang(next);
@@ -1824,7 +1843,7 @@ export function translateBackendMessage(
   if (m) {
     const n = Number(m[1]);
     return lang === "zh"
-      ? `当前网络每小时最多运行 ${n} 次，请稍后再试。`
+      ? `你所在的 IP 网段每小时最多运行 ${n} 次，请稍后再试。`
       : `${n === 1 ? "1 run" : n + " runs"} per hour per network. Try again later.`;
   }
   m = message.match(
@@ -1833,7 +1852,7 @@ export function translateBackendMessage(
   if (m) {
     const n = Number(m[1]);
     return lang === "zh"
-      ? `当前网络 24 小时内最多运行 ${n} 次，请稍后再试。`
+      ? `你所在的 IP 网段 24 小时内最多运行 ${n} 次，请稍后再试。`
       : `${n === 1 ? "1 run" : n + " runs"} per network in 24 hours. Try again later.`;
   }
   if (lang === "en") return message;

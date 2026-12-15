@@ -1338,11 +1338,15 @@ main:has(.replay) {
   }
 }
 @media (max-width: 540px) {
-  .runs {
-    flex-wrap: wrap;
-  }
   .runs button {
     font-size: 13px;
+    padding: 7px;
+    flex: 1;
+  }
+  :lang(zh) .runs {
+    flex-wrap: wrap;
+  }
+  :lang(zh) .runs button {
     padding: 7px 10px;
     flex: 1 0 calc(50% - 6px);
   }
