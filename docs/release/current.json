@@ -1,6 +1,6 @@
 {
-  "bytes": 1002026,
-  "sha256": "203a3e0f875fca01730d2a2a386d85a8d1afa2ed721157381a5e8f07d40f40f0",
+  "bytes": 1002232,
+  "sha256": "4bae65167313dd98690ec398efbd500243d658f37b6427f2e9f7cb668b2d5d49",
   "features": [
     "Verify a ledger",
     "Load public mock example",
