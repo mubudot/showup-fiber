@@ -1,5 +1,9 @@
 # Browser check-in · live Fiber testnet
 
+For a public run, select **Live testnet run** on [Pages](https://showup-fiber.pages.dev/) or open [the live service](https://showup-fiber.duckdns.org). Choose **Hold 1 test CKB**, then **Check in** or **Miss event**. The operator runs both nodes and controls settlement. No guest wallet is connected. Copy payment hashes before closing the panel. The dashboard and tUSD flow stay simulated.
+
+## Recorded event check-in
+
 The [full event report](STORY.md) covers both guests, the manual payout and the signed ledger. The [12-second WebM](live.webm) and [GIF](live.gif) hold three stills from the first guest’s check-in on 2026-12-14 at 10:15 UTC. Chrome fed the rendered QR through a simulated camera. The RPCs and channel observations were live on fnn 0.10.1.
 
 | Direct 1 test CKB hold | Observed |

@@ -62,7 +62,20 @@ curl --fail "$BACKEND_ORIGIN/api/health"
 SHOWUP_API_ORIGIN="$BACKEND_ORIGIN" /opt/node/bin/node tests/public-e2e.ts
 ```
 
-The backend serves its own live-enabled page using the bundled simulation and `SHOWUP_ORIGIN`. The public API requires `SHOWUP_PUBLIC_LIVE=1`, `SHOWUP_PAGES_ORIGIN` and an absolute `SHOWUP_DATA`. Leave simulator and Fiber endpoint overrides unset. For a separate Pages candidate build from source with dependencies installed, set `SHOWUP_API_ORIGIN` to the backend origin for `npm run build:disk` and run `npm run scan:disk`. The backend package always takes the original simulation-only file. Publishing a candidate is a separate decision.
+## Pages and the public service
+
+[Pages](https://showup-fiber.pages.dev/) offers the simulation and an optional **Live testnet run** panel. It contacts [the live backend](https://showup-fiber.duckdns.org) only when opened. The backend uses `SHOWUP_ORIGIN=https://showup-fiber.duckdns.org` and `SHOWUP_PAGES_ORIGIN=https://showup-fiber.pages.dev`, with `SHOWUP_PUBLIC_LIVE=1` and an absolute `SHOWUP_DATA`. Leave simulator and Fiber endpoint overrides unset.
+
+For the Pages file, run these commands from a source checkout with dependencies installed.
+
+```sh
+SHOWUP_API_ORIGIN=https://showup-fiber.duckdns.org npm run build:disk
+npm run scan:disk
+```
+
+The output is `dist/showup.html`. See [release staging](../docs/release/SHIP3.md) before publication. For the backend bundle, unset `SHOWUP_API_ORIGIN` and build again. The server injects its origin into the default simulation at startup.
+
+**Optional redirect.** Keep a valid certificate for the former name. In a separate TLS server block with `server_name old.example;`, use `return 308 https://primary.example$request_uri;`. Replace both placeholders. Configure the client to call the primary origin directly because API requests reject redirects.
 
 ## Limits and recovery
 

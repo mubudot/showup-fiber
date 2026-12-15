@@ -61,13 +61,13 @@ The hub creates a hold invoice with the payment hash. Check-in cancels the hold.
 
 **Short**
 
-React gives guests, staff and hosts separate views. A Node.js service stores tickets in SQLite, watches Fiber RPCs and signs ledger snapshots. The browser demo runs the engine with simulated nodes.
+React gives guests, staff and hosts separate views. A Node.js service stores tickets in SQLite, watches Fiber RPCs and signs ledger snapshots. The dashboard simulates payments. A separate live panel uses operator-run testnet nodes.
 
 **Long**
 
 Private links separate the guest, staff and organiser roles. A TypeScript engine reconciles SQLite records with Fiber RPCs across restarts. It clears the settlement secret when it commits a release and records settlement dispatch before sending the preimage.
 
-The operator pays the fund separately. ShowUp reads the hub result and records the receipt. The [browser demo](https://showup-fiber.pages.dev/) runs the engine with in-memory SQLite and simulated payments.
+The operator pays the fund separately. ShowUp reads the hub result and records the receipt. [Pages](https://showup-fiber.pages.dev/) runs the simulated event in memory. Its optional **Live testnet run** panel calls [the testnet backend](https://showup-fiber.duckdns.org). The operator runs both nodes. No guest wallet is connected.
 
 ## Verified testnet evidence
 
@@ -77,7 +77,7 @@ In E2E.md, Bob’s no-show cost 1 test CKB plus a 0.001 CKB routing fee through 
 
 **Long**
 
-[Replay three testnet runs](https://showup-fiber.pages.dev/#replay) from 14 December 2026 on fnn 0.10.1.
+[Replay the three CKB runs](https://showup-fiber.pages.dev/#replay) from 14 December 2026 on fnn 0.10.1.
 
 - [Direct and routed payments](../../E2E.md) · Alice’s spendable balance returned to 498 CKB. Bob paid 1 CKB to the hub and 0.001 CKB in routing fees through Bottle.
 - [Door through payout](../STORY.md) · A simulated camera triggered a real testnet release. Both tickets used the same direct wallet. After the no-show settled, the operator paid Alice as the stand-in fund. Both balances returned to their starting values.
@@ -104,7 +104,7 @@ The A4 report shows attendance, attendee refunds, forfeits and payout. The signa
 
 **Short**
 
-Live payments use testnet CKB and direct tUSD. The operator controls preimages and pays the fund manually. Staff can refuse check-in. Queued scans must arrive before close. Hosted payments are simulated. We have no measured no-show reduction.
+Live payments use testnet CKB and direct tUSD. The operator controls preimages and pays the fund manually. Staff can refuse check-in. Queued scans must arrive before close. The live panel uses operator-run nodes. Pages tUSD deposits are simulated. We have no measured no-show reduction.
 
 **Long**
 
@@ -148,11 +148,11 @@ Codex helped implement the guided demo, report and anchor checks and revise the 
 
 **Short**
 
-Open https://showup-fiber.pages.dev/ and follow Go. Check Alice in, leave Bob unchecked, advance, close, record payout and verify the ledger. Payments are simulated. Reload to reset.
+Open https://showup-fiber.pages.dev/ and follow Go to simulate check-in, close, payout and verification. Choose Live testnet run for a separate 1 CKB hold on operator nodes, also available at https://showup-fiber.duckdns.org.
 
 **Long**
 
-Open [the simulation](https://showup-fiber.pages.dev/) and keep the same tab open.
+For the guided simulation, open [Pages](https://showup-fiber.pages.dev/) and keep the same tab open.
 
 1. **0–15 seconds** · Follow **Go** to check Alice in. Open her ticket to see 1 CKB released at zero fee. Leave Bob unchecked.
 2. **15–30 seconds** · In **Dashboard**, advance to event end and close. Bob forfeits 1 CKB and pays a 0.001 CKB routing fee.

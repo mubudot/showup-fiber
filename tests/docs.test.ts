@@ -96,6 +96,7 @@ test("judge path names setup, real evidence, simulation and limitations", () => 
     [...top.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1]),
     [
       "https://showup-fiber.pages.dev/",
+      "https://showup-fiber.duckdns.org",
       "https://youtu.be/jkd3JKXdEl0",
       "TESTING.md",
     ],
@@ -140,7 +141,28 @@ test("judge path names setup, real evidence, simulation and limitations", () => 
   assert.match(kit, /Comet.*checked in.*Nova/);
   assert.match(readme, /Bottle, a routing node/);
   assert.match(readme, /operator-run payer nodes/);
-  assert.match(readme, /## Hosted live testnet run/);
+  const hosted = readme.split("## Hosted live testnet run")[1].split("## ")[0];
+  assert.match(hosted, /Pages.*Live testnet run/);
+  const origin = "https://showup-fiber.duckdns.org";
+  assert.ok(hosted.includes(origin));
+  for (const file of [
+    "DEPLOY.md",
+    "deploy/README.md",
+    "FIBER.md",
+    "STATUS.md",
+    "TESTING.md",
+    "docs/LIVE.md",
+    "docs/OPERATIONS.md",
+    "docs/TESTER_KIT.md",
+    "docs/release/SUBMISSION.md",
+    "docs/release/SHIP3.md",
+  ])
+    assert.ok(readFileSync(file, "utf8").includes(origin), file);
+  assert.ok(
+    readFileSync("deploy/README.md", "utf8").includes(
+      `SHOWUP_API_ORIGIN=${origin} npm run build:disk`,
+    ),
+  );
   assert.equal(kit.split("## Feedback")[1].match(/^\d+\. /gm)?.length, 6);
 });
 

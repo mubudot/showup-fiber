@@ -4,7 +4,7 @@
 
 ## A · One-click demo
 
-[Open ShowUp](https://showup-fiber.pages.dev/) in a current browser. It starts on the workshop dashboard. Simulated wallets, in-memory SQLite and fresh signing material run in the tab. Reload to reset. No hosted node, payment API or live wallet access.
+[Open ShowUp](https://showup-fiber.pages.dev/) in a current browser. It starts on the workshop dashboard. Simulated wallets, in-memory SQLite and fresh signing material run in the tab. Reload to reset. This first release had no connected nodes. The current Pages build adds a separate **Live testnet run** panel connected to [the capped service](https://showup-fiber.duckdns.org).
 
 - Built with Node 24 and `npm run build:disk`. The first scan found a dependency contact address and an Emscripten virtual home directory. The build omits contact mailboxes while retaining attribution and relocates that virtual directory.
 - `npm run scan:disk` inspects the outer HTML, decompressed JS, CSS and notices, checks SQLite WASM and both fonts against the installed packages and scans printable binary strings. Checks cover email, IP literals, local paths, credential patterns, private links, invoices and unexpected 32-byte hex values. The public curve parameters and SQLite source ID were reviewed. Pattern checks cannot prove absence of all sensitive information.

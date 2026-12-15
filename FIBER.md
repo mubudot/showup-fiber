@@ -1,5 +1,9 @@
 # Fiber calls and CKB evidence
 
+Try **Live testnet run** on [Pages](https://showup-fiber.pages.dev/) or [the live service](https://showup-fiber.duckdns.org). Our Alice node holds 1 test CKB. Check-in releases it. After a no-show the hub settles and pays Alice back separately. No guest wallet is connected. The simulated dashboard and its tUSD deposits are independent of this run.
+
+The following measurements come from separate event tests.
+
 ### Guest cost per 1 CKB deposit
 
 | Outcome | Net deposit / fee | Evidence on fnn 0.10.1 |

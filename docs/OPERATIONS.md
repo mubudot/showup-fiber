@@ -6,7 +6,9 @@
 
 ## Try it in two minutes
 
-**Full disk sandbox.** With Node 24 and dependencies installed, run `npm run build:disk` once and open or copy `dist/showup.html`. The resulting file needs no server or installation. It bundles the React UI, the same Engine, SQLite in memory, the simulated RPCs, the local workshop fixtures and vendor notices. Use the role bar within one tab. Private links expire on reload. Use a current browser with WebAssembly, gzip DecompressionStream and Web Crypto Ed25519. The two disk versions send no network requests. No simulated invoice is payable on a real node.
+**Hosted demo.** [Pages](https://showup-fiber.pages.dev/) opens in simulation. **Live testnet run** opens a separate panel that calls [the live service](https://showup-fiber.duckdns.org). The operator runs the payer and hub and controls settlement. No guest wallet is connected. The live panel uses 1 test CKB. tUSD deposits on Pages stay simulated. See [limits and recovery](../deploy/README.md#limits-and-recovery).
+
+**Full disk sandbox.** Leave `SHOWUP_API_ORIGIN` unset. With Node 24 and dependencies installed, run `npm run build:disk` once and open or copy `dist/showup.html`. The resulting file needs no server or installation. It bundles the React UI, the same Engine, SQLite in memory, the simulated RPCs, the local workshop fixtures and vendor notices. Use the role bar within one tab. Private links expire on reload. Use a current browser with WebAssembly, gzip DecompressionStream and Web Crypto Ed25519. Both default offline builds work without network requests. No simulated invoice is payable on a real node.
 
 **No installation.** Save the [guided simulation](showup.html) and open it locally in a current browser. Use a browser that runs JavaScript on local files. Some phone file previews display only text. This small model supports one new alias, two seeded workshops, alias check-in, closing, simulated payout and downloadable v3 snapshots. It uses the shared verifier and a fresh Web Crypto Ed25519 signer. Reloading resets both events.
 
@@ -198,7 +200,7 @@ Hub liquidity estimates available inbound funds across ready channels for the ev
 - `npm run browser` uses installed Chrome, a simulated camera and a live 1 test CKB direct refund. Set SHOWUP_MOCK_FIBER=1 for an isolated browser run.
 - `npm run e2e` updates [E2E.md](../E2E.md) with real HTTP, channel and ledger checks. **Bob spends 1 test CKB plus fees.** Keep other channel balances stable. Bottle must be the only common router. The default identity check uses the tested Bottle fingerprint. Set BOTTLE_PUBKEY to pin another verified Bottle identity.
 - The watcher runs every 600 ms when idle. Run one process per database. Preserve the private data directory across restarts. SHOWUP_DATA defaults to `data`. Keep separate backups of the database and engine key. The engine refuses to replace a missing key.
-- Default mode is localhost only and assumes trusted users. See [the capped demo guide](../DEPLOY.md) before considering a hosted instance. [Current status](../STATUS.md) describes coverage and limitations.
+- Default mode is localhost only and assumes trusted users. Use the [public service runbook](../deploy/README.md) for capped runs. Keep the [full event server](../DEPLOY.md) private. [Current status](../STATUS.md) describes coverage and limitations.
 
 ## Compare a checkpoint with a CKB transaction file
 
@@ -208,7 +210,7 @@ An output must contain exactly `0x` followed by the 64 hex digits of the verifie
 
 ## Verify files in the full app
 
-Open [Verify a ledger](https://showup-fiber.pages.dev/#verify) or choose it in the full disk build. Supply a trusted public key before selecting one or more v3 CKB or simulated v4 tUSD snapshots of the same event. Both versions display a checkpoint commitment. For testnet v4 tUSD use the current local build or CLI. The hosted verifier accepts only the simulated v4 script. The archived CKB anchors are v3, and the CLI requires v3 for `--anchor`, `--anchor-record`, `--ckb-tx` and `--ckb-tx-file`. Files stay in the browser. The verifier orders them by sequence, checks consecutive links and compares the last commitment with the bundled public mock record. A dash means a check was skipped. A single file gives no history comparison. Try **Load public mock example**, then **Try changing the deposit +1**. The explorer link is optional and leaves the app.
+Open [Verify a ledger](https://showup-fiber.pages.dev/#verify) or choose it in the full disk build. Supply a trusted public key before selecting one or more v3 CKB or simulated v4 tUSD snapshots of the same event. Both versions display a checkpoint commitment. The current build and CLI also check recorded testnet v4 tUSD snapshots. This does not enable live tUSD deposits on Pages. The archived CKB anchors are v3, and the CLI requires v3 for `--anchor`, `--anchor-record`, `--ckb-tx` and `--ckb-tx-file`. Files stay in the browser. The verifier orders them by sequence, checks consecutive links and compares the last commitment with the bundled public mock record. A dash means a check was skipped. A single file gives no history comparison. Try **Load public mock example**, then **Try changing the deposit +1**. The explorer link is optional and leaves the app.
 
 ## Check any v3 commitment online
 
