@@ -79,11 +79,22 @@ The output is `dist/showup.html`. The [deployed Pages build](../docs/release/SHI
 
 ## Limits and recovery
 
-One direct run at a time. Each IPv4 /24 or IPv6 /64 shares three starts per rolling hour and six per rolling 24 hours. The global limits are 40 starts and 20 settlement attempts per UTC day. GET and OPTIONS share a separate fixed-minute limit of 900 per client address and 6,000 globally. Writes retain 180 requests per prefix and 1,200 globally per minute. Each action requires an existing run capability and permits one decision. Polling cannot consume starts. The nginx template allows 15 requests per second per address with a separate four-per-second POST limit.
+These instructions cover **backend `cec1e10` and later** with the matching nginx template. Verify the installed `REVISION` before using this procedure. Pages can run independently of a backend upgrade.
 
-Use one process per data directory. On first open, the service adds missing recovery columns to `runs` automatically. Keep the original database, WAL, key and quotas. Restart cancels undecided holds. Node outages can delay any recovery.
+One direct run at a time. Each IPv4 /24 or IPv6 /64 shares three starts per rolling hour and six per rolling 24 hours. The global limits are 40 starts and 20 settlement attempts per UTC day. Each action requires the run capability and permits one decision.
 
-- **Settlement.** The two-minute deadline starts cancellation for unattended holds. After settlement dispatch, wait two more minutes beyond that deadline. A matching Received invoice, Alice’s Inflight payment and the matching direct hold permit one cancellation. Its claim is durable before RPC. Reconciliation requires a failed payment and restored idle channel for cancellation. Paid always enters the usual return path. Never replay a cancellation claim after a crash.
+| Independent app budget per fixed minute | Per client | Global |
+| --- | ---: | ---: |
+| API GET | 900 per address | 6,000 |
+| API OPTIONS | 180 per address | 1,200 |
+| GET / | 120 per address | 600 |
+| Writes | 180 per prefix | 1,200 |
+
+Polling cannot consume starts or preflights. At nginx, each address shares 15 requests per second across API methods with a further four-per-second POST limit. The page has its own two-per-second zone. On upgrade, install the page zone, exact root location and API-only location together. Both locations inherit the proxy headers and timeouts from the server block.
+
+Use one process per data directory. On first open, the service adds missing recovery columns to `runs` automatically. An active legacy row with `cancelAt` counts as one attempt. Keep the original database, WAL, key and quotas. Restart cancels undecided holds. Node outages can delay any recovery.
+
+- **Settlement.** Unattended holds enter cancellation at the two-minute deadline. For an already dispatched settlement the worker waits another 120 seconds, then allows up to three cancellation attempts at least 120 seconds apart. Each requires the signed Received invoice, Alice’s Inflight payment for the same hash, matching held transfers on the original channel and exact held balances. The worker commits `cancelAttempts` and `cancelAt` before each RPC. A crash spends that attempt. Even after RPC failure it checks the invoice again. Paid takes the normal return path. Cancellation requires a Cancelled or Expired invoice, Alice’s matching Failed payment and a restored idle channel. After three unconfirmed attempts the worker stays paused and keeps observing.
 - **Return.** RPC failure or a 60-second delay pauses starts. The worker rechecks every 30 seconds. It commits a return hash before sending and requires Alice’s completed payment, the original idle channel and exact −1/+1 CKB deltas. A completed return requires the correct receipt, paid invoice and both balances back at baseline.
 - **Missing session.** Wait at least two minutes from the return claim, or from first observation for a legacy row with no send time. A specific missing-session response permits retiring an Open return invoice once. Confirm it is Cancelled or Expired and recheck session absence. Only then can the worker queue one fresh invoice and recheck the old invoice, session, payment and channel before dispatch. A successful send reply, observed session, Received or Paid invoice, or restored balances prevent another automatic transfer. An explicit failed session or a second unsent attempt with a shortfall needs operator review.
 
@@ -95,7 +106,7 @@ Use one process per data directory. On first open, the service adds missing reco
 cd /opt/showup/app
 web_account=$(systemctl show showup-live.service --property=User --value)
 test -n "$web_account"
-runuser -u "$web_account" -- /opt/node/bin/node --input-type=module -e 'import {DatabaseSync} from "node:sqlite"; const db=new DatabaseSync("/var/lib/showup-live/live.sqlite",{readOnly:true}); console.table(db.prepare("SELECT phase,hash,returnHash,priorHash,cancelAt,sentAt,retireAt,seen,pause FROM runs WHERE done=0").all()); console.table(db.prepare("SELECT * FROM audit ORDER BY time DESC LIMIT 12").all())'
+runuser -u "$web_account" -- /opt/node/bin/node --input-type=module -e 'import {DatabaseSync} from "node:sqlite"; const db=new DatabaseSync("/var/lib/showup-live/live.sqlite",{readOnly:true}); console.table(db.prepare("SELECT phase,hash,returnHash,priorHash,cancelAt,cancelAttempts,sentAt,retireAt,seen,pause FROM runs WHERE done=0").all()); console.table(db.prepare("SELECT * FROM audit ORDER BY time DESC LIMIT 12").all())'
 ```
 
 2. For a terminal failure, stop only the web service. Keep the nodes running. Confirm the invoice and payment statuses privately by full hash. For a confirmed Failed return with an unpaid invoice, reconcile the exact shortfall on the same channel while the worker is stopped. For a missing session use the resolver first. If a payment may still complete, do not transfer anything. Restart observation and investigate.
@@ -107,6 +118,12 @@ systemctl stop showup-live.service
 runuser -u "$web_account" -- env SHOWUP_DATA=/var/lib/showup-live /opt/node/bin/node live/resolve.ts "${DEPOSIT_HASH:?}"
 systemctl start showup-live.service
 curl --fail "$BACKEND_ORIGIN/api/health"
+```
+
+**One extra cancellation.** Only for a paused `settling` row with `cancelAttempts = 3`, use the following in place of the resolver line above, while the service is stopped. The same hold and balance checks apply. This spends a fourth and final claim even if the RPC fails. A repeat invocation cannot issue another cancel. If the outcome stays uncertain, keep observing and investigate the nodes. Never reset the counter.
+
+```sh
+runuser -u "$web_account" -- env SHOWUP_DATA=/var/lib/showup-live /opt/node/bin/node live/resolve.ts "${DEPOSIT_HASH:?}" --recancel
 ```
 
 If the command prints `returnDue`, restart the worker as shown to verify and send the pending return. If a second unsent return has been retired, confirm both sessions are absent and invoices unpayable before manual reconciliation. A terminal result requires restored balances on the original idle channel and records `operator resolved returned` or `operator resolved cancelled` in the same transaction as the terminal state. On refusal the shell stops before restart. Review the reason and resume the service for observation when safe. Check health before allowing new runs.
