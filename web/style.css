@@ -1338,10 +1338,13 @@ main:has(.replay) {
   }
 }
 @media (max-width: 540px) {
+  .runs {
+    flex-wrap: wrap;
+  }
   .runs button {
     font-size: 13px;
-    padding: 7px;
-    flex: 1;
+    padding: 7px 10px;
+    flex: 1 0 calc(50% - 6px);
   }
   .playback .balance {
     padding: 14px;
@@ -1575,4 +1578,80 @@ body:has(> .report) > :not(.report) {
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
+}
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid #cccdc3;
+  border-radius: 8px;
+  padding: 2px;
+  background: #fff;
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.lang-switch .lang-btn {
+  min-height: 30px;
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #45463f;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.lang-switch .lang-btn:hover {
+  background: #e9e8df;
+  color: var(--ink);
+}
+.lang-switch .lang-btn[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+}
+.lang-switch .lang-btn:focus-visible {
+  outline: 3px solid #2350ce;
+  outline-offset: 2px;
+}
+:lang(zh) h1,
+:lang(zh) h2,
+:lang(zh) legend,
+:lang(zh) strong {
+  letter-spacing: -0.01em;
+}
+:lang(zh) .mono,
+:lang(zh) .eyebrow {
+  letter-spacing: 0.04em;
+}
+:lang(zh) .runs button {
+  white-space: nowrap;
+}
+@media (max-width: 540px) {
+  .lang-switch .lang-btn {
+    padding: 2px 5px;
+    font-size: 11px;
+    min-height: 28px;
+  }
+}
+@media (max-width: 440px) {
+  header:has(.roles) nav {
+    gap: 5px;
+  }
+  header:has(.roles) .brand {
+    font-size: 17px;
+    gap: 6px;
+  }
+  header:has(.roles) .brand span {
+    width: 22px;
+    height: 20px;
+  }
+  header:has(.roles) .net {
+    font-size: 10px;
+    padding: 4px 5px;
+  }
+  header:has(.roles) nav small {
+    font-size: 10px;
+  }
 }

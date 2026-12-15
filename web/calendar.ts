@@ -1,4 +1,5 @@
 import type { EventData } from "../engine.ts";
+import { t, type Lang } from "./i18n.ts";
 
 function utc(ms: number) {
   return new Date(ms)
@@ -25,7 +26,7 @@ function fold(line: string) {
   }
   return result;
 }
-export function calendar(e: EventData, now = Date.now()) {
+export function calendar(e: EventData, now = Date.now(), lang?: Lang) {
   return [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -40,7 +41,7 @@ export function calendar(e: EventData, now = Date.now()) {
     "BEGIN:VALARM",
     "ACTION:DISPLAY",
     "TRIGGER;VALUE=DATE-TIME:" + utc(e.start - e.window * 3600000),
-    "DESCRIPTION:ShowUp confirmation opens. Use your private ticket to lock a seat.",
+    "DESCRIPTION:" + escapeText(t("calendar.alarmDescription", undefined, lang)),
     "END:VALARM",
     "END:VEVENT",
     "END:VCALENDAR",

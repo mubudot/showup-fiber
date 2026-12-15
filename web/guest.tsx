@@ -20,6 +20,7 @@ import {
   hour,
   link,
   Live,
+  LocalizedError,
   Poster,
   Quorum,
   useAction,
@@ -32,17 +33,28 @@ import {
   type Ticket,
   type Roster,
 } from "./ui.tsx";
+import {
+  localeTag,
+  statusLabel,
+  useI18n,
+  type DictKey,
+} from "./i18n.ts";
 
-function Terms({ e, t }: { e: Event; t?: Ticket }) {
+// Guest timeout guidance ("One direct test hold returned early") is stored in i18n.ts under terms.keepOnline.
+function Terms({ e, t: ticket }: { e: Event; t?: Ticket }) {
+  const { t, lang } = useI18n();
   return (
     <div className="terms">
       <div>
         <ShieldCheck />
         <p>
           <b>
-            Scan in to release {e.deposit} {e.asset}.
+            {t("terms.scanToRelease", {
+              deposit: e.deposit,
+              asset: e.asset,
+            })}
           </b>{" "}
-          Withdraw before {when(e.start)} for the same refund.
+          {t("terms.withdrawBefore", { when: when(e.start, lang) })}
         </p>
       </div>
       <div>
@@ -50,48 +62,55 @@ function Terms({ e, t }: { e: Event; t?: Ticket }) {
         <p>
           {e.asset === "tUSD" && (
             <b>
-              {network === "Simulated Fiber"
-                ? "Simulated tUSD only. No live UDT or fiat value. "
-                : "Testnet xUDT. No fiat value. "}
+              {t(
+                network === "Simulated Fiber"
+                  ? "terms.tusdSimulated"
+                  : "terms.tusdTestnet",
+              )}
             </b>
           )}
-          If you miss check-in, the hub collects your deposit for{" "}
-          <b>{e.fund}</b> at close. Payout is manual.
+          {t("terms.missCheckinBefore")}
+          <b>{e.fund}</b>
+          {t("terms.missCheckinAfter")}
         </p>
       </div>
       <div>
         <Clock />
         <p>
-          {t?.payer_expiry && (
-            <b>Your channel lists expiry at {when(t.payer_expiry)}. </b>
+          {ticket?.payer_expiry && (
+            <b>
+              {t("terms.channelExpiry", {
+                when: when(ticket.payer_expiry, lang),
+              })}
+            </b>
           )}
-          Keep your node online. One direct test hold returned early after
-          ShowUp stopped. Recovery can take longer and incur on-chain fees.
+          {t("terms.keepOnline")}
         </p>
       </div>
       <details>
-        <summary>Fiber hold details</summary>
-        {t && <Timeline value={t.timeline} />}
+        <summary>{t("terms.holdDetails")}</summary>
+        {ticket && <Timeline value={ticket.timeline} />}
         <p>
-          Check-in can end from {when(e.end)}.{" "}
+          {t("terms.checkinEnd", { end: when(e.end, lang) })}{" "}
           {e.auto_close
-            ? "Auto-close at " + when(e.auto_close) + "."
-            : "Manual close only."}{" "}
-          The watcher requests cancellation after {when(e.cutoff)} if still
-          open.
+            ? t("terms.autoCloseAt", { when: when(e.auto_close, lang) })
+            : t("terms.manualCloseOnly")}{" "}
+          {t("terms.watcherCancel", { cutoff: when(e.cutoff, lang) })}
         </p>
-        <p>
-          Other wallets may lock funds for up to 14 days from payment. Check
-          your sending channel for its actual expiry.
-        </p>
-        {t?.delta && (
+        <p>{t("terms.otherWallets")}</p>
+        {ticket?.delta && (
           <p>
-            Requested final delta from payment is {Math.ceil(t.delta / 1000)}{" "}
-            seconds.
-            {t.incoming_expiry && (
-              <> Hub TLC expires {when(t.incoming_expiry)}.</>
-            )}
-            {t.payer_expiry && <> Payer TLC expires {when(t.payer_expiry)}.</>}
+            {t("terms.finalDelta", {
+              seconds: Math.ceil(ticket.delta / 1000),
+            })}
+            {ticket.incoming_expiry &&
+              t("terms.hubTlcExpires", {
+                when: when(ticket.incoming_expiry, lang),
+              })}
+            {ticket.payer_expiry &&
+              t("terms.payerTlcExpires", {
+                when: when(ticket.payer_expiry, lang),
+              })}
           </p>
         )}
       </details>
@@ -105,6 +124,7 @@ export function RSVP({
   e: Event;
   onTicket?: (path: string) => void;
 }) {
+  const { t, lang } = useI18n();
   const { run, error, busy } = useAction();
   const open = e.start - e.window * hour;
   const ended = Date.now() >= e.start || e.closed;
@@ -112,20 +132,19 @@ export function RSVP({
     <>
       <div className="layout">
         <section>
-          <Heading title={e.title} tag="Free RSVP">
+          <Heading title={e.title} tag={t("rsvp.tag")}>
             <p>
               {ended
-                ? "Registration ended"
-                : e.capacity -
-                  e.count +
-                  " of " +
-                  e.capacity +
-                  " seats left"}{" "}
-              · {when(e.start)}
+                ? t("rsvp.ended")
+                : t("rsvp.seatsLeft", {
+                    left: e.capacity - e.count,
+                    capacity: e.capacity,
+                  })}{" "}
+              · {when(e.start, lang)}
             </p>
           </Heading>
           <p>
-            {e.count} confirmed · {e.interested} interested
+            {t("rsvp.counts", { count: e.count, interested: e.interested })}
           </p>
           <Quorum e={e} />
           {!e.quorum_missed && <Terms e={e} />}
@@ -146,25 +165,25 @@ export function RSVP({
               }}
             >
               <label>
-                Door alias
+                {t("rsvp.alias")}
                 <input
                   name="alias"
                   maxLength={48}
                   required
-                  placeholder="What should we call you?"
+                  placeholder={t("rsvp.aliasPlaceholder")}
                 />
               </label>
               <small>
                 {e.count >= e.capacity
-                  ? "Join the waitlist. All seats are taken."
-                  : "Free RSVP records interest only. The first confirmed deposits get seats."}{" "}
+                  ? t("rsvp.waitlist")
+                  : t("rsvp.interestOnly")}{" "}
                 {Date.now() < open
-                  ? "Come back to lock your deposit from " + when(open)
-                  : "Lock your deposit before the start to confirm."}
+                  ? t("rsvp.comeBack", { when: when(open, lang) })
+                  : t("rsvp.lockBeforeStart")}
               </small>
               {error}
               <button disabled={busy}>
-                RSVP for free <ArrowRight />
+                {t("rsvp.submit")} <ArrowRight />
               </button>
             </form>
           )}
@@ -187,8 +206,9 @@ declare global {
     };
   }
 }
+type PayMode = "demo" | "node" | "browser";
 function Payment({
-  t,
+  t: ticket,
   auth,
   pay,
   busy,
@@ -198,217 +218,224 @@ function Payment({
   pay: (wallet: string) => void;
   busy: boolean;
 }) {
-  const [mode, set] = useState("Demo wallet");
+  const { t, lang, tBackend } = useI18n();
+  const [mode, set] = useState<PayMode>("demo");
   const browser = useAction();
   const [submitted, setSubmitted] = useState(false);
-  const invoice = t.invoice!;
+  const invoice = ticket.invoice!;
   const preflight = useAction();
-  const [checked, setChecked] = useState("");
+  const [checkedAt, setCheckedAt] = useState<number | null>(null);
   const simulated = network === "Simulated Fiber";
   const [route, selectRoute] = useState<"direct" | "routed">("direct");
-  const command = paymentCommand(invoice, t.delta, route, t.event.asset);
+  const command = paymentCommand(invoice, ticket.delta, route, ticket.event.asset);
   const now = Date.now();
   function budget(wallet: "alice" | "bob") {
-    const until = now + expiryLimit(t.delta, wallet);
+    const until = now + expiryLimit(ticket.delta, wallet);
     return (
       <time dateTime={new Date(until).toISOString()}>
-        {new Date(Math.ceil(until / 60000) * 60000).toLocaleString("en-US", {
-          weekday: "short",
-          month: "short",
-          day: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-        })}
+        {new Date(Math.ceil(until / 60000) * 60000).toLocaleString(
+          localeTag(lang),
+          {
+            weekday: "short",
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+          },
+        )}
       </time>
     );
   }
+  const modes: PayMode[] =
+    ticket.event.asset === "tUSD"
+      ? simulated
+        ? ["demo"]
+        : ["demo", "node"]
+      : ["demo", "node", "browser"];
+  const modeLabel: Record<PayMode, DictKey> = {
+    demo: "pay.tabDemo",
+    node: "pay.tabNode",
+    browser: "pay.tabBrowser",
+  };
   return (
     <div className="card stack">
       <h2>
-        Lock {t.event.deposit} {t.event.asset}
+        {t("pay.title", {
+          deposit: ticket.event.deposit,
+          asset: ticket.event.asset,
+        })}
       </h2>
       <div className="costs">
-        <b>What this costs you</b>
+        <b>{t("pay.costsTitle")}</b>
         <p>
-          Scan in at the door or withdraw before start to release{" "}
-          {t.event.deposit} {t.event.asset}. A no-show risks the deposit plus
-          fees (demo cap 0.01 {t.event.asset}).
+          {t("pay.costsBody", {
+            deposit: ticket.event.deposit,
+            asset: ticket.event.asset,
+          })}
         </p>
-        {mode === "Browser (experimental)" ? (
-          <b>Check your wallet’s expiry and fee before sending.</b>
+        {mode === "browser" ? (
+          <b>{t("pay.browserCheck")}</b>
         ) : (
           <p className="exposure">
-            <b>Hold limits if paid now</b>
-            <span>Direct · {budget("alice")}</span>
-            <span>One router · {budget("bob")}</span>
+            <b>{t("pay.holdLimits")}</b>
+            <span>
+              {t("pay.directPrefix")}
+              {budget("alice")}
+            </span>
+            <span>
+              {t("pay.oneRouterPrefix")}
+              {budget("bob")}
+            </span>
           </p>
         )}
-        <small>
-          Channel expiry limits aren’t refund deadlines. Recovery can take
-          longer and cost fees.
-        </small>
+        <small>{t("pay.expiryFootnote")}</small>
       </div>
       <div className="tabs">
-        {(t.event.asset === "tUSD"
-          ? simulated
-            ? ["Demo wallet"]
-            : ["Demo wallet", "Fiber node"]
-          : ["Demo wallet", "Fiber node", "Browser (experimental)"]
-        ).map((name) => (
+        {modes.map((name) => (
           <button
             key={name}
             disabled={browser.busy || busy || submitted}
             aria-pressed={name === mode}
             onClick={() => set(name)}
           >
-            {name}
+            {t(modeLabel[name])}
           </button>
         ))}
       </div>
       {submitted ? (
-        <p role="status">Submitted · Waiting for the hub…</p>
-      ) : mode === "Demo wallet" ? (
+        <p role="status">{t("pay.submitted")}</p>
+      ) : mode === "demo" ? (
         <>
           <small>
-            {simulated
-              ? "Simulated balances · no real funds"
-              : "Custodial testnet wallets · shared funds"}
+            {t(simulated ? "pay.simulatedBalances" : "pay.custodialWallets")}
           </small>
-          {t.fail_reason && (
+          {ticket.fail_reason && (
             <p role="alert">
-              {t.fail_reason}{" "}
-              {t.failed
-                ? "Retry or switch wallets."
-                : "Checking payment status…"}
+              {tBackend(ticket.fail_reason)}{" "}
+              {t(ticket.failed ? "pay.retryOrSwitch" : "pay.checkingPayment")}
             </p>
           )}
-          {t.wallet && !t.failed ? (
-            <p role="status">Waiting for the hub to receive your deposit…</p>
+          {ticket.wallet && !ticket.failed ? (
+            <p role="status">{t("pay.waitingHub")}</p>
           ) : (
             <div className="buttons">
               <button disabled={busy} onClick={() => pay("alice")}>
-                Alice · direct
+                {t("pay.aliceDirect")}
               </button>
-              {(simulated || t.event.asset === "CKB") && (
+              {(simulated || ticket.event.asset === "CKB") && (
                 <button disabled={busy} onClick={() => pay("bob")}>
-                  Bob · via Bottle
+                  {t("pay.bobBottle")}
                 </button>
               )}
             </div>
           )}
         </>
-      ) : mode === "Fiber node" ? (
+      ) : mode === "node" ? (
         <>
           <small>
             {simulated
-              ? "Preview only. This invoice works only with the simulated demo wallets."
-              : "Choose one command for your route. Both cap fees at 0.01 " +
-                t.event.asset +
-                ". Other routers may require a longer expiry."}
+              ? t("pay.previewOnly")
+              : t("pay.chooseCommand", { asset: ticket.event.asset })}
           </small>
           <QRCodeSVG
             className="qr"
             marginSize={4}
             size={300}
             value={invoice}
-            title="Fiber payment invoice"
+            title={t("pay.qrTitle")}
           />
           <label>
-            Testnet invoice
+            {t("pay.testnetInvoice")}
             <textarea rows={3} readOnly value={invoice} />
           </label>
-          <CopyButton text={invoice} label="Copy invoice" />
+          <CopyButton text={invoice} label={t("pay.copyInvoice")} />
           <button
             className="sub"
             disabled={preflight.busy || busy}
             onClick={() =>
               preflight.run(async () => {
-                setChecked("");
+                setCheckedAt(null);
                 await api("ticket/preflight", auth, {});
-                setChecked(new Date().toLocaleTimeString());
+                setCheckedAt(Date.now());
               })
             }
           >
-            Check before paying
+            {t("pay.checkBeforePaying")}
           </button>
           {preflight.error}
-          {checked && (
+          {checkedAt !== null && (
             <small role="status">
-              Invoice open and space available at {checked}. This does not
-              reserve a seat. Only your node can check its route.
+              {t("pay.preflightOk", {
+                checked: new Date(checkedAt).toLocaleTimeString(localeTag(lang)),
+              })}
             </small>
           )}
           <small>
-            On your own fnn node, append <b>--dry-run true</b> to preview the
-            route and fee before sending. The expiry limit does not force a
-            route.
+            {t("pay.dryRunBefore")}
+            <b>--dry-run true</b>
+            {t("pay.dryRunAfter")}
           </small>
           <div className="tabs">
             <button
               aria-pressed={route === "direct"}
               onClick={() => selectRoute("direct")}
             >
-              Direct (+4 h)
+              {t("pay.routeDirect")}
             </button>
             <button
               aria-pressed={route === "routed"}
               onClick={() => selectRoute("routed")}
             >
-              One router (+8 h)
+              {t("pay.routeOneRouter")}
             </button>
           </div>
           <label>
-            {route === "direct" ? "Direct channel to hub" : "Via one router"}
+            {t(route === "direct" ? "pay.labelDirect" : "pay.labelRouted")}
             <textarea rows={4} readOnly value={command} />
           </label>
           <CopyButton
             key={route}
             text={command}
-            label={"Copy " + route + " command"}
+            label={t(
+              route === "direct" ? "pay.copyDirectCmd" : "pay.copyRoutedCmd",
+            )}
           />
         </>
       ) : (
         <>
-          <p>
-            Experimental only. Requires a custom window.fiber.sendPayment
-            adapter and a funded testnet node. Keep the node online.
-          </p>
+          <p>{t("pay.browserExperimental")}</p>
           {!simulated && window.fiber?.sendPayment ? (
             <button
-              disabled={browser.busy || Boolean(t.wallet && !t.failed)}
+              disabled={browser.busy || Boolean(ticket.wallet && !ticket.failed)}
               onClick={() =>
                 browser.run(async () => {
                   const result = await window.fiber!.sendPayment({ invoice });
                   if (
-                    result.payment_hash !== t.payment_hash ||
+                    result.payment_hash !== ticket.payment_hash ||
                     result.status === "Failed"
                   )
-                    throw Error(
-                      "Check your browser wallet for the payment result.",
-                    );
+                    throw new LocalizedError({
+                      kind: "key",
+                      key: "pay.browserCheckResult",
+                    });
                   setSubmitted(true);
                 })
               }
             >
-              Pay with connected adapter
+              {t("pay.payWithAdapter")}
             </button>
           ) : (
-            <small>
-              No wallet connected. Use the Fiber node tab to copy the invoice
-              into your browser wallet.
-            </small>
+            <small>{t("pay.noWalletConnected")}</small>
           )}
           {browser.error}
         </>
       )}
-      <small>
-        Pay once. A held payment stays in flight until release or settlement.
-      </small>
+      <small>{t("pay.payOnce")}</small>
     </div>
   );
 }
 export function Pass({
-  t,
+  t: ticket,
   auth,
   refresh,
 }: {
@@ -416,154 +443,188 @@ export function Pass({
   auth: string;
   refresh: () => void;
 }) {
+  const { t, lang } = useI18n();
   const { busy, run, error } = useAction();
   const dialog = useRef<HTMLDialogElement>(null);
-  const e = t.event,
+  const e = ticket.event,
     now = Date.now(),
     opens = e.start - e.window * hour;
   useEffect(() => {
-    if (t.qr || t.status === "Refunded" || t.status === "Forfeited")
+    if (ticket.qr || ticket.status === "Refunded" || ticket.status === "Forfeited")
       window.scrollTo(0, 0);
-  }, [t.qr, t.status]);
+  }, [ticket.qr, ticket.status]);
   const act = (path: string, body = {}) =>
     run(async () => {
       await api("ticket/" + path, auth, body);
       refresh();
     });
-  const verify = "fnn-cli payment get_payment --payment-hash " + t.payment_hash;
-  const active = ["Registered", "Issuing", "Open", "Locked"].includes(t.status);
-  const labels: Partial<Record<Ticket["status"], string>> = {
-    Registered: "Interested",
-    Open: "Awaiting deposit",
-    Issuing: "Preparing",
-    Refunding: "Releasing",
+  const verify = "fnn-cli payment get_payment --payment-hash " + ticket.payment_hash;
+  const active = ["Registered", "Issuing", "Open", "Locked"].includes(
+    ticket.status,
+  );
+  const pillKeys: Partial<Record<Ticket["status"], DictKey>> = {
+    Registered: "pill.Registered",
+    Open: "pill.Open",
+    Issuing: "pill.Issuing",
+    Refunding: "pill.Refunding",
   };
-  const notes: Record<Ticket["status"], string> = {
-    Registered:
-      now < opens
-        ? "Return to confirm from " + when(opens)
-        : "Lock your deposit to get a door QR.",
-    Issuing: "Preparing your invoice with the hub…",
-    Open: "Invoice ready. Waiting for payment.",
-    Locked:
-      e.quorum && e.quorum_count === null
-        ? "Wait for quorum confirmation before check-in."
-        : "Show this QR at the door.",
-    Refunding: "Releasing your deposit…",
-    Settling: "Event closed. Waiting for settlement.",
-    Refunded:
-      "The hub cancelled the hold. Your wallet may label the payment Failed. This is expected.",
-    Forfeited: "The hub collected your deposit for " + e.fund + ".",
-    Expired:
-      "This reservation expired. Check your wallet for any outstanding channel release.",
-    Withdrawn: "Your reservation was withdrawn.",
+  const pillText = pillKeys[ticket.status]
+    ? t(pillKeys[ticket.status]!)
+    : statusLabel(ticket.status, lang);
+  const note = (): string => {
+    switch (ticket.status) {
+      case "Registered":
+        return now < opens
+          ? t("pass.noteRegisteredBefore", { when: when(opens, lang) })
+          : t("pass.noteRegisteredOpen");
+      case "Issuing":
+        return t("pass.noteIssuing");
+      case "Open":
+        return t("pass.noteOpen");
+      case "Locked":
+        return e.quorum && e.quorum_count === null
+          ? t("pass.noteLockedQuorum")
+          : t("pass.noteLockedReady");
+      case "Refunding":
+        return t("pass.noteRefunding");
+      case "Settling":
+        return t("pass.noteSettling");
+      case "Refunded":
+        return t("pass.noteRefunded");
+      case "Forfeited":
+        return t("pass.noteForfeited", { fund: e.fund });
+      case "Expired":
+        return t("pass.noteExpired");
+      case "Withdrawn":
+        return t("pass.noteWithdrawn");
+    }
   };
   return (
-    <div className={t.qr ? "layout locked" : "layout"}>
+    <div className={ticket.qr ? "layout locked" : "layout"}>
       <section className="stack">
-        <Heading tag={t.name + " / Private ticket"} title={e.title} />
+        <Heading tag={t("pass.tag", { name: ticket.name })} title={e.title} />
         <div className="line">
-          <b className="pill">{labels[t.status] ?? t.status}</b>
-          {t.status === "Locked" && (
+          <b className="pill">{pillText}</b>
+          {ticket.status === "Locked" && (
             <span className="mono">
               {now < e.end
-                ? countdown(e.end - now) + " TO EVENT END"
-                : "Check in before close"}
+                ? t("pass.toEventEnd", { time: countdown(e.end - now) })
+                : t("pass.checkInBeforeClose")}
             </span>
           )}
-          {active && !t.locked && (
-            <span className="mono">{countdown(e.start - now)} TO CONFIRM</span>
+          {active && !ticket.locked && (
+            <span className="mono">
+              {t("pass.toConfirm", { time: countdown(e.start - now) })}
+            </span>
           )}
         </div>
         <Quorum e={e} />
         <p role="status">
           {now >= e.start &&
-          ["Registered", "Issuing", "Open"].includes(t.status)
-            ? "Confirmation closed. Late payments will be cancelled."
-            : notes[t.status]}
+          ["Registered", "Issuing", "Open"].includes(ticket.status)
+            ? t("pass.confirmationClosed")
+            : note()}
         </p>
-        {(t.status === "Refunded" || t.status === "Forfeited") && (
+        {(ticket.status === "Refunded" || ticket.status === "Forfeited") && (
           <div
             role="status"
             className={
-              "outcome " + (t.status === "Refunded" ? "released" : "collected")
+              "outcome " +
+              (ticket.status === "Refunded" ? "released" : "collected")
             }
           >
             <h2>
-              {e.deposit} {e.asset}{" "}
-              {t.status === "Refunded" ? "released" : "forfeited"}
+              {t(
+                ticket.status === "Refunded"
+                  ? "pass.outcomeReleased"
+                  : "pass.outcomeForfeited",
+                { deposit: e.deposit, asset: e.asset },
+              )}
             </h2>
-            {t.fee !== null && <b>{formatAsset(t.fee, e.asset)} routing fee</b>}
-            {t.checked && t.finished && (
+            {ticket.fee !== null && (
+              <b>
+                {t("pass.routingFee", {
+                  fee: formatAsset(ticket.fee, e.asset),
+                })}
+              </b>
+            )}
+            {ticket.checked && ticket.finished && (
               <span>
-                Refunded in {t.finished - t.checked} ms · Hub confirmation
+                {t("pass.refundedIn", {
+                  ms: ticket.finished - ticket.checked,
+                })}
               </span>
             )}
-            {t.wallet &&
-              t.held_balance !== null &&
-              t.final_balance !== null && (
+            {ticket.wallet &&
+              ticket.held_balance !== null &&
+              ticket.final_balance !== null && (
                 <>
                   <b>
-                    {t.wallet === "alice" ? "Alice" : "Bob"} spendable ·{" "}
-                    {formatUnits(t.held_balance, e.asset)} →{" "}
-                    {formatAsset(t.final_balance, e.asset)}
+                    {t("pass.spendableChange", {
+                      wallet: ticket.wallet === "alice" ? "Alice" : "Bob",
+                      before: formatUnits(ticket.held_balance, e.asset),
+                      after: formatAsset(ticket.final_balance, e.asset),
+                    })}
                   </b>
                   <small>
-                    {network === "Simulated Fiber" ? "Simulated" : "Shared"}{" "}
-                    channel observations. Other payments can affect balances.
+                    {t(
+                      network === "Simulated Fiber"
+                        ? "pass.channelObsSim"
+                        : "pass.channelObsShared",
+                    )}
                   </small>
                 </>
               )}
-            {(!t.wallet || t.failed === 1) && (
+            {(!ticket.wallet || ticket.failed === 1) && (
               <>
                 <span>
-                  Check your node for{" "}
-                  {t.status === "Refunded"
-                    ? "Failed and restored spendable funds"
-                    : "Success and the routing fee"}
-                  .
+                  {t(
+                    ticket.status === "Refunded"
+                      ? "pass.checkNodeRefunded"
+                      : "pass.checkNodeForfeited",
+                  )}
                 </span>
-                <CopyButton text={verify} label="Copy get_payment command" />
+                <CopyButton text={verify} label={t("pass.copyGetPayment")} />
               </>
             )}
           </div>
         )}
-        {t.locked && (
+        {ticket.locked && (
           <div className="steps">
             <span>
               <Check />
-              Locked
+              {statusLabel("Locked", lang)}
             </span>
-            {t.checked && (
+            {ticket.checked && (
               <span>
                 <Check />
-                Checked in
+                {statusLabel("Checked in", lang)}
               </span>
             )}
-            {t.finished && (
+            {ticket.finished && (
               <span>
                 <Check />
-                {t.status}
+                {statusLabel(ticket.status, lang)}
               </span>
             )}
           </div>
         )}
-        {t.status === "Registered" &&
+        {ticket.status === "Registered" &&
           now >= opens &&
           now < e.start &&
           (e.count >= e.capacity ? (
-            <p>Waitlisted · Check back for a seat before the start.</p>
+            <p>{t("pass.waitlisted")}</p>
           ) : (
             <button disabled={busy} onClick={() => act("confirm")}>
-              Get deposit invoice <ArrowRight />
+              {t("pass.getInvoice")} <ArrowRight />
             </button>
           ))}
-        {t.invoice &&
+        {ticket.invoice &&
           (e.count >= e.capacity ? (
-            <p>All seats taken. Wait for an opening before paying.</p>
+            <p>{t("pass.allSeatsTaken")}</p>
           ) : (
             <Payment
-              t={t}
+              t={ticket}
               auth={auth}
               busy={busy}
               pay={(wallet) => act("pay", { wallet })}
@@ -572,7 +633,7 @@ export function Pass({
         {error}
         <div className="buttons">
           {!disk && (
-            <CopyButton text={location.href} label="Save private link" />
+            <CopyButton text={location.href} label={t("pass.savePrivateLink")} />
           )}
           {active && (
             <a
@@ -580,10 +641,10 @@ export function Pass({
               download="showup.ics"
               href={
                 "data:text/calendar;charset=utf-8," +
-                encodeURIComponent(calendar(e))
+                encodeURIComponent(calendar(e, Date.now(), lang))
               }
             >
-              Add to calendar
+              {t("pass.addToCalendar")}
             </a>
           )}
           <a
@@ -591,84 +652,84 @@ export function Pass({
             href={link(
               "event/" +
                 e.id +
-                (t.payment_hash ? "?hash=" + t.payment_hash : ""),
+                (ticket.payment_hash ? "?hash=" + ticket.payment_hash : ""),
             )}
             target={disk ? "_self" : "_blank"}
             rel="noopener"
           >
-            Public ledger
+            {t("ledger.title")}
           </a>
         </div>
-        {!disk && <small>Keep this link to return to your ticket.</small>}
-        {t.payment_hash && (
+        {!disk && <small>{t("pass.keepLinkHint")}</small>}
+        {ticket.payment_hash && (
           <details className="card">
-            <summary>Verify yourself</summary>
+            <summary>{t("pass.verifyYourself")}</summary>
             <div className="stack">
-              <small>
-                Run on the sending node. Shared demo wallets need operator
-                access. Failed is expected for a released hold.
-              </small>
+              <small>{t("pass.verifyYourselfHint")}</small>
               <code>{verify}</code>
-              <CopyButton text={verify} label="Copy verification command" />
-              <CopyButton text={t.payment_hash} label="Copy payment hash" />
+              <CopyButton text={verify} label={t("ledger.copyVerifyCmd")} />
+              <CopyButton
+                text={ticket.payment_hash}
+                label={t("pass.copyPaymentHash")}
+              />
             </div>
           </details>
         )}
         {active && now < e.start && (
           <Confirm
-            label="Can’t make it"
+            label={t("pass.cantMakeIt")}
             disabled={busy}
-            detail="Give up your seat and release any active hold. This ticket won’t work at the door."
+            detail={t("pass.cantMakeItDetail")}
             accept={() => act("withdraw")}
           />
         )}
       </section>
       <aside>
         <Poster e={e}>
-          {t.qr ? (
+          {ticket.qr ? (
             <div className="admit">
               <button
                 className="enlarge"
-                aria-label="Enlarge ticket QR"
+                aria-label={t("pass.enlargeQr")}
                 onClick={() => dialog.current?.showModal()}
               >
                 <QRCodeSVG
-                  title="Check-in ticket"
+                  title={t("pass.checkinTicketTitle")}
                   marginSize={4}
                   size={190}
-                  value={t.qr}
+                  value={ticket.qr}
                 />
               </button>
-              <strong>{t.name}</strong>
-              <small>Tap QR to enlarge</small>
+              <strong>{ticket.name}</strong>
+              <small>{t("pass.tapToEnlarge")}</small>
             </div>
           ) : undefined}
         </Poster>
-        {t.qr && (
+        {ticket.qr && (
           <dialog
             ref={dialog}
             className="fullqr"
-            aria-label="Full screen ticket"
+            aria-label={t("pass.fullScreenTicket")}
           >
-            <strong>{t.name}</strong>
+            <strong>{ticket.name}</strong>
             <QRCodeSVG
-              value={t.qr}
+              value={ticket.qr}
               marginSize={4}
               size={340}
-              title="Enlarged ticket QR"
+              title={t("pass.enlargedQrTitle")}
             />
             <form method="dialog">
-              <button>Done</button>
+              <button>{t("common.done")}</button>
             </form>
           </dialog>
         )}
         {active ? (
-          <Terms e={e} t={t} />
+          <Terms e={e} t={ticket} />
         ) : (
-          t.timeline.steps.length > 0 && (
+          ticket.timeline.steps.length > 0 && (
             <details className="card" open>
-              <summary>Fiber hold details</summary>
-              <Timeline value={t.timeline} />
+              <summary>{t("terms.holdDetails")}</summary>
+              <Timeline value={ticket.timeline} />
             </details>
           )
         )}

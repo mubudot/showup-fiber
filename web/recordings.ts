@@ -1,4 +1,6 @@
 // Public observations only. Each run has its own starting balances and clock.
+import { en, t, type DictKey, type Lang } from "./i18n.ts";
+
 const door =
   "0xae8d0d8e0d695c9e06b886ebb85003b077defd0ea4f8859194241ebc1ab596db";
 const missed =
@@ -17,223 +19,252 @@ const minimumRouted =
 type Step = {
   title: string;
   observed: string;
+  observedKey?: DictKey;
+  titleKey: DictKey;
   detail: string;
+  detailKey: DictKey;
   wallet: string;
   before: number;
   after: number;
   hash: string;
 };
 
-export const recordings: {
+export type Recording = {
+  id: string;
   name: string;
+  nameKey: DictKey;
   date?: string;
+  dateKey?: DictKey;
   asset?: "tUSD";
   source: string;
   context: string;
+  contextKey: DictKey;
   steps: Step[];
-}[] = [
+};
+
+const step = (
+  titleKey: DictKey,
+  observed: string | DictKey,
+  detailKey: DictKey,
+  wallet: string,
+  before: number,
+  after: number,
+  hash: string,
+): Step => {
+  const isKey = observed in en;
+  return {
+    title: en[titleKey],
+    titleKey,
+    observed: isKey ? en[observed as DictKey] : observed,
+    observedKey: isKey ? (observed as DictKey) : undefined,
+    detail: en[detailKey],
+    detailKey,
+    wallet,
+    before,
+    after,
+    hash,
+  };
+};
+
+export const recordings: Recording[] = [
   {
-    name: "Direct payout",
+    id: "direct-payout",
+    name: en["replay.run.0.name"],
+    nameKey: "replay.run.0.name",
     source: "docs/STORY.md",
-    context:
-      "Browser · Simulated camera · Both guests used Alice’s direct wallet.",
+    context: en["replay.run.0.context"],
+    contextKey: "replay.run.0.context",
     steps: [
-      {
-        title: "First seat locked",
-        observed: "10:15:41.732 UTC",
-        detail:
-          "The hub received the first hold. One test CKB left Alice’s spendable balance. The hub’s local balance stayed at 51 CKB.",
-        wallet: "Alice",
-        before: 499,
-        after: 498,
-        hash: door,
-      },
-      {
-        title: "Check-in released the hold",
-        observed: "10:15:46.559 UTC",
-        detail:
-          "The hub cancelled the invoice. The payer reported Failed and the full deposit came back. Fee paid 0 CKB.",
-        wallet: "Alice",
-        before: 498,
-        after: 499,
-        hash: door,
-      },
-      {
-        title: "Second seat locked",
-        observed: "10:15:54.582 UTC",
-        detail:
-          "The second guest locked a fresh invoice for 1 CKB from the same wallet. This ticket never reached the door.",
-        wallet: "Alice",
-        before: 499,
-        after: 498,
-        hash: missed,
-      },
-      {
-        title: "No-show settled",
-        observed: "10:18:00.755 UTC",
-        detail:
-          "At close the hub reported Paid and Alice reported Success. Alice had 498 CKB left to spend. The workshop fund was still owed 1 CKB.",
-        wallet: "Hub",
-        before: 51,
-        after: 52,
-        hash: missed,
-      },
-      {
-        title: "Manual payout recorded",
-        observed: "10:18:02.526 UTC",
-        detail:
-          "An operator paid Alice as the stand-in fund outside ShowUp. The hub returned to 51 CKB. The dashboard accepted the receipt at zero fee.",
-        wallet: "Alice",
-        before: 498,
-        after: 499,
-        hash: payout,
-      },
+      step(
+        "replay.run.0.step.0.title",
+        "10:15:41.732 UTC",
+        "replay.run.0.step.0.detail",
+        "Alice",
+        499,
+        498,
+        door,
+      ),
+      step(
+        "replay.run.0.step.1.title",
+        "10:15:46.559 UTC",
+        "replay.run.0.step.1.detail",
+        "Alice",
+        498,
+        499,
+        door,
+      ),
+      step(
+        "replay.run.0.step.2.title",
+        "10:15:54.582 UTC",
+        "replay.run.0.step.2.detail",
+        "Alice",
+        499,
+        498,
+        missed,
+      ),
+      step(
+        "replay.run.0.step.3.title",
+        "10:18:00.755 UTC",
+        "replay.run.0.step.3.detail",
+        "Hub",
+        51,
+        52,
+        missed,
+      ),
+      step(
+        "replay.run.0.step.4.title",
+        "10:18:02.526 UTC",
+        "replay.run.0.step.4.detail",
+        "Alice",
+        498,
+        499,
+        payout,
+      ),
     ],
   },
   {
-    name: "Direct tUSD",
+    id: "direct-tusd",
+    name: en["replay.run.1.name"],
+    nameKey: "replay.run.1.name",
     source: "docs/UDT_E2E.md",
-    date: "15 Dec 2026",
+    date: en["replay.dateDec15"],
+    dateKey: "replay.dateDec15",
     asset: "tUSD",
-    context:
-      "ShowUp engine · Direct testnet xUDT channel · Both tickets used Alice’s wallet.",
+    context: en["replay.run.1.context"],
+    contextKey: "replay.run.1.context",
     steps: [
-      {
-        title: "Door deposit held",
-        observed: "02:31:25.345 UTC",
-        detail:
-          "The hub saw Received. Alice had 5 tUSD pending on the direct channel.",
-        wallet: "Alice",
-        before: 45,
-        after: 40,
-        hash: "0xab47f5f5c209453e7ea4e67ff1696c0ca4e5ffe1d7cec9ee5b6df6dc64c5506d",
-      },
-      {
-        title: "Check-in cancelled the invoice",
-        observed: "02:31:25.573 UTC",
-        detail:
-          "Alice’s payment ended Failed. All 5 tUSD became spendable again.",
-        wallet: "Alice",
-        before: 40,
-        after: 45,
-        hash: "0xab47f5f5c209453e7ea4e67ff1696c0ca4e5ffe1d7cec9ee5b6df6dc64c5506d",
-      },
-      {
-        title: "Second deposit held",
-        observed: "02:31:25.821 UTC",
-        detail:
-          "A new invoice held 5 tUSD. The hub’s local balance was still 5 tUSD.",
-        wallet: "Alice",
-        before: 45,
-        after: 40,
-        hash: "0xb57103980b6b7b39930cc032bc62451891cc7c3ea84ce2ffa43b66477358ae9f",
-      },
-      {
-        title: "No-show paid at close",
-        observed: "02:32:00.214 UTC",
-        detail:
-          "The hub saw Paid and Alice saw Success. The direct payment cost zero routing fees.",
-        wallet: "Hub",
-        before: 5,
-        after: 10,
-        hash: "0xb57103980b6b7b39930cc032bc62451891cc7c3ea84ce2ffa43b66477358ae9f",
-      },
+      step(
+        "replay.run.1.step.0.title",
+        "02:31:25.345 UTC",
+        "replay.run.1.step.0.detail",
+        "Alice",
+        45,
+        40,
+        "0xab47f5f5c209453e7ea4e67ff1696c0ca4e5ffe1d7cec9ee5b6df6dc64c5506d",
+      ),
+      step(
+        "replay.run.1.step.1.title",
+        "02:31:25.573 UTC",
+        "replay.run.1.step.1.detail",
+        "Alice",
+        40,
+        45,
+        "0xab47f5f5c209453e7ea4e67ff1696c0ca4e5ffe1d7cec9ee5b6df6dc64c5506d",
+      ),
+      step(
+        "replay.run.1.step.2.title",
+        "02:31:25.821 UTC",
+        "replay.run.1.step.2.detail",
+        "Alice",
+        45,
+        40,
+        "0xb57103980b6b7b39930cc032bc62451891cc7c3ea84ce2ffa43b66477358ae9f",
+      ),
+      step(
+        "replay.run.1.step.3.title",
+        "02:32:00.214 UTC",
+        "replay.run.1.step.3.detail",
+        "Hub",
+        5,
+        10,
+        "0xb57103980b6b7b39930cc032bc62451891cc7c3ea84ce2ffa43b66477358ae9f",
+      ),
     ],
   },
   {
-    name: "Via Bottle",
+    id: "via-bottle",
+    name: en["replay.run.2.name"],
+    nameKey: "replay.run.2.name",
     source: "E2E.md",
-    context:
-      "HTTP · 05:06 UTC · Grouped by ticket. Times are observation bounds.",
+    context: en["replay.run.2.context"],
+    contextKey: "replay.run.2.context",
     steps: [
-      {
-        title: "Alice locked directly",
-        observed: "642 ms to lock",
-        detail:
-          "The hub received a direct hold. Alice’s starting balance already excluded 1 CKB in a separate timeout test.",
-        wallet: "Alice",
-        before: 498,
-        after: 497,
-        hash: direct,
-      },
-      {
-        title: "Door refund",
-        observed: "121 ms to balance",
-        detail:
-          "A QR token check-in cancelled Alice’s invoice. The payer reported Failed and her balance recovered in full.",
-        wallet: "Alice",
-        before: 497,
-        after: 498,
-        hash: direct,
-      },
-      {
-        title: "Bob locked via Bottle",
-        observed: "1777 ms to lock",
-        detail:
-          "Bob’s route through Bottle reserved the 1 CKB deposit plus a 0.001 CKB routing fee.",
-        wallet: "Bob",
-        before: 497.998,
-        after: 496.997,
-        hash: routed,
-      },
-      {
-        title: "Bob forfeited at close",
-        observed: "1043 ms to balance",
-        detail:
-          "No spendable change · Hub +1 CKB. Bob’s payment succeeded. The 0.001 CKB fee was held at lock.",
-        wallet: "Bob",
-        before: 496.997,
-        after: 496.997,
-        hash: routed,
-      },
+      step(
+        "replay.run.2.step.0.title",
+        "replay.run.2.step.0.observed",
+        "replay.run.2.step.0.detail",
+        "Alice",
+        498,
+        497,
+        direct,
+      ),
+      step(
+        "replay.run.2.step.1.title",
+        "replay.run.2.step.1.observed",
+        "replay.run.2.step.1.detail",
+        "Alice",
+        497,
+        498,
+        direct,
+      ),
+      step(
+        "replay.run.2.step.2.title",
+        "replay.run.2.step.2.observed",
+        "replay.run.2.step.2.detail",
+        "Bob",
+        497.998,
+        496.997,
+        routed,
+      ),
+      step(
+        "replay.run.2.step.3.title",
+        "replay.run.2.step.3.observed",
+        "replay.run.2.step.3.detail",
+        "Bob",
+        496.997,
+        496.997,
+        routed,
+      ),
     ],
   },
   {
-    name: "Missed minimum",
+    id: "missed-minimum",
+    name: en["replay.run.3.name"],
+    nameKey: "replay.run.3.name",
     source: "docs/QUORUM_E2E.md",
-    context:
-      "CLI · Two seats locked against a minimum of three. Both holds cancelled.",
+    context: en["replay.run.3.context"],
+    contextKey: "replay.run.3.context",
     steps: [
-      {
-        title: "Direct seat locked",
-        observed: "09:26:16 UTC",
-        detail:
-          "Alice’s direct hold was in flight. Both ends of the channel showed the same payment hash.",
-        wallet: "Alice",
-        before: 499,
-        after: 498,
-        hash: minimumDirect,
-      },
-      {
-        title: "Routed seat locked",
-        observed: "09:26:16 UTC",
-        detail:
-          "Bob’s hold through Bottle was also in flight. Only two guests had committed when the event started.",
-        wallet: "Bob",
-        before: 496.997,
-        after: 495.996,
-        hash: minimumRouted,
-      },
-      {
-        title: "Alice’s balance restored",
-        observed: "09:26:46.571 UTC",
-        detail:
-          "The engine closed the event below minimum and cancelled both invoices. Alice recovered her deposit first.",
-        wallet: "Alice",
-        before: 498,
-        after: 499,
-        hash: minimumDirect,
-      },
-      {
-        title: "Bob’s balance restored",
-        observed: "09:26:53.493 UTC",
-        detail:
-          "Bob’s payment stayed in flight briefly after cancellation. His deposit and reserved routing fee both came back. Neither guest paid a fee.",
-        wallet: "Bob",
-        before: 495.996,
-        after: 496.997,
-        hash: minimumRouted,
-      },
+      step(
+        "replay.run.3.step.0.title",
+        "09:26:16 UTC",
+        "replay.run.3.step.0.detail",
+        "Alice",
+        499,
+        498,
+        minimumDirect,
+      ),
+      step(
+        "replay.run.3.step.1.title",
+        "09:26:16 UTC",
+        "replay.run.3.step.1.detail",
+        "Bob",
+        496.997,
+        495.996,
+        minimumRouted,
+      ),
+      step(
+        "replay.run.3.step.2.title",
+        "09:26:46.571 UTC",
+        "replay.run.3.step.2.detail",
+        "Alice",
+        498,
+        499,
+        minimumDirect,
+      ),
+      step(
+        "replay.run.3.step.3.title",
+        "09:26:53.493 UTC",
+        "replay.run.3.step.3.detail",
+        "Bob",
+        495.996,
+        496.997,
+        minimumRouted,
+      ),
     ],
   },
 ];
+
+export function recordingDate(run: Recording, lang: Lang): string {
+  return t(run.dateKey ?? "replay.dateDec14", undefined, lang);
+}

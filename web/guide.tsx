@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { Check, X } from "lucide-react";
 import { go, Live, type Roster } from "./ui.tsx";
+import { useI18n, type DictKey } from "./i18n.ts";
 
-const steps = [
-  ["Check Alice in", "Door", "alice"],
-  ["Advance to the end", "Dashboard", "advance"],
-  ["Close the event", "Dashboard", "close"],
-  ["Record fund payout", "Dashboard", "payout"],
-  ["Verify the ledger", "Dashboard", "verify"],
+const steps: readonly [DictKey, string, string][] = [
+  ["guide.step0", "Door", "alice"],
+  ["guide.step1", "Dashboard", "advance"],
+  ["guide.step2", "Dashboard", "close"],
+  ["guide.step3", "Dashboard", "payout"],
+  ["guide.step4", "Dashboard", "verify"],
 ];
 
 export function Guide({
@@ -19,6 +20,7 @@ export function Guide({
   stable: boolean;
   route: string;
 }) {
+  const { t } = useI18n();
   const [, id, auth] = roles.Dashboard.split("/");
   const [hidden, dismiss] = useState(false);
   const [target, focus] = useState<string>();
@@ -67,34 +69,41 @@ export function Guide({
           (!done[0] && (e.closed || alice?.status !== "Locked")) ||
           (e.closed && !stats.Pending && !stats.Forfeited);
         return (
-          <section className="guide" aria-label="Guided demo">
+          <section className="guide" aria-label={t("guide.ariaLabel")}>
             <div>
-              <small>{stable ? "tUSD · 5 steps" : "1 minute · 5 steps"}</small>
+              <small>
+                {t(stable ? "guide.stepsStable" : "guide.stepsNative")}
+              </small>
               <ol>
-                {steps.map(([name], i) => (
-                  <li
-                    key={name}
-                    title={name}
-                    aria-label={name + (done[i] ? " complete" : "")}
-                    aria-current={index === i ? "step" : undefined}
-                    className={done[i] ? "done" : ""}
-                  >
-                    {done[i] ? <Check /> : i + 1}
-                  </li>
-                ))}
+                {steps.map(([labelKey], i) => {
+                  const name = t(labelKey);
+                  return (
+                    <li
+                      key={labelKey}
+                      title={name}
+                      aria-label={
+                        done[i] ? t("guide.stepDone", { name }) : name
+                      }
+                      aria-current={index === i ? "step" : undefined}
+                      className={done[i] ? "done" : ""}
+                    >
+                      {done[i] ? <Check /> : i + 1}
+                    </li>
+                  );
+                })}
               </ol>
             </div>
             {blocked ? (
-              <b>Restart to follow the guide.</b>
+              <b>{t("guide.restart")}</b>
             ) : index < 0 ? (
               stable ? (
-                <a href="#verify">Verify a saved ledger</a>
+                <a href="#verify">{t("guide.verifySaved")}</a>
               ) : (
-                <a href="#replay">Replay testnet runs</a>
+                <a href="#replay">{t("guide.replayRuns")}</a>
               )
             ) : (
               <>
-                <b aria-live="polite">{steps[index][0]}</b>
+                <b aria-live="polite">{t(steps[index][0])}</b>
                 <button
                   onClick={() => {
                     const [, role, key] = steps[index];
@@ -102,13 +111,13 @@ export function Guide({
                     go(roles[role]);
                   }}
                 >
-                  Go
+                  {t("guide.go")}
                 </button>
               </>
             )}
             <button
               className="dismiss"
-              aria-label="Dismiss guide"
+              aria-label={t("guide.dismiss")}
               onClick={() => dismiss(true)}
             >
               <X />

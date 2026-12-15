@@ -1,4 +1,5 @@
 import { formatUnits, type Asset } from "../assets.ts";
+import { t, type Lang } from "./i18n.ts";
 export function formatAsset(amount: bigint | number, asset: Asset) {
   return formatUnits(amount, asset) + " " + asset;
 }
@@ -9,8 +10,10 @@ export function countdown(ms: number) {
     .join(":");
 }
 
-export function quorumTime(ms: number) {
-  return ms <= 0 ? "Deciding quorum…" : "Quorum check in " + countdown(ms);
+export function quorumTime(ms: number, lang?: Lang) {
+  return ms <= 0
+    ? t("quorum.deciding", undefined, lang)
+    : t("quorum.checkIn", { time: countdown(ms) }, lang);
 }
 
 // Keep all eight shannon digits without rounding through floating-point CKB.

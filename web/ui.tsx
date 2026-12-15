@@ -1,6 +1,20 @@
 import { AnchorRow } from "./anchor.tsx";
 import { formatAsset } from "./format.ts";
-import { rememberHead } from "./continuity.ts";
+import {
+  formatContinuity,
+  rememberHead,
+  type ContinuityInfo,
+} from "./continuity.ts";
+import {
+  getLang,
+  localeTag,
+  statusLabel,
+  t,
+  translateBackendMessage,
+  useI18n,
+  type DictKey,
+  type Lang,
+} from "./i18n.ts";
 import {
   receiptMatches,
   verifyLedger,
@@ -25,20 +39,29 @@ export type Roster = ReturnType<Engine["roster"]>;
 export const network = document.documentElement.hasAttribute("data-simulated")
   ? "Simulated Fiber"
   : "Fiber testnet";
+export function networkLabel(lang: Lang = getLang()) {
+  return t(
+    network === "Simulated Fiber" ? "nav.simulatedFiber" : "nav.fiberTestnet",
+    undefined,
+    lang,
+  );
+}
 export const hour = 3600000;
-export const date = (t: number) =>
-  new Date(t).toLocaleDateString("en-US", {
+export const date = (ts: number, lang: Lang = getLang()) =>
+  new Date(ts).toLocaleDateString(localeTag(lang), {
     weekday: "short",
     month: "short",
     day: "numeric",
   });
-export const time = (t: number) =>
-  new Date(t).toLocaleTimeString("en-US", {
+export const time = (ts: number, lang: Lang = getLang()) =>
+  new Date(ts).toLocaleTimeString(localeTag(lang), {
     hour: "numeric",
     minute: "2-digit",
   });
-export const when = (t: number) =>
-  Number.isFinite(t) ? date(t) + " · " + time(t) : "Time to come";
+export const when = (ts: number, lang: Lang = getLang()) =>
+  Number.isFinite(ts)
+    ? date(ts, lang) + " · " + time(ts, lang)
+    : t("common.timeToCome", undefined, lang);
 export const disk = document.documentElement.hasAttribute("data-disk");
 export const link = (path: string) =>
   (disk ? "#" : location.origin + "/#") + path;
@@ -50,7 +73,7 @@ type LocalApi = (
 let local: LocalApi | undefined;
 export function useDiskApi(call: LocalApi) {
   if (!disk || network !== "Simulated Fiber")
-    throw Error("Disk simulation only.");
+    throw Error(t("common.diskSimOnly", undefined, "en"));
   local = call;
 }
 export function go(path: string) {
@@ -92,21 +115,49 @@ export async function api(
   if (!res.ok) throw Error(data.error);
   return data;
 }
+type ActionError =
+  | { kind: "key"; key: DictKey; params?: Record<string, string | number> }
+  | { kind: "continuity"; detail: string }
+  | { kind: "raw"; message: string };
+export class LocalizedError extends Error {
+  detail: ActionError;
+  constructor(detail: ActionError) {
+    super(
+      detail.kind === "key"
+        ? t(detail.key, detail.params, "en")
+        : detail.kind === "continuity"
+          ? t("ledger.historyWarning", { detail: detail.detail }, "en")
+          : detail.message,
+    );
+    this.detail = detail;
+  }
+}
 export function useAction() {
-  const [error, setError] = useState(""),
+  const { t, lang, tBackend } = useI18n();
+  const [error, setError] = useState<ActionError | null>(null),
     [busy, setBusy] = useState(false);
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       await fn();
     } catch (e) {
-      setError((e as Error).message);
+      if (e instanceof LocalizedError) setError(e.detail);
+      else setError({ kind: "raw", message: (e as Error).message });
     } finally {
       setBusy(false);
     }
   }
-  return { run, busy, error: error && <p role="alert">{error}</p> };
+  const rendered = !error
+    ? ""
+    : error.kind === "key"
+      ? t(error.key, error.params)
+      : error.kind === "continuity"
+        ? t("ledger.historyWarning", {
+            detail: translateBackendMessage(error.detail, lang),
+          })
+        : tBackend(error.message);
+  return { run, busy, error: rendered && <p role="alert">{rendered}</p> };
 }
 export function Live<T>({
   path,
@@ -119,8 +170,11 @@ export function Live<T>({
   children: (data: T, refresh: () => void) => ReactNode;
   delay?: number;
 }) {
+  const { t, tBackend } = useI18n();
   const [data, set] = useState<T>(),
-    [error, fail] = useState(""),
+    [error, fail] = useState<{ doorDenied?: boolean; raw: string } | null>(
+      null,
+    ),
     [version, change] = useState(0);
   useEffect(() => {
     let done = false,
@@ -134,19 +188,19 @@ export function Live<T>({
         const value = await api(path, auth);
         if (!done) {
           set(value);
-          fail("");
+          fail(null);
         }
       } catch (e) {
         if (!done && e instanceof AccessDenied) {
           set(undefined);
           fail(
             path.endsWith("/roster")
-              ? "Door access denied. Ask the organiser for a new staff link."
-              : e.message,
+              ? { doorDenied: true, raw: "" }
+              : { raw: e.message },
           );
           return;
         }
-        if (!done) fail((e as Error).message);
+        if (!done) fail({ raw: (e as Error).message });
       }
       pending = false;
       if (!done && !document.hidden) timer = window.setTimeout(poll, delay);
@@ -159,22 +213,28 @@ export function Live<T>({
       clearTimeout(timer);
     };
   }, [path, auth, version, delay]);
+  const errorText = error
+    ? error.doorDenied
+      ? t("door.accessDenied")
+      : tBackend(error.raw)
+    : "";
   return (
     <>
-      {error && <p role="alert">{error}</p>}
+      {errorText && <p role="alert">{errorText}</p>}
       {data
         ? children(data, () => change((v) => v + 1))
-        : !error && <p role="status">Loading…</p>}
+        : !errorText && <p role="status">{t("common.loading")}</p>}
     </>
   );
 }
 export function CopyButton({
   text,
-  label = "Copy",
+  label,
 }: {
   text: string;
   label?: string;
 }) {
+  const { t } = useI18n();
   const [done, set] = useState(false);
   return (
     <button
@@ -186,12 +246,12 @@ export function CopyButton({
           set(true);
           setTimeout(() => set(false), 1800);
         } catch {
-          prompt("Copy this text", text);
+          prompt(t("common.copyPrompt"), text);
         }
       }}
     >
       {done ? <Check /> : <Copy />}
-      {done ? "Copied" : label}
+      {done ? t("common.copied") : (label ?? t("common.copy"))}
     </button>
   );
 }
@@ -210,6 +270,7 @@ export function Confirm({
   detail: string;
   accept: () => void;
 }) {
+  const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   return (
     <>
@@ -230,11 +291,11 @@ export function Confirm({
           d.returnValue = "";
         }}
       >
-        <h1>{label}?</h1>
+        <h1>{t("common.confirmHeading", { label })}</h1>
         <p>{detail}</p>
         <form method="dialog" className="buttons">
           <button autoFocus className="sub">
-            Keep as is
+            {t("common.keepAsIs")}
           </button>
           <button value="yes">{label}</button>
         </form>
@@ -243,6 +304,7 @@ export function Confirm({
   );
 }
 export function Limitations() {
+  const { t } = useI18n();
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   return (
@@ -255,38 +317,28 @@ export function Limitations() {
           dialog.current?.showModal();
         }}
       >
-        Limitations
+        {t("limitations.title")}
       </a>
       <dialog
         ref={dialog}
         id={id}
-        aria-label="Limitations"
+        aria-label={t("limitations.title")}
         onKeyDown={(event) => {
           if (event.key === "Escape") event.stopPropagation();
         }}
       >
-        <h2>Limitations</h2>
-        {network === "Simulated Fiber" ? (
-          <p>
-            Payments and payouts are simulated. No funds move. tUSD has no fiat
-            value. This demo uses no live UDT channel.
-          </p>
-        ) : (
-          <p>
-            Testnet CKB and tUSD only. tUSD has no fiat value. A no-show can
-            cost the deposit plus routing fees.
-          </p>
-        )}
+        <h2>{t("limitations.title")}</h2>
         <p>
-          The operator controls settlement and pays the fund separately. Staff
-          can refuse a scan. Queued scans must arrive before close.
+          {t(
+            network === "Simulated Fiber"
+              ? "limitations.simulated"
+              : "limitations.testnet",
+          )}
         </p>
-        <p>
-          A signature verifies the ledger. It cannot prove attendance, payment
-          or beneficiary identity.
-        </p>
+        <p>{t("limitations.operator")}</p>
+        <p>{t("limitations.signature")}</p>
         <form method="dialog">
-          <button className="sub">Close</button>
+          <button className="sub">{t("common.close")}</button>
         </form>
       </dialog>
     </>
@@ -314,38 +366,28 @@ export function Heading({
   );
 }
 export function Quorum({ e }: { e: Event }) {
+  const { t } = useI18n();
   if (!e.quorum) return null;
   const seats = e.quorum_count ?? e.count;
   return (
     <div className="quorum" role="status">
       <b>
         {e.quorum_missed
-          ? "Cancelled · Quorum not met"
+          ? t("quorum.missed")
           : e.quorum_count !== null
-            ? "Quorum met"
-            : "Minimum seats to run"}
+            ? t("quorum.met")
+            : t("quorum.minimum")}
       </b>
       <progress
-        aria-label="Confirmed seats toward minimum"
+        aria-label={t("quorum.progressLabel")}
         max={e.quorum}
         value={Math.min(seats, e.quorum)}
       />
-      <span>
-        {seats} confirmed · {e.quorum} required
-      </span>
+      <span>{t("quorum.progressText", { seats, quorum: e.quorum })}</span>
       {e.quorum_missed ? (
-        <p>
-          All holds go to cancellation. No forfeits. Check your ticket and
-          wallet for release.
-        </p>
+        <p>{t("quorum.missedBody")}</p>
       ) : (
-        e.quorum_count === null && (
-          <p>
-            Only holds the watcher confirms before start count. Pay early. If
-            the minimum is missed, the event closes and the watcher requests
-            cancellation.
-          </p>
-        )
+        e.quorum_count === null && <p>{t("quorum.pendingBody")}</p>
       )}
     </div>
   );
@@ -360,6 +402,7 @@ export function Poster({
   >;
   children?: ReactNode;
 }) {
+  const { t, lang } = useI18n();
   return (
     <article className="pass">
       <div className="print">
@@ -367,7 +410,7 @@ export function Poster({
           <span>
             <TicketCheck /> SHOWUP
           </span>
-          <span>ADMIT ONE</span>
+          <span>{t("common.admitOne")}</span>
         </div>
         <div className="art" aria-hidden="true">
           <svg viewBox="0 0 420 154" preserveAspectRatio="xMidYMid slice">
@@ -397,24 +440,24 @@ export function Poster({
             <ArrowUpRight />
           </div>
         </div>
-        <h2>{e.title || "Your event"}</h2>
+        <h2>{e.title || t("common.yourEvent")}</h2>
         <div className="meta">
           <CalendarDays />
-          {when(e.start)} –{" "}
-          {Number.isFinite(e.end) && date(e.end) === date(e.start)
-            ? time(e.end)
-            : when(e.end)}
+          {when(e.start, lang)} –{" "}
+          {Number.isFinite(e.end) && date(e.end, lang) === date(e.start, lang)
+            ? time(e.end, lang)
+            : when(e.end, lang)}
         </div>
         <div className="meta">
           <MapPin />
-          {e.venue || "Venue to come"}
+          {e.venue || t("common.venueToCome")}
         </div>
       </div>
       <div className="stub">
         {children ?? (
           <>
             <div>
-              <div className="mono">RETURNABLE DEPOSIT</div>
+              <div className="mono">{t("common.returnableDeposit")}</div>
               <strong>
                 {Number.isSafeInteger(e.deposit) && e.deposit > 0
                   ? e.deposit
@@ -430,15 +473,19 @@ export function Poster({
   );
 }
 function Receipt({ hash, proof }: { hash: string; proof: string }) {
-  const [state, setState] = useState("Checking SHA-256…");
+  const { t } = useI18n();
+  const [state, setState] = useState<
+    "checking" | "matches" | "mismatch" | "unavailable"
+  >("checking");
   useEffect(() => {
     let active = true;
+    setState("checking");
     receiptMatches(hash, proof)
       .then((valid) => {
-        if (active) setState(valid ? "SHA-256 matches" : "SHA-256 mismatch");
+        if (active) setState(valid ? "matches" : "mismatch");
       })
       .catch(() => {
-        if (active) setState("SHA-256 unavailable");
+        if (active) setState("unavailable");
       });
     return () => {
       active = false;
@@ -446,11 +493,8 @@ function Receipt({ hash, proof }: { hash: string; proof: string }) {
   }, [hash, proof]);
   return (
     <details>
-      <summary>{state}</summary>
-      <small>
-        Revealed preimage. A match confirms the hash only. Check your wallet for
-        settlement.
-      </small>
+      <summary>{t(("receipt." + state) as DictKey)}</summary>
+      <small>{t("receipt.hint")}</small>
       <code>{proof}</code>
     </details>
   );
@@ -462,10 +506,13 @@ export function Timeline({
   value: Ticket["timeline"];
   compact?: boolean;
 }) {
+  const { t, lang } = useI18n();
   if (!value.steps.length && !value.expiry) return null;
+  const sideLabel =
+    value.side === "Hub" ? t("timeline.sideHub") : t("timeline.sidePayer");
   return (
     <div className="timeline">
-      <b>Fiber timeline</b> <small>· Operator-observed</small>
+      <b>{t("timeline.title")}</b> <small>{t("timeline.observed")}</small>
       <ol>
         {value.steps.map(({ at, outcome }) => (
           <li key={outcome}>
@@ -473,15 +520,15 @@ export function Timeline({
               dateTime={new Date(at).toISOString()}
               title={new Date(at).toISOString()}
             >
-              {new Date(at).toLocaleTimeString()}
+              {new Date(at).toLocaleTimeString(localeTag(lang))}
             </time>
             <span>
               {["Success", "Failed"].includes(outcome)
-                ? "Payer · "
+                ? t("timeline.payerPrefix")
                 : ["Cancelled", "Paid", "Expired"].includes(outcome)
-                  ? "Hub · "
+                  ? t("timeline.hubPrefix")
                   : outcome.endsWith("_invoice")
-                    ? "Attempt · "
+                    ? t("timeline.attemptPrefix")
                     : ""}
               {outcome}
             </span>
@@ -490,32 +537,37 @@ export function Timeline({
       </ol>
       {value.expiry && (
         <small>
-          {value.side} TLC expiry · {when(value.expiry)}
-          {!compact && " · Not a refund deadline"}
+          {t("timeline.expiry", {
+            side: sideLabel,
+            when: when(value.expiry, lang),
+          })}
+          {!compact && t("timeline.notRefundDeadline")}
         </small>
       )}
     </div>
   );
 }
 export function PayoutRecord({ event }: { event: Event }) {
+  const { t, lang } = useI18n();
   const p = event.payout;
   if (!p) return null;
   return (
     <div className="payout">
       <b>
-        {network === "Simulated Fiber"
-          ? "Simulated payout"
-          : "Manual payout record"}{" "}
+        {t(
+          network === "Simulated Fiber" ? "payout.simulated" : "payout.manual",
+        )}{" "}
         · {event.fund}
       </b>
       <p>
-        Invoice {formatAsset(p.amount, event.asset)} · fee{" "}
-        {formatAsset(p.fee, event.asset)}
+        {t("payout.invoiceFee", {
+          amount: formatAsset(p.amount, event.asset),
+          fee: formatAsset(p.fee, event.asset),
+        })}
       </p>
       <small>
-        Recorded {when(p.recorded_at)}
-        {network !== "Simulated Fiber" &&
-          " · The operator reports hub success. Confirm the amount and invoice hash with the fund."}
+        {t("payout.recorded", { when: when(p.recorded_at, lang) })}
+        {network !== "Simulated Fiber" && t("payout.confirmWithFund")}
       </small>
       <code>{p.payment_hash}</code>
       <Receipt hash={p.payment_hash} proof={p.payment_preimage} />
@@ -523,38 +575,38 @@ export function PayoutRecord({ event }: { event: Event }) {
   );
 }
 function Commitment({ value, seq }: { value: string; seq: number }) {
+  const { t } = useI18n();
   const [expected, set] = useState("");
   const candidate = expected.trim().toLowerCase().replace(/^0x/, "");
   return (
     <details>
-      <summary>Checkpoint commitment · seq {seq}</summary>
-      <p>
-        Compare this value with an independent publication for the same event
-        and sequence. ShowUp does not publish it.
-      </p>
+      <summary>{t("commitment.summary", { seq })}</summary>
+      <p>{t("commitment.body")}</p>
       <code>{value}</code>
-      <CopyButton label="Copy commitment" text={value} />
+      <CopyButton label={t("commitment.copy")} text={value} />
       <label>
-        Published commitment
+        {t("commitment.label")}
         <input
           value={expected}
           onChange={(ev) => set(ev.target.value)}
           spellCheck={false}
-          placeholder="64 hex digits"
+          placeholder={t("commitment.placeholder")}
         />
       </label>
       {expected.trim() && (
         <b role="status">
           {!/^[a-f0-9]{64}$/.test(candidate)
-            ? "Enter 64 hex digits"
+            ? t("commitment.enter64")
             : candidate === value
-              ? "Commitment matches"
-              : "Commitment mismatch"}
+              ? t("commitment.matches")
+              : t("commitment.mismatch")}
         </b>
       )}
     </details>
   );
 }
+
+type LedgerFailure = { key: DictKey } | { raw: string };
 
 export function Ledger({
   actions,
@@ -565,6 +617,7 @@ export function Ledger({
   rows: Roster["ledger"];
   event: Event;
 }) {
+  const { t, lang, tBackend } = useI18n();
   const { id, closed, payout, deposit, fund } = event;
   const [initial] = useState(
     () => new URLSearchParams(location.hash.split("?")[1]).get("hash") ?? "",
@@ -572,9 +625,10 @@ export function Ledger({
   const [query, set] = useState(initial);
   const [pin, setPin] = useState("");
   const [verified, report] = useState<{
-    signer: string;
+    pinned: boolean;
+    fingerprint: string;
     timestamps: string;
-    continuity: string;
+    continuity: ContinuityInfo;
     receipts: number;
     rows: string;
     closed?: number | null;
@@ -584,7 +638,7 @@ export function Ledger({
     seq?: number;
   }>();
   const { busy, error, run } = useAction();
-  const [failure, setFailure] = useState("");
+  const [failure, setFailure] = useState<LedgerFailure | null>(null);
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
     if (initial) section.current?.scrollIntoView({ block: "center" });
@@ -595,7 +649,7 @@ export function Ledger({
   }, [verified]);
   async function verify() {
     report(undefined);
-    setFailure("");
+    setFailure(null);
     const snapshot = await api("events/" + id + "/ledger.json");
     try {
       const { fingerprint, receipts, timestamps } = await verifyLedger(
@@ -607,11 +661,8 @@ export function Ledger({
         api("events/" + id + "/ledger.json?seq=" + seq),
       );
       report({
-        signer:
-          (pin.trim() ? "Pinned signer verified" : "Unconfirmed signer") +
-          " · SHA-256 " +
-          fingerprint.slice(0, 16) +
-          "…",
+        pinned: Boolean(pin.trim()),
+        fingerprint,
         receipts,
         timestamps,
         continuity,
@@ -636,32 +687,34 @@ export function Ledger({
       });
     } catch (err) {
       if (err instanceof ContinuityError)
-        throw Error(
-          "Ledger history warning · " + err.message + " Saved head unchanged.",
-        );
+        throw new LocalizedError({
+          kind: "continuity",
+          detail: err.message,
+        });
       if (
         !crypto.subtle ||
         (err instanceof DOMException && err.name === "NotSupportedError")
       )
-        throw Error(
-          "Ed25519 unavailable. Download the snapshot and use npm run verify.",
-        );
+        throw new LocalizedError({
+          kind: "key",
+          key: "ledger.ed25519Unavailable",
+        });
       // A changed amount can invalidate the signature before preimage
       // validation. Report the discrepancy without trusting the snapshot.
       const message = (err as Error).message;
       setFailure(
         message === "Unexpected signer."
-          ? "Pinned signer differs"
+          ? { key: "ledger.failPinnedDiffers" }
           : message === "Invalid payout attestation."
-            ? "Payout attestation invalid"
+            ? { key: "ledger.failPayoutInvalid" }
             : JSON.stringify(snapshot?.payload?.payout ?? null) !==
                 JSON.stringify(payout ?? null)
-              ? "Payout differs from the displayed record"
+              ? { key: "ledger.failPayoutDiffers" }
               : message === "Invalid receipt."
-                ? "Invalid forfeiture receipt"
+                ? { key: "ledger.failReceiptInvalid" }
                 : err instanceof LedgerError
-                  ? err.message
-                  : "Check the event, signer and signature",
+                  ? { raw: err.message }
+                  : { key: "ledger.failCheckSignature" },
       );
     }
   }
@@ -687,10 +740,15 @@ export function Ledger({
         (row) => hash.length >= 6 && row.payment_hash.startsWith("0x" + hash),
       )
     : rows;
+  const failureText = failure
+    ? "key" in failure
+      ? t(failure.key)
+      : tBackend(failure.raw)
+    : "";
   return (
     <section className="card ledger" ref={section}>
       <div className="line">
-        <h2>Public ledger</h2>
+        <h2>{t("ledger.title")}</h2>
         {disk ? (
           <button
             className="sub"
@@ -706,7 +764,7 @@ export function Ledger({
               })
             }
           >
-            Download signed snapshot
+            {t("ledger.download")}
           </button>
         ) : (
           <a
@@ -714,15 +772,15 @@ export function Ledger({
             download="showup-ledger.json"
             href={"/api/events/" + id + "/ledger.json"}
           >
-            Download signed snapshot
+            {t("ledger.download")}
           </a>
         )}
       </div>
       <PayoutRecord event={event} />
       <details>
-        <summary>Pin expected signer key</summary>
+        <summary>{t("ledger.pinSummary")}</summary>
         <label>
-          Trusted public key (base64)
+          {t("ledger.pinLabel")}
           <input
             autoCapitalize="none"
             spellCheck={false}
@@ -731,14 +789,12 @@ export function Ledger({
             value={pin}
             onChange={(ev) => {
               setPin(ev.target.value);
-              setFailure("");
+              setFailure(null);
               report(undefined);
             }}
           />
         </label>
-        <small>
-          Confirm the key independently. A valid signature can be replayed.
-        </small>
+        <small>{t("ledger.pinHint")}</small>
         {verified && (
           <>
             <code>{verified.key}</code>
@@ -748,7 +804,7 @@ export function Ledger({
                 verified.key +
                 " npm run verify -- showup-ledger.json"
               }
-              label="Copy verification command"
+              label={t("ledger.copyVerifyCmd")}
             />
           </>
         )}
@@ -759,13 +815,13 @@ export function Ledger({
         disabled={busy}
         onClick={() => run(verify)}
       >
-        Verify ledger signature
+        {t("ledger.verifyBtn")}
       </button>
       {actions}
       {error}
-      {failure && (
+      {failureText && (
         <ul className="checks" role="alert">
-          <li>✗ Verification failed · {failure}</li>
+          <li>{t("ledger.verifyFailed", { reason: failureText })}</li>
         </ul>
       )}
       {verified &&
@@ -779,33 +835,43 @@ export function Ledger({
                 }
                 ref={checklist}
               >
-                <li>✓ Signature valid · {network}</li>
                 <li>
-                  {pin.trim() ? "✓" : "–"} {verified.signer}
+                  {t("ledger.sigValid", { network: networkLabel(lang) })}
                 </li>
-                {/unchecked|could not be saved/i.test(verified.continuity) ? (
+                <li>
+                  {verified.pinned ? "✓" : "–"}{" "}
+                  {t(
+                    verified.pinned
+                      ? "ledger.pinnedSigner"
+                      : "ledger.unconfirmedSigner",
+                    { fp: verified.fingerprint.slice(0, 16) },
+                  )}
+                </li>
+                {verified.continuity.warn ? (
                   <li className="duplicate" role="alert">
-                    ⚠ {verified.continuity}
+                    ⚠ {formatContinuity(verified.continuity, lang)}
                   </li>
                 ) : (
                   <li>
-                    {verified.seq ? "✓" : "–"} {verified.continuity}
+                    {verified.seq ? "✓" : "–"}{" "}
+                    {formatContinuity(verified.continuity, lang)}
                   </li>
                 )}
                 <li>
-                  {verified.receipts === forfeits ? "✓" : "⚠"} Receipts verified
-                  · {verified.receipts}/{forfeits} forfeitures
+                  {verified.receipts === forfeits ? "✓" : "⚠"}{" "}
+                  {t("ledger.receiptsVerified", {
+                    receipts: verified.receipts,
+                    forfeits,
+                  })}
                 </li>
                 <li>
-                  {payout
-                    ? "✓ Manual payout preimage verified"
-                    : "– No payout recorded"}
+                  {payout ? t("ledger.payoutVerified") : t("ledger.noPayout")}
                 </li>
                 {verified.commitment && (
-                  <li>✓ Commitment calculated · compare independently below</li>
+                  <li>{t("ledger.commitmentCalculated")}</li>
                 )}
                 {event.asset === "tUSD" ? (
-                  <li>✓ tUSD · 6 decimals</li>
+                  <li>{t("ledger.tusdDecimals")}</li>
                 ) : (
                   network === "Simulated Fiber" && (
                     <li>
@@ -814,36 +880,36 @@ export function Ledger({
                   )
                 )}
               </ul>
-              <small>{verified.timestamps}</small>
+              <small>{tBackend(verified.timestamps)}</small>
             </div>
             {verified.commitment && (
               <Commitment value={verified.commitment} seq={verified.seq!} />
             )}
           </>
         ) : (
-          <p role="status">
-            Ledger differs from the verified snapshot. Refresh and verify again.
-          </p>
+          <p role="status">{t("ledger.differs")}</p>
         ))}
       <label>
-        Find your payment hash
+        {t("ledger.findHash")}
         <input
           type="search"
           value={query}
           onChange={(ev) => set(ev.target.value)}
-          placeholder="At least 6 hex digits, with or without 0x"
+          placeholder={t("ledger.findHashPlaceholder")}
           autoCapitalize="none"
           spellCheck={false}
         />
       </label>
       <small>
-        {rows.length} invoices ·{" "}
-        {rows.filter((r) => r.status === "Refunded").length} released ·{" "}
-        {rows.filter((r) => r.status === "Forfeited").length} forfeited
+        {t("ledger.counts", {
+          total: rows.length,
+          released: rows.filter((r) => r.status === "Refunded").length,
+          forfeited: forfeits,
+        })}
       </small>
       {!visible.length ? (
         <p role="status">
-          {searching ? "No matching payment hash." : "No invoices yet."}
+          {searching ? t("ledger.noMatch") : t("ledger.noInvoices")}
         </p>
       ) : (
         visible.map((r) => (
@@ -852,8 +918,8 @@ export function Ledger({
             key={r.payment_hash}
           >
             <div className="line">
-              <b>{r.status}</b>
-              {r.checked && <small>Checked in</small>}
+              <b>{statusLabel(r.status, lang)}</b>
+              {r.checked && <small>{t("ledger.checkedIn")}</small>}
             </div>
             <code>{r.payment_hash}</code>
             {searching && <Timeline compact value={r.timeline} />}
@@ -880,6 +946,7 @@ export function Liquidity({
   id?: string;
   auth?: string;
 }) {
+  const { t } = useI18n();
   const need = seats * deposit;
   if (!Number.isSafeInteger(need) || need < 0) return null;
   return (
@@ -894,30 +961,23 @@ export function Liquidity({
           <div className={"liquidity" + (low ? " low" : "")}>
             <div className="line">
               <b>
-                Hub liquidity ·{" "}
                 {inbound === null
-                  ? "unavailable"
-                  : "≈ " + inbound + " " + asset + " inbound"}
+                  ? t("liquidity.unavailable")
+                  : t("liquidity.inbound", { inbound, asset })}
               </b>
               <small>
-                {seats} remaining × {deposit} {asset} = {need} {asset} needed
+                {t("liquidity.needed", { seats, deposit, asset, need })}
               </small>
             </div>
             {inbound !== null && need > 0 && (
               <progress
-                aria-label="Estimated inbound coverage"
+                aria-label={t("liquidity.progressLabel")}
                 max={need}
                 value={Math.min(inbound, need)}
               />
             )}
-            {low && (
-              <b role="status">
-                Low inbound liquidity for the remaining seats.
-              </b>
-            )}
-            <small>
-              Ready {asset} channels combined. Individual routes may have less.
-            </small>
+            {low && <b role="status">{t("liquidity.low")}</b>}
+            <small>{t("liquidity.hint", { asset })}</small>
           </div>
         );
       }}

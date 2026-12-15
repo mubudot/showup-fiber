@@ -11,6 +11,7 @@ import {
 import opening from "../docs/story/opening.json";
 import closing from "../docs/story/anchored.json";
 import { mock } from "./anchor.tsx";
+import { useI18n, type DictKey } from "./i18n.ts";
 
 type Row = Check | "History link" | "Commitment";
 const checks: Row[] = [
@@ -23,10 +24,22 @@ const checks: Row[] = [
   "History link",
   "Commitment",
 ];
+type PassedDetail =
+  | { kind: "key"; key: DictKey; params?: Record<string, string | number> }
+  | { kind: "backend"; raw: string }
+  | { kind: "literal"; text: string };
 type Result = {
-  passed: Partial<Record<Row, string>>;
+  passed: Partial<Record<Row, PassedDetail>>;
   failed?: Row;
-  message: string;
+  summary?: {
+    simulated: boolean;
+    seq: number;
+    match: boolean;
+    receipts: number;
+    forfeits: number;
+  };
+  errorKey?: DictKey;
+  errorRaw?: string;
   match?: boolean;
   fingerprint?: string;
 };
@@ -39,7 +52,7 @@ async function inspect(docs: Head[], pin: string): Promise<Result> {
       forfeits = 0;
     for (const doc of docs) {
       if (doc?.payload?.version !== 3 && doc?.payload?.version !== 4)
-        throw new LedgerError("Metadata", "Choose v3 or v4 ledger snapshots.");
+        throw new LedgerError("Metadata", "verify.errChooseVersion");
       const proof = await verifyLedger(doc, undefined, pin);
       fingerprint = proof.fingerprint;
       receipts += proof.receipts;
@@ -47,61 +60,73 @@ async function inspect(docs: Head[], pin: string): Promise<Result> {
         (r) => r.status === "Forfeited",
       ).length;
     }
-    if (pin) passed["Signer pin"] = "Public key matches";
+    if (pin) passed["Signer pin"] = { kind: "key", key: "verify.passPin" };
     passed.Metadata =
       docs[0].payload.version === 4
-        ? "v4 · tUSD · 6 decimals · " +
-          (docs[0].payload.simulated ? "simulation only" : "testnet xUDT")
-        : "v3 · CKB";
-    passed.Signature = "Ed25519 valid";
+        ? {
+            kind: "key",
+            key: docs[0].payload.simulated
+              ? "verify.passMetaV4Sim"
+              : "verify.passMetaV4Live",
+          }
+        : { kind: "key", key: "verify.passMetaV3" };
+    passed.Signature = { kind: "key", key: "verify.passSig" };
     if (receipts && receipts === forfeits)
-      passed.Receipts = receipts + "/" + forfeits + " supplied proofs verified";
+      passed.Receipts = {
+        kind: "key",
+        key: "verify.passReceipts",
+        params: { receipts, forfeits },
+      };
     docs.sort((a, b) => a.payload.seq - b.payload.seq);
     const last = docs.at(-1)!;
     const { seq, payout, simulated } = last.payload;
     if (payout) {
-      passed.Arithmetic = "Payout covers forfeits";
-      passed["Payout preimage"] = "Hash matches";
+      passed.Arithmetic = { kind: "key", key: "verify.passArithmetic" };
+      passed["Payout preimage"] = {
+        kind: "key",
+        key: "verify.passPayoutPreimage",
+      };
     }
     for (let i = 1; i < docs.length; i++) {
       const link = await verifyExtension(docs[i - 1], docs[i]);
       if (docs[i - 1].payload.seq === docs[i].payload.seq)
         throw new ContinuityError("Duplicate checkpoint.");
       passed["History link"] =
-        docs.length === 2 ? link : docs.length + " consecutive checkpoints";
+        docs.length === 2
+          ? { kind: "backend", raw: link }
+          : {
+              kind: "key",
+              key: "verify.passCheckpoints",
+              params: { n: docs.length },
+            };
     }
     const value = "0x" + (await anchor(last));
-    passed.Commitment = "showup:anchor:v1 · " + value;
+    passed.Commitment = { kind: "literal", text: "showup:anchor:v1 · " + value };
     const match = value === mock.commitment;
     return {
       passed,
       fingerprint,
       match,
-      message:
-        (simulated ? "Simulated Fiber" : "Fiber testnet") +
-        " · sequence " +
-        seq +
-        (match ? " · public mock" : ", no anchor record") +
-        (receipts < forfeits
-          ? " · Missing receipts (" + receipts + "/" + forfeits + " verified)"
-          : ""),
+      summary: { simulated, seq, match, receipts, forfeits },
     };
   } catch (error) {
     if (error instanceof LedgerError)
-      return { passed, failed: error.check, message: error.message };
+      return error.message === "verify.errChooseVersion"
+        ? { passed, failed: error.check, errorKey: "verify.errChooseVersion" }
+        : { passed, failed: error.check, errorRaw: error.message };
     if (error instanceof ContinuityError) {
       delete passed["History link"];
-      return { passed, failed: "History link", message: error.message };
+      return { passed, failed: "History link", errorRaw: error.message };
     }
     return {
       passed,
-      message:
-        "Verification unavailable. Check the files and browser support for Ed25519.",
+      errorKey: "verify.errUnavailable",
     };
   }
 }
 
 export function Verify() {
+  const { t, tBackend } = useI18n();
   const [result, show] = useState<Result>();
   const [busy, setBusy] = useState(false);
   const [pin, setPin] = useState("");
@@ -120,39 +145,64 @@ export function Verify() {
       show({
         passed: {},
         failed: "Metadata",
-        message: "Could not read snapshot JSON.",
+        errorKey: "verify.errBadJson",
       });
     } finally {
       setBusy(false);
     }
   }
+  const heading = !result
+    ? ""
+    : result.summary
+      ? t("verify.summary", {
+          net: t(
+            result.summary.simulated
+              ? "nav.simulatedFiber"
+              : "nav.fiberTestnet",
+          ),
+          seq: result.summary.seq,
+          anchor: t(
+            result.summary.match
+              ? "verify.summaryMock"
+              : "verify.summaryNoAnchor",
+          ),
+          missing:
+            result.summary.receipts < result.summary.forfeits
+              ? t("verify.summaryMissingReceipts", {
+                  receipts: result.summary.receipts,
+                  forfeits: result.summary.forfeits,
+                })
+              : "",
+        })
+      : result.errorKey
+        ? t(result.errorKey)
+        : tBackend(result.errorRaw ?? "");
+  function formatDetail(detail: PassedDetail | undefined) {
+    if (!detail) return t("verify.notChecked");
+    if (detail.kind === "key") return t(detail.key, detail.params);
+    if (detail.kind === "backend") return tBackend(detail.raw);
+    return detail.text;
+  }
   return (
     <section className="verify stack">
-      <h1>Verify a ledger</h1>
-      <p>
-        Choose a v3 CKB or v4 tUSD snapshot, or consecutive checkpoints. Files
-        stay in this tab. We check them in sequence order. A signature alone
-        cannot establish who signed or attended.
-      </p>
+      <h1>{t("verify.title")}</h1>
+      <p>{t("verify.intro")}</p>
       <div className="buttons">
         <button className="primary" disabled={busy} onClick={() => run()}>
-          Load public mock example
+          {t("verify.loadMock")}
         </button>
         <button disabled={busy} onClick={() => run(undefined, true)}>
-          Try changing the deposit +1
+          {t("verify.tamperDeposit")}
         </button>
       </div>
-      <small>
-        The example uses its bundled signer pin. For your files, get the public
-        key independently.
-      </small>
+      <small>{t("verify.exampleHint")}</small>
       <div className="pair">
         <label>
-          Signer public key (optional)
+          {t("verify.signerPinLabel")}
           <input
             value={pin}
             disabled={busy}
-            placeholder="Base64 Ed25519 key"
+            placeholder={t("verify.signerPinPlaceholder")}
             onChange={(e) => {
               setPin(e.target.value);
               show(undefined);
@@ -160,7 +210,7 @@ export function Verify() {
           />
         </label>
         <label>
-          Signed snapshots
+          {t("verify.snapshotsLabel")}
           <input
             type="file"
             multiple
@@ -175,10 +225,10 @@ export function Verify() {
         </label>
       </div>
       <div aria-live="polite">
-        {busy && "Checking…"}
+        {busy && t("verify.checking")}
         {result && (
           <div className="card">
-            <h2>{result.message}</h2>
+            <h2>{heading}</h2>
             <ul className="checks" role={result.failed ? "alert" : undefined}>
               {checks.map((name) => {
                 const failed = result.failed === name;
@@ -189,19 +239,22 @@ export function Verify() {
                     data-result={failed ? "fail" : detail ? "pass" : "skip"}
                   >
                     <b>
-                      {failed ? "✗" : detail ? "✓" : "—"} {name}
+                      {failed ? "✗" : detail ? "✓" : "—"}{" "}
+                      {t(("verify.check." + name) as DictKey)}
                     </b>{" "}
-                    · {failed ? "Failed" : (detail ?? "Not checked")}
+                    · {failed ? t("verify.failed") : formatDetail(detail)}
                   </li>
                 );
               })}
             </ul>
             {result.fingerprint && (
-              <small>Signer SHA-256 · {result.fingerprint}</small>
+              <small>
+                {t("verify.signerSha", { fp: result.fingerprint })}
+              </small>
             )}
             {result.match && (
               <p>
-                Matches CKB testnet output 0 of{" "}
+                {t("verify.matchesOutputBefore")}
                 <a
                   target="_blank"
                   rel="noreferrer"
@@ -210,9 +263,10 @@ export function Verify() {
                   }
                 >
                   tx {mock.tx.slice(0, 12)}… ↗
-                </a>{" "}
-                (block {mock.block.toLocaleString("en-US")}). Bundled record
-                only. Check chain inclusion on the explorer.
+                </a>
+                {t("verify.matchesOutputAfter", {
+                  block: mock.block.toLocaleString("en-US"),
+                })}
               </p>
             )}
           </div>

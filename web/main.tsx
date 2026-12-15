@@ -17,6 +17,7 @@ import {
   go,
   Heading,
   network,
+  networkLabel,
   hour,
   Live,
   Limitations,
@@ -33,19 +34,69 @@ import { Replay } from "./replay.tsx";
 import { Events } from "./events.tsx";
 import { RSVP, Pass } from "./guest.tsx";
 import { Door, Dashboard, Nodes } from "./host.tsx";
+import { applyDocumentLang, en, roleLabel, useI18n, zh } from "./i18n.ts";
 import "./style.css";
 
+const STABLE_ROLES = [
+  "Dashboard",
+  "tUSD demo",
+  "tUSD Door",
+  "tUSD Alice",
+  "tUSD Bob",
+  "tUSD RSVP",
+  "tUSD minimum",
+  "tUSD ticket",
+  "Nodes",
+];
+const NATIVE_ROLES = [
+  "Dashboard",
+  "tUSD demo",
+  "Door",
+  "Alice",
+  "Bob",
+  "Nova",
+  "RSVP",
+  "Nodes",
+  "Minimum dashboard",
+  "My ticket",
+  "My event",
+];
 const hosted = !disk && location.protocol === "https:";
 function local(ms: number) {
   return new Date(ms - new Date(ms).getTimezoneOffset() * 60000)
     .toISOString()
     .slice(0, 16);
 }
+function LangSwitch() {
+  const { lang, setLang, t } = useI18n();
+  return (
+    <div className="lang-switch" role="group" aria-label={t("nav.language")}>
+      <button
+        type="button"
+        className="lang-btn"
+        aria-pressed={lang === "en"}
+        onClick={() => setLang("en")}
+      >
+        EN
+      </button>
+      <span aria-hidden="true">/</span>
+      <button
+        type="button"
+        className="lang-btn"
+        aria-pressed={lang === "zh"}
+        onClick={() => setLang("zh")}
+      >
+        中文
+      </button>
+    </div>
+  );
+}
 function Create() {
+  const { t, lang } = useI18n();
   const [initial] = useState(
     () => Math.ceil((Date.now() + hour) / 900000) * 900000,
   );
-  const [draft, set] = useState({
+  const [draft, set] = useState(() => ({
     title: "",
     venue: "",
     start: local(initial),
@@ -54,10 +105,18 @@ function Create() {
     deposit: "1",
     capacity: "30",
     quorum: "0",
-    fund: "Community workshop fund",
+    fund: t("create.defaultFund"),
     window: "24",
     close: "auto",
-  });
+  }));
+  useEffect(() => {
+    set((prev) =>
+      prev.fund === en["create.defaultFund"] ||
+      prev.fund === zh["create.defaultFund"]
+        ? { ...prev, fund: t("create.defaultFund") }
+        : prev,
+    );
+  }, [lang]);
   const { busy, run, error } = useAction();
   const props = (key: keyof typeof draft) => ({
     required: true,
@@ -80,11 +139,11 @@ function Create() {
   return (
     <div className="layout create">
       <section>
-        <Heading tag="Organiser" title="Create event">
-          <p>Free to attend. Guests get their deposit back at check-in.</p>
+        <Heading tag={t("create.tag")} title={t("create.title")}>
+          <p>{t("create.subtitle")}</p>
           {!disk && (
             <a className="sub" href="#events">
-              My events in this tab
+              {t("create.myEvents")}
             </a>
           )}
         </Heading>
@@ -100,71 +159,70 @@ function Create() {
         >
           <fieldset>
             <legend>
-              <span>01</span> Event details
+              <span>01</span> {t("create.sectionDetails")}
             </legend>
             <label>
-              Event name
+              {t("create.eventName")}
               <input
                 {...props("title")}
                 maxLength={80}
-                placeholder="Fiber Builders Night"
+                placeholder={t("create.eventNamePlaceholder")}
               />
             </label>
             <label>
-              Venue or meeting place
+              {t("create.venue")}
               <input
                 {...props("venue")}
                 maxLength={100}
-                placeholder="Studio 3, Taipei"
+                placeholder={t("create.venuePlaceholder")}
               />
             </label>
             <div className="pair">
               <label>
-                Starts
+                {t("create.starts")}
                 <input type="datetime-local" {...props("start")} />
               </label>
               <label>
-                Ends
+                {t("create.ends")}
                 <input type="datetime-local" {...props("end")} />
               </label>
             </div>
             <small>
-              Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}
+              {t("create.localTime", {
+                tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              })}
             </small>
           </fieldset>
           <fieldset>
-            {hosted && (
-              <small>
-                Capped demo · 5 CKB maximum per ticket. Events must end within
-                24 hours.
-              </small>
-            )}
+            {hosted && <small>{t("create.cappedDemo")}</small>}
             <legend>
-              <span>02</span> Seat & deposit
+              <span>02</span> {t("create.sectionDeposit")}
             </legend>
             {!hosted && (
               <label>
-                Deposit asset
+                {t("create.depositAsset")}
                 <select {...props("asset")}>
                   <option value="CKB">CKB</option>
                   <option value="tUSD">
-                    {network === "Simulated Fiber"
-                      ? "tUSD · simulated only"
-                      : "tUSD · testnet xUDT"}
+                    {t(
+                      network === "Simulated Fiber"
+                        ? "create.tusdSimulated"
+                        : "create.tusdTestnet",
+                    )}
                   </option>
                 </select>
               </label>
             )}
             <div className="pair">
               <label>
-                Capacity
+                {t("create.capacity")}
                 <span className="field">
                   <input {...props("capacity")} type="number" min="1" />
                   <Users />
                 </span>
               </label>
               <label>
-                Deposit per guest
+                {t("create.depositPerGuest")}
                 <span className="field">
                   <input {...props("deposit")} type="number" min="1" />
                   <b>{event.asset}</b>
@@ -173,12 +231,14 @@ function Create() {
             </div>
             <small>
               {event.asset === "tUSD"
-                ? network !== "Simulated Fiber"
-                  ? "Whole testnet tUSD · six decimals · no fiat value"
-                  : "Whole tUSD · six decimals · simulated only, no live UDT or fiat value"
+                ? t(
+                    network !== "Simulated Fiber"
+                      ? "create.hintTusdTestnet"
+                      : "create.hintTusdSimulated",
+                  )
                 : Number.isSafeInteger(event.deposit) && event.deposit > 0
-                  ? "Whole test CKB · no fiat value"
-                  : "Enter a whole CKB amount"}
+                  ? t("create.hintCkbValid")
+                  : t("create.hintCkbInvalid")}
             </small>
             {!hosted && event.capacity > 0 && event.deposit > 0 && (
               <Liquidity
@@ -189,7 +249,7 @@ function Create() {
               />
             )}
             <label>
-              Minimum seats to run
+              {t("create.quorum")}
               <input
                 {...props("quorum")}
                 type="number"
@@ -197,71 +257,66 @@ function Create() {
                 max={draft.capacity}
               />
             </label>
-            <small>
-              Zero disables the minimum. Otherwise check-in waits until start.
-              If too few seats are locked, every hold goes to cancellation and
-              the event closes.
-            </small>
+            <small>{t("create.quorumHint")}</small>
             <div className="pair">
               <label>
-                Confirmation opens
+                {t("create.confirmationOpens")}
                 <select {...props("window")}>
                   {[1, 24, 48, 72].map((n) => (
                     <option key={n} value={n}>
-                      {n} {n === 1 ? "hour" : "hours"} before
+                      {t(
+                        n === 1 ? "create.hourBefore" : "create.hoursBefore",
+                        { n },
+                      )}
                     </option>
                   ))}
                 </select>
               </label>
               <label>
-                No-show fund
+                {t("create.noShowFund")}
                 <input {...props("fund")} maxLength={80} />
               </label>
             </div>
             <label>
-              Close policy
+              {t("create.closePolicy")}
               <select {...props("close")}>
-                <option value="auto">Auto-close 1 hour after end</option>
-                <option value="manual">Manual only</option>
+                <option value="auto">{t("create.autoClose")}</option>
+                <option value="manual">{t("create.manualOnly")}</option>
               </select>
             </label>
-            <small>
-              Close from the scheduled end to collect no-shows. After 1 h 45
-              min, unresolved holds without a settlement attempt are released.
-            </small>
-            <small>
-              Guests see this fund before they RSVP. The hub holds forfeits for
-              manual payout.
-            </small>
+            <small>{t("create.closeHint")}</small>
+            <small>{t("create.fundHint")}</small>
           </fieldset>
           {error}
           <button className="primary" disabled={busy}>
-            Create event <ArrowRight />
+            {t("create.submit")} <ArrowRight />
           </button>
         </form>
       </section>
       <aside>
         <div className="line preview mono">
           <span>
-            <Ticket /> TICKET PREVIEW
+            <Ticket /> {t("create.ticketPreview")}
           </span>
-          <span>{event.capacity} SEATS</span>
+          <span>{t("create.seatsCount", { n: event.capacity })}</span>
         </div>
         <Poster
           e={{
             ...event,
-            title: draft.title || "Fiber Builders Night",
-            venue: draft.venue || "Studio 3, Taipei",
+            title: draft.title || t("create.eventNamePlaceholder"),
+            venue: draft.venue || t("create.venuePlaceholder"),
           }}
         />
         <details>
           <summary>
-            <CircleHelp /> How deposits work
+            <CircleHelp /> {t("create.howDepositsWork")}
           </summary>
           <p>
-            RSVP is free. Guests lock {event.asset} within {event.window} hours
-            of the event. A door scan releases it. Close after the event ends to
-            collect deposits from no-shows for {event.fund || "your fund"}.
+            {t("create.howDepositsBody", {
+              asset: event.asset,
+              window: event.window,
+              fund: event.fund || t("create.yourFund"),
+            })}
           </p>
         </details>
       </aside>
@@ -303,6 +358,7 @@ function Page({
   return <Create />;
 }
 function App({ roles: seeded }: { roles?: Record<string, string> }) {
+  const { t, lang } = useI18n();
   // Keep the latest guest link in this tab, alongside the seeded role links.
   const [tickets, setTickets] = useState<Record<string, string>>({});
   const roles: Record<string, string> | undefined = seeded && {
@@ -321,6 +377,9 @@ function App({ roles: seeded }: { roles?: Record<string, string> }) {
   }
   const verifying = route.split(/[/?]/)[0] === "verify";
   const replay = roles && route.split("?")[0].split("/")[0] === "replay";
+  useEffect(() => {
+    applyDocumentLang(lang);
+  }, [lang]);
   useEffect(() => {
     const update = () => {
       set(location.hash.slice(1));
@@ -343,70 +402,46 @@ function App({ roles: seeded }: { roles?: Record<string, string> }) {
           <span className="net">
             <i />
             {verifying ? (
-              "Offline verification"
+              t("nav.offlineVerification")
             ) : replay ? (
-              "Archived testnet"
+              t("nav.archivedTestnet")
             ) : network === "Simulated Fiber" ? (
               <span className="demo-label">
-                <b>Testnet demo</b>
-                <span>{network}</span>
+                <b>{t("nav.testnetDemo")}</b>
+                <span>{networkLabel(lang)}</span>
               </span>
             ) : (
-              network
+              networkLabel(lang)
             )}
           </span>
           {route && (
-            <a href="#" aria-label="Create event">
+            <a href="#" aria-label={t("nav.createEvent")}>
               <Plus />
-              <span className="wide">Create event</span>
+              <span className="wide">{t("nav.createEvent")}</span>
             </a>
           )}
           {!hosted && !roles && (
             <a href="#nodes" className="node">
               <Network />
-              Node panel
+              {t("nav.nodePanel")}
             </a>
           )}
-          {disk && <small>Reload to reset</small>}
+          {disk && <small>{t("nav.reloadToReset")}</small>}
+          <LangSwitch />
         </nav>
         {roles && (
-          <div className="roles" aria-label="Demo roles" role="navigation">
+          <div className="roles" aria-label={t("nav.demoRoles")} role="navigation">
             <a
               className="replay-link"
               href="#replay"
               aria-current={replay ? "page" : undefined}
             >
-              Testnet replay
+              {t("nav.testnetReplay")}
             </a>
             <a href="#verify" aria-current={verifying ? "page" : undefined}>
-              Verify a ledger
+              {t("nav.verifyLedger")}
             </a>
-            {(stable
-              ? [
-                  "Dashboard",
-                  "tUSD demo",
-                  "tUSD Door",
-                  "tUSD Alice",
-                  "tUSD Bob",
-                  "tUSD RSVP",
-                  "tUSD minimum",
-                  "tUSD ticket",
-                  "Nodes",
-                ]
-              : [
-                  "Dashboard",
-                  "tUSD demo",
-                  "Door",
-                  "Alice",
-                  "Bob",
-                  "Nova",
-                  "RSVP",
-                  "Nodes",
-                  "Minimum dashboard",
-                  "My ticket",
-                  "My event",
-                ]
-            ).map(
+            {(stable ? STABLE_ROLES : NATIVE_ROLES).map(
               (name) =>
                 roles[name] && (
                   <a
@@ -414,7 +449,7 @@ function App({ roles: seeded }: { roles?: Record<string, string> }) {
                     href={"#" + roles[name]}
                     aria-current={route === roles[name] ? "page" : undefined}
                   >
-                    {name}
+                    {roleLabel(name, lang)}
                   </a>
                 ),
             )}
@@ -450,11 +485,11 @@ function App({ roles: seeded }: { roles?: Record<string, string> }) {
       </main>
       <footer>
         <span>
-          <AudioLines /> Powered by Fiber
+          <AudioLines /> {t("footer.poweredBy")}
         </span>{" "}
-        {!roles && <a href="#verify">Verify a ledger</a>}
-        {verifying && <span>Files stay on this device</span>}
-        {replay && <span>Read only</span>}
+        {!roles && <a href="#verify">{t("nav.verifyLedger")}</a>}
+        {verifying && <span>{t("footer.filesLocal")}</span>}
+        {replay && <span>{t("footer.readOnly")}</span>}
         <Limitations />
       </footer>
     </>

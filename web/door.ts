@@ -8,15 +8,46 @@ import {
   disk,
   type Roster,
 } from "./ui.tsx";
+import { t, translateBackendMessage, type Lang } from "./i18n.ts";
 
 export const fingerprint = (value: string) =>
   bytesToHex(sha256(utf8ToBytes(value)));
 type Scan = { hash: string; at: number };
+export type DoorError =
+  | { code: "invoiceQr" }
+  | { code: "scanNotSaved" }
+  | { code: "unknownTicket" }
+  | { code: "eventClosed" }
+  | { code: "linkRevoked" }
+  | { code: "rejected"; detail: string };
 export type Outcome = Scan & {
   cue: "queued" | "success" | "duplicate" | "failure";
-  error?: string;
+  error?: DoorError;
   ms: number;
 };
+export type DeniedItem = { hash: string; alias?: string };
+export type DoorNetwork = "Connecting" | "Online" | "Degraded" | "Offline";
+
+export function formatDoorError(error: DoorError, lang: Lang): string {
+  switch (error.code) {
+    case "invoiceQr":
+      return t("door.errInvoiceQr", undefined, lang);
+    case "scanNotSaved":
+      return t("door.errScanNotSaved", undefined, lang);
+    case "unknownTicket":
+      return t("door.errUnknownTicket", undefined, lang);
+    case "eventClosed":
+      return t("door.errEventClosed", undefined, lang);
+    case "linkRevoked":
+      return t("door.errLinkRevoked", undefined, lang);
+    case "rejected":
+      return t(
+        "door.errRejected",
+        { detail: translateBackendMessage(error.detail, lang) },
+        lang,
+      );
+  }
+}
 
 // The scoped roster supplies the QR again after reconnect. Never store a
 // reusable ticket, guest name or door credential in the write-ahead queue.
@@ -64,8 +95,8 @@ export function useDoor(
   const [pending, setPending] = useState(queue.scans);
   const [blocked, block] = useState(queue.blocked);
   const [roster, setRoster] = useState<Roster>();
-  const [denied, deny] = useState<string[]>();
-  const [network, setNetwork] = useState("Connecting");
+  const [denied, deny] = useState<DeniedItem[]>();
+  const [network, setNetwork] = useState<DoorNetwork>("Connecting");
   const [log, setLog] = useState<Outcome[]>([]);
   const retry = useRef((_manual = true) => {});
   const feedback = useEffectEvent(report);
@@ -78,7 +109,7 @@ export function useDoor(
       report({
         ...scan,
         cue: "failure",
-        error: "Payment invoice. Scan the door ticket instead.",
+        error: { code: "invoiceQr" },
         ms: 0,
       });
       return;
@@ -93,7 +124,7 @@ export function useDoor(
       report({
         ...scan,
         cue: "failure",
-        error: "Scan not saved · restore tab storage and rescan",
+        error: { code: "scanNotSaved" },
         ms: 0,
       });
       return;
@@ -117,7 +148,7 @@ export function useDoor(
       void poll();
     }
     const base = "events/" + id;
-    function finish(scan: Scan, cue: Outcome["cue"], error?: string) {
+    function finish(scan: Scan, cue: Outcome["cue"], error?: DoorError) {
       const result = {
         ...scan,
         cue,
@@ -130,7 +161,7 @@ export function useDoor(
         queue.save(queue.scans.slice(1));
       } catch {
         block(true);
-        throw Error("Queue storage unavailable");
+        throw Error("queue_storage_unavailable");
       }
       setPending(queue.scans);
       setLog((rows) => [result, ...rows].slice(0, 10));
@@ -174,7 +205,7 @@ export function useDoor(
           if (stopped || (!manual && !online())) break;
           const g = byHash.get(scan.hash);
           if (!g) {
-            finish(scan, "failure", "Rejected · unknown ticket");
+            finish(scan, "failure", { code: "unknownTicket" });
             continue;
           }
           if (g.checked !== null) {
@@ -182,7 +213,7 @@ export function useDoor(
             continue;
           }
           if (data.event.closed) {
-            finish(scan, "failure", "Rejected · event closed");
+            finish(scan, "failure", { code: "eventClosed" });
             continue;
           }
           try {
@@ -203,7 +234,7 @@ export function useDoor(
           } catch (err) {
             if (stopped) return;
             if (!(err instanceof RequestRejected)) throw err;
-            finish(scan, "failure", "Rejected · " + err.message);
+            finish(scan, "failure", { code: "rejected", detail: err.message });
           }
         }
         // A successful explicit retry must also refresh the roster after
@@ -221,16 +252,16 @@ export function useDoor(
         if (err instanceof AccessDenied) {
           stopped = true;
           deny(
-            queue.scans.map(
-              (s) =>
-                aliases.get(s.hash) ?? "Unknown ticket · " + s.hash.slice(0, 8),
-            ),
+            queue.scans.map((s) => ({
+              hash: s.hash,
+              alias: aliases.get(s.hash),
+            })),
           );
           aliases.clear();
           setRoster(undefined);
           try {
             for (const scan of queue.scans)
-              finish(scan, "failure", "Rejected · link revoked");
+              finish(scan, "failure", { code: "linkRevoked" });
           } catch {
             block(true);
           }

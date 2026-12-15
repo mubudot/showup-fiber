@@ -1,5 +1,11 @@
 import { EventReport } from "./report.tsx";
-import { fingerprint, useDoor, type Outcome } from "./door.ts";
+import {
+  fingerprint,
+  formatDoorError,
+  useDoor,
+  type DoorNetwork,
+  type Outcome,
+} from "./door.ts";
 import { SaveEvent } from "./events.tsx";
 import { quorumTime, formatAsset } from "./format.ts";
 import { useState, useEffect, useRef } from "react";
@@ -21,6 +27,7 @@ import {
   CopyButton,
   Heading,
   network,
+  networkLabel,
   Ledger,
   PayoutRecord,
   Liquidity,
@@ -31,11 +38,20 @@ import {
   when,
   type Roster,
 } from "./ui.tsx";
+import {
+  localeTag,
+  moneyLabel,
+  releaseLabel,
+  statusLabel,
+  useI18n,
+  type DictKey,
+} from "./i18n.ts";
 
 type Props = { data: Roster; auth: string; refresh: () => void };
 function Share({ url, staff = false }: { url: string; staff?: boolean }) {
+  const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
-  const title = staff ? "Door QR" : "RSVP QR";
+  const title = t(staff ? "share.doorQr" : "share.rsvpQr");
   return (
     <>
       <button className="sub" onClick={() => dialog.current?.showModal()}>
@@ -43,11 +59,7 @@ function Share({ url, staff = false }: { url: string; staff?: boolean }) {
       </button>
       <dialog className="share" ref={dialog} aria-label={title}>
         <h2>{title}</h2>
-        <p>
-          {staff
-            ? "Staff only. Anyone with this link can view the roster and check guests in."
-            : "Share this code with guests to collect free RSVPs."}
-        </p>
+        <p>{t(staff ? "share.staffDesc" : "share.guestDesc")}</p>
         <QRCodeSVG
           className="qr"
           title={title}
@@ -58,9 +70,9 @@ function Share({ url, staff = false }: { url: string; staff?: boolean }) {
         <form method="dialog" className="buttons">
           <CopyButton
             text={url}
-            label={staff ? "Copy door link" : "Copy RSVP link"}
+            label={t(staff ? "share.copyDoorLink" : "share.copyRsvpLink")}
           />
-          <button>Done</button>
+          <button>{t("common.done")}</button>
         </form>
       </dialog>
     </>
@@ -68,6 +80,7 @@ function Share({ url, staff = false }: { url: string; staff?: boolean }) {
 }
 
 function GuestList({ guests, event }: Pick<Roster, "event" | "guests">) {
+  const { t, lang } = useI18n();
   const [query, search] = useState(""),
     [filter, select] = useState("All");
   const filtered = guests.filter(
@@ -80,7 +93,7 @@ function GuestList({ guests, event }: Pick<Roster, "event" | "guests">) {
     <section className="card stack">
       <div className="line">
         <h2>
-          Guest list · {filtered.length} / {guests.length}
+          {t("guests.title", { shown: filtered.length, total: guests.length })}
         </h2>
         <a
           className="sub"
@@ -92,21 +105,21 @@ function GuestList({ guests, event }: Pick<Roster, "event" | "guests">) {
             )
           }
         >
-          Export CSV
+          {t("guests.exportCsv")}
         </a>
       </div>
       <div className="pair">
         <label>
-          Search roster
+          {t("guests.search")}
           <input
             type="search"
             value={query}
             onChange={(ev) => search(ev.target.value)}
-            placeholder="Find an alias"
+            placeholder={t("guests.searchPlaceholder")}
           />
         </label>
         <label>
-          Ticket status
+          {t("guests.status")}
           <select value={filter} onChange={(ev) => select(ev.target.value)}>
             {[
               "All",
@@ -122,26 +135,31 @@ function GuestList({ guests, event }: Pick<Roster, "event" | "guests">) {
               "Withdrawn",
               "Expired",
             ].map((name) => (
-              <option key={name}>{name}</option>
+              <option key={name} value={name}>
+                {statusLabel(name, lang)}
+              </option>
             ))}
           </select>
         </label>
       </div>
-      {!filtered.length && <p>No matching guests.</p>}
+      {!filtered.length && <p>{t("guests.none")}</p>}
       {filtered.map((g) => (
         <div key={g.qr} className="entry">
           <div className="line">
             <b>{g.name}</b>
             <span>
-              {g.status}
-              {g.status === "Refunded" && " · " + releaseReason(g)}
+              {statusLabel(g.status, lang)}
+              {g.status === "Refunded" &&
+                " · " + releaseLabel(releaseReason(g), lang)}
             </span>
           </div>
           <small>
             {[
-              g.locked && "Locked " + when(g.locked),
-              g.checked && "Checked in " + when(g.checked),
-              g.finished && "Finished " + when(g.finished),
+              g.locked && t("guests.lockedAt", { when: when(g.locked, lang) }),
+              g.checked &&
+                t("guests.checkedAt", { when: when(g.checked, lang) }),
+              g.finished &&
+                t("guests.finishedAt", { when: when(g.finished, lang) }),
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -156,6 +174,7 @@ export function Dashboard({
   auth,
   refresh,
 }: Props) {
+  const { t, lang } = useI18n();
   const { run, error, busy } = useAction();
   const now = Date.now(),
     until = e.auto_close ?? e.cutoff;
@@ -164,39 +183,49 @@ export function Dashboard({
   const simulated = network === "Simulated Fiber";
   const scanner = link("door/" + e.id + "/" + door);
   const url = link("event/" + e.id);
+  const noShows = t(
+    stats.Forfeited === 1 ? "dash.noShowSingular" : "dash.noShowPlural",
+    { count: stats.Forfeited },
+  );
   return (
     <>
       <Heading
-        tag={e.closed ? "Event closed" : "Organiser dashboard"}
+        tag={t(e.closed ? "dash.tagClosed" : "dash.tagOpen")}
         title={e.title}
       >
         <p>
-          {when(e.start)} {Intl.DateTimeFormat().resolvedOptions().timeZone} ·{" "}
-          {e.venue} · {e.capacity} seats
+          {t("dash.meta", {
+            when: when(e.start, lang),
+            tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            venue: e.venue,
+            capacity: e.capacity,
+          })}
           {e.asset === "tUSD" &&
-            (simulated
-              ? " · Simulated tUSD · 6 decimals"
-              : " · Testnet xUDT · 6 decimals")}
+            t(simulated ? "dash.metaTusdSim" : "dash.metaTusdLive")}
         </p>
       </Heading>
       <Quorum e={e} />
       <div className="stats">
         {Object.entries(money).map(([name, value]) => (
           <div key={name}>
-            <div className="mono">{name}</div>
+            <div className="mono">{moneyLabel(name, lang)}</div>
             <strong>
               {value} <span>{e.asset}</span>
             </strong>
             {name === "Released" && (
               <small>
-                Door {stats["Door refunds"] * e.deposit} · Withdrawal{" "}
-                {stats["Withdrawal refunds"] * e.deposit}
-                {!!stats["Quorum releases"] && (
-                  <> · Quorum {stats["Quorum releases"] * e.deposit}</>
-                )}
-                {!!stats["Other refunds"] && (
-                  <> · Other {stats["Other refunds"] * e.deposit}</>
-                )}
+                {t("dash.releasedBreakdown", {
+                  door: stats["Door refunds"] * e.deposit,
+                  withdrawal: stats["Withdrawal refunds"] * e.deposit,
+                })}
+                {!!stats["Quorum releases"] &&
+                  t("dash.releasedQuorum", {
+                    quorum: stats["Quorum releases"] * e.deposit,
+                  })}
+                {!!stats["Other refunds"] &&
+                  t("dash.releasedOther", {
+                    other: stats["Other refunds"] * e.deposit,
+                  })}
               </small>
             )}
           </div>
@@ -205,29 +234,45 @@ export function Dashboard({
       <div className="metrics">
         <div>
           <h2>
-            {e.closed ? "Seats used" : "Seats"} · {e.count} / {e.capacity}
+            {t(e.closed ? "dash.seatsUsed" : "dash.seats", {
+              count: e.count,
+              capacity: e.capacity,
+            })}
           </h2>
           <small>
-            {stats.Tickets} tickets · {stats.Interested} interested ·{" "}
-            {stats.Locked} locked
+            {t("dash.seatsSummary", {
+              tickets: stats.Tickets,
+              interested: stats.Interested,
+              locked: stats.Locked,
+            })}
           </small>
         </div>
         <div>
           <h2>
-            Checked in · {stats["Checked in"]} / {e.count}
+            {t("dash.checkedInHeading", {
+              checked: stats["Checked in"],
+              count: e.count,
+            })}
           </h2>
           <small>
-            Released at door {stats["Door refunds"]} · Withdrawals{" "}
-            {stats["Withdrawal refunds"]} · Other releases{" "}
-            {stats["Other refunds"]}
-            {!!e.quorum && <> · Quorum releases {stats["Quorum releases"]}</>}
+            {t("dash.releasesSummary", {
+              door: stats["Door refunds"],
+              withdrawal: stats["Withdrawal refunds"],
+              other: stats["Other refunds"],
+            })}
+            {!!e.quorum &&
+              t("dash.quorumReleases", { quorum: stats["Quorum releases"] })}
           </small>
         </div>
         <div>
-          <h2>Outcomes</h2>
+          <h2>{t("dash.outcomes")}</h2>
           <small>
-            {stats.Forfeited} forfeited · {stats.Withdrawn} withdrawn unpaid ·{" "}
-            {stats.Expired} expired · {stats.Pending} pending
+            {t("dash.outcomesSummary", {
+              forfeited: stats.Forfeited,
+              withdrawn: stats.Withdrawn,
+              expired: stats.Expired,
+              pending: stats.Pending,
+            })}
           </small>
         </div>
       </div>
@@ -242,10 +287,10 @@ export function Dashboard({
           />
         )}
         <details open>
-          <summary>Fiber activity</summary>
-          <small>Recent calls since restart · newest first</small>
+          <summary>{t("dash.fiberActivity")}</summary>
+          <small>{t("dash.activityHint")}</small>
           <div className="calls">
-            {!activity?.length && <p>Waiting for a ticket request.</p>}
+            {!activity?.length && <p>{t("dash.activityEmpty")}</p>}
             {activity?.slice(0, all ? undefined : 5).map((a) => (
               <div
                 key={a.seq}
@@ -256,7 +301,7 @@ export function Dashboard({
                 }
               >
                 <time>
-                  {new Date(a.at).toLocaleTimeString(undefined, {
+                  {new Date(a.at).toLocaleTimeString(localeTag(lang), {
                     hour: "2-digit",
                     minute: "2-digit",
                     second: "2-digit",
@@ -269,10 +314,11 @@ export function Dashboard({
                 </b>
                 <span>
                   {a.node} ·{" "}
-                  {network === "Simulated Fiber" ? "sim" : a.ms + " ms"}
-                  {a.fee !== null && (
-                    <> · {formatAsset(a.fee, e.asset)} payer fee</>
-                  )}
+                  {network === "Simulated Fiber"
+                    ? t("dash.simTag")
+                    : t("dash.msTag", { ms: a.ms })}
+                  {a.fee !== null &&
+                    t("dash.payerFee", { fee: formatAsset(a.fee, e.asset) })}
                 </span>
                 <a
                   href={url + "?hash=" + a.payment_hash}
@@ -290,7 +336,9 @@ export function Dashboard({
               aria-expanded={all}
               onClick={() => showAll(!all)}
             >
-              {all ? "Show latest five" : "Show all " + activity.length}
+              {all
+                ? t("dash.showLatestFive")
+                : t("dash.showAll", { n: activity.length })}
             </button>
           )}
         </details>
@@ -302,7 +350,7 @@ export function Dashboard({
           target={disk ? "_self" : "_blank"}
           rel="noopener"
         >
-          <ScanLine /> Door scanner
+          <ScanLine /> {t("dash.doorScanner")}
         </a>
         {!disk && <Share key={scanner} url={scanner} staff />}
         {!disk && <Share url={url} />}
@@ -312,18 +360,18 @@ export function Dashboard({
           target={disk ? "_self" : "_blank"}
           rel="noopener"
         >
-          RSVP page
+          {t("dash.rsvpPage")}
         </a>
         {!disk && (
-          <CopyButton text={location.href} label="Private dashboard link" />
+          <CopyButton text={location.href} label={t("dash.privateLink")} />
         )}
       </div>
       <details>
-        <summary>Staff access</summary>
+        <summary>{t("dash.staffAccess")}</summary>
         <Confirm
-          label="Rotate door link"
+          label={t("dash.rotateDoor")}
           disabled={busy}
-          detail="Revoke the current link for all staff immediately. Share the new Door QR with trusted staff. Existing check-ins stay recorded."
+          detail={t("dash.rotateDoorDetail")}
           accept={() =>
             run(async () => {
               const result = await api(
@@ -342,39 +390,44 @@ export function Dashboard({
           }
         />
       </details>
-      {!disk && (
-        <p className="hint">
-          Keep the dashboard private. Send staff the door link and guests the
-          RSVP link.
-        </p>
-      )}
+      {!disk && <p className="hint">{t("dash.privacyHint")}</p>}
       <section className="line card">
         <div>
           <h2>{e.fund}</h2>
           <p>
             <b>
-              {money.Forfeited} {e.asset} collected on hub
+              {t("dash.collectedOnHub", {
+                amount: money.Forfeited,
+                asset: e.asset,
+              })}
             </b>{" "}
             ·{" "}
             {e.payout
-              ? "Payout recorded"
+              ? t("dash.payoutRecorded")
               : money.Forfeited
-                ? "Owed " + money.Forfeited + " " + e.asset
-                : "Nothing owed"}
+                ? t("dash.owedAmount", {
+                    amount: money.Forfeited,
+                    asset: e.asset,
+                  })
+                : t("dash.nothingOwed")}
           </p>
           <small>
-            {stats.Forfeited} {stats.Forfeited === 1 ? "no-show" : "no-shows"} ×{" "}
-            {e.deposit} {e.asset} · Payer fees on forfeits{" "}
-            {payerFees === null
-              ? "unknown (external or unconfirmed)"
-              : formatAsset(payerFees, e.asset)}
+            {t("dash.forfeitBreakdown", {
+              noShows,
+              deposit: e.deposit,
+              asset: e.asset,
+              fees:
+                payerFees === null
+                  ? t("dash.feesUnknown")
+                  : formatAsset(payerFees, e.asset),
+            })}
           </small>
           {e.payout ? (
             <PayoutRecord event={e} />
           ) : (
             <>
               {!simulated && money.Forfeited > 0 && (
-                <small>Pay the fund manually.</small>
+                <small>{t("dash.payManually")}</small>
               )}
               {(disk || location.protocol === "http:") &&
                 e.closed &&
@@ -388,7 +441,7 @@ export function Dashboard({
                     {!simulated && (
                       <>
                         <label>
-                          Paid beneficiary invoice
+                          {t("dash.beneficiaryInvoice")}
                           <textarea
                             value={invoice}
                             onChange={(ev) => setInvoice(ev.target.value)}
@@ -398,22 +451,23 @@ export function Dashboard({
                           />
                         </label>
                         <small>
-                          Use the fund’s original signed SHA-256 testnet invoice
-                          for at least {money.Forfeited} {e.asset} paid from the
-                          hub.
+                          {t("dash.beneficiaryHint", {
+                            amount: money.Forfeited,
+                            asset: e.asset,
+                          })}
                         </small>
                       </>
                     )}
                     <Confirm
                       step="payout"
-                      label="Record payout"
+                      label={t("dash.recordPayout")}
                       destructive={false}
                       disabled={busy || (!simulated && !invoice.trim())}
-                      detail={
+                      detail={t(
                         simulated
-                          ? "Add a simulated payout receipt to the ledger? No funds move."
-                          : "Permanently publish the payment hash, preimage, amount and fee? Confirm disclosure approval first. This sends no funds."
-                      }
+                          ? "dash.recordPayoutSim"
+                          : "dash.recordPayoutLive",
+                      )}
                       accept={() =>
                         run(async () => {
                           await api("events/" + e.id + "/payout", auth, {
@@ -436,13 +490,17 @@ export function Dashboard({
           )}
           {!e.closed && (
             <small>
-              Close from {when(e.end)}.{" "}
-              {e.auto_close
-                ? "Auto-close at " + when(e.auto_close) + "."
-                : "Manual close only."}{" "}
-              Close before {when(e.cutoff)} or unclaimed deposits are released.{" "}
-              {Math.max(0, Math.ceil((until - now) / 60000))} min until{" "}
-              {e.auto_close ? "auto-close" : "cutoff"}.
+              {t("dash.closeInfo", {
+                end: when(e.end, lang),
+                policy: e.auto_close
+                  ? t("terms.autoCloseAt", { when: when(e.auto_close, lang) })
+                  : t("terms.manualCloseOnly"),
+                cutoff: when(e.cutoff, lang),
+                minutes: Math.max(0, Math.ceil((until - now) / 60000)),
+                untilKind: t(
+                  e.auto_close ? "dash.untilAutoClose" : "dash.untilCutoff",
+                ),
+              })}
             </small>
           )}
         </div>
@@ -460,21 +518,18 @@ export function Dashboard({
                 })
               }
             >
-              Advance to event end
+              {t("dash.advanceEnd")}
             </button>
           )}
         {!e.closed && now < until && (
           <Confirm
             step="close"
-            label="Close event"
+            label={t("dash.closeEvent")}
             disabled={busy || now < e.end}
-            detail={
-              "End check-in and settle " +
-              stats.Locked +
-              " outstanding holds for " +
-              e.fund +
-              ". This is final."
-            }
+            detail={t("dash.closeEventDetail", {
+              locked: stats.Locked,
+              fund: e.fund,
+            })}
             accept={() =>
               run(async () => {
                 await api("events/" + e.id + "/close", auth, {});
@@ -486,10 +541,10 @@ export function Dashboard({
         {e.closed && (
           <b>
             {e.quorum_missed
-              ? "Cancelled"
+              ? t("dash.statusCancelled")
               : e.closed >= e.cutoff
-                ? "Closed after cutoff · No new forfeits"
-                : "Closed"}
+                ? t("dash.statusClosedCutoff")
+                : t("dash.statusClosed")}
           </b>
         )}
       </section>
@@ -515,9 +570,10 @@ function CameraView({
   scan: (value: string) => void;
   stop: () => void;
 }) {
+  const { t } = useI18n();
   const video = useRef<HTMLVideoElement>(null),
     callback = useRef(scan);
-  const [error, set] = useState("");
+  const [unavailable, setUnavailable] = useState(false);
   callback.current = scan;
   useEffect(() => {
     let cancelled = false,
@@ -584,7 +640,7 @@ function CameraView({
         void wake();
         read();
       } catch {
-        if (!cancelled) set("Camera unavailable. Search by alias below.");
+        if (!cancelled) setUnavailable(true);
       }
     }
     start();
@@ -598,8 +654,8 @@ function CameraView({
   }, []);
   return (
     <>
-      {error ? (
-        <p role="alert">{error}</p>
+      {unavailable ? (
+        <p role="alert">{t("camera.unavailable")}</p>
       ) : (
         <div className="viewfinder">
           <video
@@ -608,12 +664,12 @@ function CameraView({
             ref={video}
             playsInline
             muted
-            aria-label="Ticket camera"
+            aria-label={t("camera.ariaLabel")}
           />
         </div>
       )}
       <button className="sub" onClick={stop}>
-        Stop camera
+        {t("camera.stop")}
       </button>
     </>
   );
@@ -672,7 +728,15 @@ function useDoorSound() {
   };
 }
 
+const doorNetKey: Record<DoorNetwork, DictKey> = {
+  Connecting: "door.netConnecting",
+  Online: "door.netOnline",
+  Degraded: "door.netDegraded",
+  Offline: "door.netOffline",
+};
+
 export function Door({ id, auth }: { id: string; auth: string }) {
+  const { t, lang } = useI18n();
   const [query, setQuery] = useState(""),
     [camera, setCamera] = useState(false),
     [filter, setFilter] = useState("Pending"),
@@ -680,7 +744,7 @@ export function Door({ id, auth }: { id: string; auth: string }) {
     [flash, setFlash] = useState(false);
   const sound = useDoorSound();
   const recent = useRef(new Map<string, number>());
-  const { roster, pending, log, blocked, denied, network, enqueue, retry } =
+  const { roster, pending, log, blocked, denied, network: net, enqueue, retry } =
     useDoor(id, auth, feedback);
   useEffect(() => {
     if (!result) return;
@@ -696,23 +760,36 @@ export function Door({ id, auth }: { id: string; auth: string }) {
   if (denied !== undefined)
     return (
       <p role="alert">
-        Door access denied. Ask the organiser for a new staff link.
+        {t("door.accessDenied")}
         {denied.length > 0 && (
           <>
             {" "}
-            Rejected · link revoked ({denied.length} queued). Confirm attendance
-            with the organiser for {denied.join(", ")}.
+            {t("door.revokedQueued", {
+              count: denied.length,
+              names: denied
+                .map(
+                  (d) =>
+                    d.alias ??
+                    t("door.unknownTicketPrefix", {
+                      prefix: d.hash.slice(0, 8),
+                    }),
+                )
+                .join(", "),
+            })}
           </>
         )}
-        {blocked && " Queue storage unavailable."}
+        {blocked && " " + t("door.queueUnavailable")}
       </p>
     );
   if (!roster)
     return (
       <p role="status">
-        {network} · Waiting for the door roster. {pending.length} queued.
+        {t("door.waitingRoster", {
+          net: t(doorNetKey[net]),
+          count: pending.length,
+        })}
         <button className="sub" onClick={() => retry.current()}>
-          Retry now
+          {t("door.retryNow")}
         </button>
       </p>
     );
@@ -741,70 +818,68 @@ export function Door({ id, auth }: { id: string; auth: string }) {
   }
   return (
     <section className="narrow stack">
-      <Heading tag="Door scanner" title={e.title} />
+      <Heading tag={t("door.tag")} title={e.title} />
       <Quorum e={e} />
       <div className="attendance line">
         <b>
-          Checked in {stats["Checked in"]} / {e.count}
-          {pending.length > 0 && " · " + pending.length + " queued"}
+          {t("door.checkedInCount", {
+            checked: stats["Checked in"],
+            count: e.count,
+          })}
+          {pending.length > 0 &&
+            t("door.queuedSuffix", { count: pending.length })}
         </b>
         <button
           className="sub"
           aria-pressed={sound.muted}
           onClick={sound.toggle}
         >
-          {sound.muted ? "Enable sound" : "Mute"}
+          {t(sound.muted ? "door.enableSound" : "door.mute")}
         </button>
         <small
           className={
             "connectivity " +
-            (network === "Online" && !blocked && !pending.length
+            (net === "Online" && !blocked && !pending.length
               ? "ready"
               : "duplicate")
           }
         >
-          {disk ? "On device" : network}
+          {disk ? t("door.onDevice") : t(doorNetKey[net])}
           {blocked
-            ? " · scans not saved"
+            ? t("door.scansNotSaved")
             : pending.length
-              ? " · " + pending.length + " queued"
+              ? t("door.queuedSuffix", { count: pending.length })
               : ""}
         </small>
         <progress
-          aria-label="Attendance"
+          aria-label={t("door.attendanceLabel")}
           value={stats["Checked in"]}
           max={e.count || 1}
         />
       </div>
-      {blocked && (
-        <p role="alert">
-          Tab storage unavailable. Scanning paused. Restore storage and reload
-          this door link.
-        </p>
-      )}
+      {blocked && <p role="alert">{t("door.storageBlocked")}</p>}
       {pending.length > 0 && (
         <aside className="card stack duplicate">
-          <b>Queued · not yet released</b>
-          <span>
-            Keep this tab open. Reconnect before close and confirm each release.
-          </span>
+          <b>{t("door.queuedTitle")}</b>
+          <span>{t("door.queuedHint")}</span>
           {pending.map((s) => (
             <div className="line" key={s.hash}>
-              <b>{byHash.get(s.hash)?.name ?? "Unknown ticket"}</b>
-              <time>{new Date(s.at).toLocaleTimeString()}</time>
+              <b>{byHash.get(s.hash)?.name ?? t("door.unknownTicket")}</b>
+              <time>{new Date(s.at).toLocaleTimeString(localeTag(lang))}</time>
             </div>
           ))}
           <button className="sub" onClick={() => retry.current()}>
-            Retry now
+            {t("door.retryNow")}
           </button>
         </aside>
       )}
       {e.closed ? (
-        <p>Check-in has ended.</p>
+        <p>{t("door.checkinEnded")}</p>
       ) : e.quorum && e.quorum_count === null ? (
         <p>
-          {quorumTime(e.start - Date.now())} · Check-in opens if the minimum is
-          met.
+          {t("door.quorumWaiting", {
+            time: quorumTime(e.start - Date.now(), lang),
+          })}
         </p>
       ) : camera ? (
         <CameraView scan={check} stop={() => setCamera(false)} />
@@ -817,7 +892,7 @@ export function Door({ id, auth }: { id: string; auth: string }) {
             show(undefined);
           }}
         >
-          <Camera /> Scan a ticket
+          <Camera /> {t("door.scanTicket")}
         </button>
       )}
       {result && (result.cue !== "queued" || flash) && (
@@ -827,29 +902,28 @@ export function Door({ id, auth }: { id: string; auth: string }) {
         >
           {result.cue === "success" ? <CheckCircle2 /> : <AlertCircle />}
           <strong>
-            {guest?.name ?? (result.error ? "Scan again" : "Ticket read")}
+            {guest?.name ??
+              t(result.error ? "door.scanAgain" : "door.ticketRead")}
           </strong>
           <b>
-            {result.error ??
-              (result.cue === "queued"
-                ? "Queued · not yet released"
+            {result.error
+              ? formatDoorError(result.error, lang)
+              : result.cue === "queued"
+                ? t("door.queuedTitle")
                 : result.cue === "duplicate"
-                  ? "Already checked in"
-                  : "Checked in")}
+                  ? t("door.alreadyCheckedIn")
+                  : statusLabel("Checked in", lang)}
           </b>
-          {result.cue === "queued" && (
-            <span>Keep this tab open until the scan syncs.</span>
-          )}
+          {result.cue === "queued" && <span>{t("door.keepTabSync")}</span>}
           {!result.error && result.cue !== "queued" && (
             <span>
               {guest?.status === "Refunded" && guest.checked
-                ? "Refunded in " +
-                  (guest.finished! - guest.checked) +
-                  " ms · " +
-                  e.deposit +
-                  " " +
-                  e.asset
-                : "Release pending"}
+                ? t("door.refundedIn", {
+                    ms: guest.finished! - guest.checked,
+                    deposit: e.deposit,
+                    asset: e.asset,
+                  })
+                : t("door.releasePending")}
             </span>
           )}
           {!result.error &&
@@ -860,23 +934,25 @@ export function Door({ id, auth }: { id: string; auth: string }) {
         </div>
       )}
       <details className="scan-log">
-        <summary>Last 10 scans · {log.length}</summary>
-        {!log.length && <small>Completed scans appear here.</small>}
+        <summary>{t("door.lastScans", { count: log.length })}</summary>
+        {!log.length && <small>{t("door.lastScansEmpty")}</small>}
         {log.map((s, i) => {
           const g = byHash.get(s.hash);
           return (
             <div className="entry" key={i}>
               <b>
-                {g?.name ?? "Unknown ticket"} ·{" "}
-                {s.error ??
-                  (s.cue === "duplicate"
-                    ? "Already checked in"
+                {g?.name ?? t("door.unknownTicket")} ·{" "}
+                {s.error
+                  ? formatDoorError(s.error, lang)
+                  : s.cue === "duplicate"
+                    ? t("door.alreadyCheckedIn")
                     : g?.checked && g.status === "Refunded"
-                      ? "Released"
-                      : "Release pending")}
+                      ? t("money.Released")
+                      : t("door.releasePending")}
               </b>
               <small>
-                {new Date(s.at).toLocaleTimeString()} · {s.ms} ms to decision
+                {new Date(s.at).toLocaleTimeString(localeTag(lang))} ·{" "}
+                {t("door.msToDecision", { ms: s.ms })}
               </small>
             </div>
           );
@@ -884,10 +960,10 @@ export function Door({ id, auth }: { id: string; auth: string }) {
       </details>
       <search>
         <label>
-          Find a guest
+          {t("door.findGuest")}
           <input
             type="search"
-            placeholder="Search by alias"
+            placeholder={t("door.findGuestPlaceholder")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -900,18 +976,18 @@ export function Door({ id, auth }: { id: string; auth: string }) {
             aria-pressed={filter === name}
             onClick={() => setFilter(name)}
           >
-            {name}
+            {statusLabel(name, lang)}
           </button>
         ))}
       </div>
       <div className="card">
-        {!matches.length && <p>No matching guests.</p>}
+        {!matches.length && <p>{t("guests.none")}</p>}
         {matches.map((g) => (
           <div className="line entry" key={g.qr}>
             <div>
               <b>{g.name}</b>
               <small>
-                {g.status} · {g.qr.slice(-5)}
+                {statusLabel(g.status, lang)} · {g.qr.slice(-5)}
               </small>
             </div>
             {g.status === "Locked" &&
@@ -920,16 +996,12 @@ export function Door({ id, auth }: { id: string; auth: string }) {
                 <Confirm
                   disabled={blocked}
                   step={g.name === "Alice" ? "alice" : undefined}
-                  label="Check in"
-                  detail={
-                    "Check in " +
-                    g.name +
-                    " without scanning? This releases " +
-                    e.deposit +
-                    " " +
-                    e.asset +
-                    ". Confirm the guest’s identity first."
-                  }
+                  label={t("door.checkIn")}
+                  detail={t("door.checkInDetail", {
+                    name: g.name,
+                    deposit: e.deposit,
+                    asset: e.asset,
+                  })}
                   accept={() => {
                     sound.enable();
                     check(g.qr);
@@ -943,14 +1015,16 @@ export function Door({ id, auth }: { id: string; auth: string }) {
   );
 }
 export function Nodes() {
+  const { t, lang } = useI18n();
   return (
     <>
-      <Heading title="Node panel" tag={network}>
+      <Heading title={t("nodes.title")} tag={networkLabel(lang)}>
         <p>
-          {network === "Simulated Fiber"
-            ? "Simulated CKB and tUSD"
-            : "Testnet CKB and tUSD"}{" "}
-          channels · Spendable balance excludes outgoing holds.
+          {t(
+            network === "Simulated Fiber"
+              ? "nodes.subtitleSim"
+              : "nodes.subtitleLive",
+          )}
         </p>
       </Heading>
       <Live<Awaited<ReturnType<typeof panel>>> path="nodes" delay={2000}>
@@ -965,23 +1039,35 @@ export function Nodes() {
                   </div>
                   <small>
                     {n.version
-                      ? "fnn " + n.version + " · " + n.peers + " peers"
-                      : "Offline or incompatible"}
+                      ? t("nodes.versionPeers", {
+                          version: n.version,
+                          peers: n.peers,
+                        })
+                      : t("nodes.offline")}
                   </small>
                   {n.channels.map((c, i) => (
                     <div key={i} className="entry">
                       <div className="mono">
-                        CH {i + 1} · {c.state}
+                        {t("nodes.channelHeader", {
+                          n: i + 1,
+                          state: c.state,
+                        })}
                       </div>
                       <strong>
                         {c.spendable} {c.asset}
                       </strong>
-                      <div>spendable</div>
+                      <div>{t("nodes.spendable")}</div>
                       <small>
-                        Local {c.local} · Remote {c.remote}
+                        {t("nodes.localRemote", {
+                          local: c.local,
+                          remote: c.remote,
+                        })}
                         <br />
-                        Incoming holds {c.incoming} {c.asset} · Outgoing holds{" "}
-                        {c.outgoing} {c.asset}
+                        {t("nodes.holds", {
+                          incoming: c.incoming,
+                          outgoing: c.outgoing,
+                          asset: c.asset,
+                        })}
                       </small>
                     </div>
                   ))}
@@ -989,17 +1075,18 @@ export function Nodes() {
               ))}
             </div>
             <section className="card">
-              <h2>Recent RPC actions</h2>
-              <small>Local process · newest first · read calls omitted</small>
-              {!history.length && <p>No actions yet.</p>}
+              <h2>{t("nodes.recentRpc")}</h2>
+              <small>{t("nodes.recentRpcHint")}</small>
+              {!history.length && <p>{t("nodes.noActions")}</p>}
               {history.map((h, i) => (
                 <div className="line entry" key={i}>
                   <small>
-                    {new Date(h.at).toLocaleTimeString()} · {h.node}
+                    {new Date(h.at).toLocaleTimeString(localeTag(lang))} ·{" "}
+                    {h.node}
                   </small>
                   <code>{h.method}</code>
                   <b>
-                    {h.ok ? "OK" : "Error"} · {h.ms} ms
+                    {t(h.ok ? "common.ok" : "common.error")} · {h.ms} ms
                   </b>
                 </div>
               ))}

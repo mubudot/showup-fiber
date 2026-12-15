@@ -5,7 +5,15 @@ import type { Head } from "../ledger.ts";
 import { anchor, headHash, verifyLedger } from "../verify-ledger.ts";
 import { units } from "../assets.ts";
 import { formatAsset } from "./format.ts";
-import { api, Limitations, network, useAction, type Roster } from "./ui.tsx";
+import {
+  api,
+  Limitations,
+  LocalizedError,
+  network,
+  useAction,
+  type Roster,
+} from "./ui.tsx";
+import { localeTag, useI18n } from "./i18n.ts";
 
 // Freeze a single verified response for the sheet, download and command.
 // Never merge a stale organiser fee with a newer set of forfeitures.
@@ -27,7 +35,7 @@ async function prepare({
     JSON.stringify(p.payout) !== JSON.stringify(event.payout) ||
     JSON.stringify(p.rows) !== JSON.stringify(ledger)
   )
-    throw Error("Ledger changed. Refresh the dashboard and try again.");
+    throw new LocalizedError({ kind: "key", key: "report.errChanged" });
   return {
     title: event.title,
     timeZone: event.time_zone ?? "UTC",
@@ -42,6 +50,7 @@ async function prepare({
 export function EventReport(
   props: Pick<Roster, "event" | "ledger" | "payerFees">,
 ) {
+  const { t, lang } = useI18n();
   const { busy, run, error } = useAction();
   const [sheet, show] = useState<Awaited<ReturnType<typeof prepare>>>();
   const launch = useRef<HTMLButtonElement>(null);
@@ -69,7 +78,7 @@ export function EventReport(
           disabled={busy}
           onClick={() => run(async () => show(await prepare(props)))}
         >
-          Event report
+          {t("report.button")}
         </button>
         {error}
       </>
@@ -87,11 +96,11 @@ export function EventReport(
   const unit = units(deposit, asset);
   const amount = (n: number | bigint | null) =>
     n === null
-      ? "Unknown"
-      : formatAsset(n, asset) +
-        " · " +
-        n.toLocaleString("en-US") +
-        (asset === "CKB" ? " shannons" : " base units");
+      ? t("common.unknown")
+      : t(asset === "CKB" ? "report.shannons" : "report.baseUnits", {
+          formatted: formatAsset(n, asset),
+          raw: n.toLocaleString("en-US"),
+        });
   const checked = rows.filter((r) => r.checked).length;
   const returned = rows.filter(
     (r) => r.checked && r.status === "Refunded",
@@ -103,14 +112,14 @@ export function EventReport(
     : "—";
   const closeDate = new Date(closed!);
   return createPortal(
-    <article className="report" aria-label="Event report">
+    <article className="report" aria-label={t("report.button")}>
       <div className="report-tools">
         <div className="buttons">
           <button ref={back} className="sub" onClick={() => show(undefined)}>
-            Back to dashboard
+            {t("report.back")}
           </button>
           <button onClick={() => window.print()}>
-            <Printer /> Print / PDF
+            <Printer /> {t("report.print")}
           </button>
           <a
             className="button"
@@ -120,31 +129,25 @@ export function EventReport(
               encodeURIComponent(JSON.stringify(snapshot))
             }
           >
-            <Download /> Download signed snapshot
+            <Download /> {t("ledger.download")}
           </a>
           <Limitations />
         </div>
-        <small>
-          Disable print headers and footers to keep your dashboard URL private.
-        </small>
+        <small>{t("report.printHint")}</small>
       </div>
       <div className="line mono">
-        <b>ShowUp / Event report</b>
+        <b>{t("report.headerTitle")}</b>
         <b>
           {asset === "tUSD"
-            ? simulated
-              ? "Simulated tUSD · 6 decimals"
-              : "Testnet tUSD · 6 decimals"
-            : simulated
-              ? "Simulated Fiber"
-              : "Fiber testnet"}
+            ? t(simulated ? "report.netTusdSim" : "report.netTusdLive")
+            : t(simulated ? "nav.simulatedFiber" : "nav.fiberTestnet")}
         </b>
       </div>
       <h1>{sheet.title}</h1>
       <p>
-        Closed{" "}
+        {t("report.closedPrefix")}
         <time dateTime={closeDate.toISOString()}>
-          {closeDate.toLocaleString("en-US", {
+          {closeDate.toLocaleString(localeTag(lang), {
             dateStyle: "medium",
             timeStyle: "short",
             timeZone: sheet.timeZone,
@@ -153,40 +156,41 @@ export function EventReport(
         </time>
       </p>
       <small>
-        {closeDate.toISOString()} · Event ID {event}
+        {t("report.eventId", { iso: closeDate.toISOString(), id: event })}
       </small>
-      <h2>Attendance & outcomes</h2>
+      <h2>{t("report.attendanceHeading")}</h2>
       <p>
-        <b>Attendance rate · {rate}</b> of {rows.length} invoices · {checked}{" "}
-        checked in
+        <b>{t("report.attendanceRate", { rate })}</b>
+        {t("report.ofInvoices", { total: rows.length, checked })}
       </p>
+      <p>{t("report.releasedForfeited", { refunded, forfeited })}</p>
       <p>
-        {refunded} released · {forfeited} forfeited
+        {t("report.otherOutcomes", {
+          expired: count("Expired"),
+          withdrawn: count("Withdrawn"),
+          pending,
+        })}
       </p>
-      <p>
-        {count("Expired")} expired · {count("Withdrawn")} withdrawn · {pending}{" "}
-        pending
-      </p>
-      {pending > 0 && (
-        <b>Interim totals · reopen after pending invoices resolve.</b>
-      )}
-      <h2>Settlement · {fund}</h2>
+      {pending > 0 && <b>{t("report.interim")}</b>}
+      <h2>{t("report.settlementHeading", { fund })}</h2>
       <dl>
         {[
-          ["Deposit per seat", amount(unit)],
-          ["Released across all invoices", amount(BigInt(refunded) * unit)],
-          ["Deposits returned to attendees", amount(BigInt(returned) * unit)],
-          ["Forfeited to hub", amount(BigInt(forfeited) * unit)],
-          ["Payer fees on forfeits¹", amount(payerFees)],
+          [t("report.rowDeposit"), amount(unit)],
+          [t("report.rowReleasedAll"), amount(BigInt(refunded) * unit)],
+          [t("report.rowReturnedAttendees"), amount(BigInt(returned) * unit)],
+          [t("report.rowForfeited"), amount(BigInt(forfeited) * unit)],
+          [t("report.rowPayerFees"), amount(payerFees)],
           [
-            "Manual payout",
+            t("report.rowManualPayout"),
             payout
-              ? "Recorded · " + amount(payout.amount)
+              ? t("report.payoutRecorded", { amount: amount(payout.amount) })
               : forfeited
-                ? "Owed · " + amount(BigInt(forfeited) * unit)
-                : "None due",
+                ? t("report.payoutOwed", {
+                    amount: amount(BigInt(forfeited) * unit),
+                  })
+                : t("report.payoutNone"),
           ],
-          ["Payout fee", payout ? amount(payout.fee) : "—"],
+          [t("report.rowPayoutFee"), payout ? amount(payout.fee) : "—"],
         ].map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
@@ -196,30 +200,32 @@ export function EventReport(
       </dl>
       {payout && (
         <p>
-          Payout hash <code>{payout.payment_hash}</code>
+          {t("report.payoutHash")}
+          <code>{payout.payment_hash}</code>
         </p>
       )}
       <h2>
-        Signed checkpoint · v{snapshot.payload.version} · sequence {seq}
+        {t("report.checkpointHeading", {
+          version: snapshot.payload.version,
+          seq,
+        })}
       </h2>
       <p>
-        Signature valid · {receipts}/{forfeited} forfeiture receipts verified
-        {payout && " · payout preimage verified"}
+        {t("report.checkpointSummary", { receipts, forfeited })}
+        {payout && t("report.checkpointPayout")}
       </p>
       <p>
-        Head SHA-256 <code>{head}</code>
+        {t("report.headSha")}
+        <code>{head}</code>
       </p>
       <p>
-        showup:anchor:v1 commitment <code>{commitment}</code>
+        {t("report.commitmentLabel")}
+        <code>{commitment}</code>
       </p>
       <code className="verify-command">
         npm run verify -- showup-ledger.json
       </code>
-      <small>
-        ¹ Title, time zone and payer fees are unsigned. Attendee returns count
-        checked-in refunds only. Check the signer and commitment independently.
-        Signatures cannot prove attendance or identify the beneficiary.
-      </small>
+      <small>{t("report.footnote")}</small>
     </article>,
     document.body,
   );

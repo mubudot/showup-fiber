@@ -4,6 +4,7 @@ import { simulator } from "../tests/simulator.ts";
 import { workshops, advanceEvent } from "../tests/workshops.ts";
 import { initDatabase } from "./disk-runtime.ts";
 import { mount } from "./main.tsx";
+import { t } from "./i18n.ts";
 
 declare const embeddedSQLite: string;
 async function start() {
@@ -52,7 +53,6 @@ async function start() {
   });
 }
 start().catch((err) => {
-  document.getElementById("root")!.textContent =
-    "Could not start the simulated sandbox. Open this file in a current browser with JavaScript and WebAssembly enabled.";
+  document.getElementById("root")!.textContent = t("doc.diskStartError");
   console.error(err);
 });

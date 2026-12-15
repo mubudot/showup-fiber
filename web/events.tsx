@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, Heading, network, when, type Roster } from "./ui.tsx";
+import { useI18n } from "./i18n.ts";
 
 // No discovery, polling or automatic saving. Only persist explicitly selected
 // owner links in this tab. Validate before constructing links or sending auth.
@@ -28,17 +29,15 @@ function store(items: Bookmark[]) {
   }
 }
 export function SaveEvent({ id, owner }: Bookmark) {
+  const { t } = useI18n();
   const [items, set] = useState(load);
   const saved = items?.some((b) => b.id === id);
   return (
     <details>
-      <summary>My events</summary>
-      <p>
-        This tab can remember private dashboard links. Anyone with access can
-        close events. Use only on a trusted device.
-      </p>
+      <summary>{t("events.summary")}</summary>
+      <p>{t("events.saveDesc")}</p>
       {items === null ? (
-        <small>Storage unavailable. Keep your private link separately.</small>
+        <small>{t("events.storageUnavailableSave")}</small>
       ) : (
         <div className="buttons">
           <button
@@ -50,10 +49,10 @@ export function SaveEvent({ id, owner }: Bookmark) {
               set(store(next) ? next : null);
             }}
           >
-            {saved ? "Forget this event" : "Save in this tab"}
+            {saved ? t("events.forgetThis") : t("events.saveInTab")}
           </button>
           <a className="sub" href="#events">
-            View my events ({items.length})
+            {t("events.viewCount", { n: items.length })}
           </a>
         </div>
       )}
@@ -61,6 +60,7 @@ export function SaveEvent({ id, owner }: Bookmark) {
   );
 }
 export function Events() {
+  const { t, lang } = useI18n();
   const [items, set] = useState(load);
   const [summaries, show] = useState(new Map<string, Roster | null>());
   const [error, fail] = useState(false);
@@ -82,24 +82,18 @@ export function Events() {
     [];
   return (
     <section className="narrow stack">
-      <Heading tag="Organiser" title="My events">
-        <p>
-          Private to this tab. Totals reflect available dashboards when you open
-          this list.
-        </p>
+      <Heading tag={t("create.tag")} title={t("events.summary")}>
+        <p>{t("events.listDesc")}</p>
       </Heading>
       {(!items || error) && (
-        <p role="alert">
-          Storage unavailable. Keep private dashboard links separately.
-        </p>
+        <p role="alert">{t("events.storageUnavailableList")}</p>
       )}
-      {items?.length === 0 && (
-        <p>Open a dashboard and choose My events to save a link.</p>
-      )}
+      {items?.length === 0 && <p>{t("events.empty")}</p>}
       {visible.length > 0 && (
         <b>
-          {visible.reduce((sum, s) => sum + s.stats["Checked in"], 0)} checked
-          in
+          {t("events.checkedInTotal", {
+            n: visible.reduce((sum, s) => sum + s.stats["Checked in"], 0),
+          })}
           {(["CKB", "tUSD"] as const)
             .map((asset) => {
               const entries = visible.filter((s) => s.event.asset === asset);
@@ -108,7 +102,10 @@ export function Events() {
                 (sum, s) => sum + BigInt(s.money.Forfeited),
                 0n,
               );
-              return " · " + total + " " + asset + " forfeited";
+              return t("events.forfeitedTotal", {
+                total: total.toString(),
+                asset,
+              });
             })
             .join("")}
         </b>
@@ -120,29 +117,40 @@ export function Events() {
             {data ? (
               <>
                 <small>
-                  {when(data.event.start)} ·{" "}
+                  {when(data.event.start, lang)} ·{" "}
                   {data.event.closed
                     ? data.event.quorum_missed
-                      ? "Minimum missed"
+                      ? t("events.stateMinimumMissed")
                       : data.money.Forfeited && !data.event.payout
-                        ? "Payout pending"
-                        : "Closed"
+                        ? t("events.statePayoutPending")
+                        : t("events.stateClosed")
                     : Date.now() >= data.event.end
-                      ? "Close due"
-                      : "Open"}
+                      ? t("events.stateCloseDue")
+                      : t("events.stateOpen")}
                 </small>
                 <h2>
                   <a href={"#manage/" + id + "/" + owner}>{data.event.title}</a>
                 </h2>
                 <p>
-                  {data.event.count} / {data.event.capacity} seats ·{" "}
-                  {data.money.Held} held · {data.money.Released} released ·{" "}
-                  {data.money.Forfeited} forfeited ({data.event.asset})
+                  {t("events.cardSummary", {
+                    count: data.event.count,
+                    capacity: data.event.capacity,
+                    held: data.money.Held,
+                    released: data.money.Released,
+                    forfeited: data.money.Forfeited,
+                    asset: data.event.asset,
+                  })}
                 </p>
               </>
             ) : (
               <p>
-                Event {i + 1} · {data === null ? "Unavailable" : "Loading…"}
+                {t("events.itemFallback", {
+                  n: i + 1,
+                  state:
+                    data === null
+                      ? t("events.unavailable")
+                      : t("common.loading"),
+                })}
               </p>
             )}
             <button
@@ -153,13 +161,13 @@ export function Events() {
                 else fail(true);
               }}
             >
-              Forget
+              {t("events.forget")}
             </button>
           </article>
         );
       })}
       <a className="button" href="#">
-        Create another event
+        {t("events.createAnother")}
       </a>
     </section>
   );

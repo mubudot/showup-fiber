@@ -9,29 +9,33 @@ import {
   Play,
   RotateCcw,
 } from "lucide-react";
-import { recordings } from "./recordings.ts";
+import { recordingDate, recordings, type Recording } from "./recordings.ts";
+import { useI18n } from "./i18n.ts";
 
 export function Replay() {
+  const { t, lang } = useI18n();
   const [run, setRun] = useState(0);
   return (
     <section className="replay stack">
       <div>
         <div className="eyebrow">
           <i />
-          Fiber testnet · {recordings[run].date ?? "14 Dec 2026"} · fnn 0.10.1
+          {t("replay.eyebrow", {
+            date: recordingDate(recordings[run], lang),
+          })}
         </div>
-        <h1>Testnet replay</h1>
-        <p>Read-only archive · 4 seconds per step · No payments</p>
+        <h1>{t("replay.title")}</h1>
+        <p>{t("replay.subtitle")}</p>
       </div>
-      <div className="runs" role="group" aria-label="Recorded runs">
-        {recordings.map(({ name }, i) => (
+      <div className="runs" role="group" aria-label={t("replay.runsLabel")}>
+        {recordings.map((item, i) => (
           <button
-            key={name}
+            key={item.id}
             className={run === i ? "" : "sub"}
             aria-pressed={run === i}
             onClick={() => setRun(i)}
           >
-            {name}
+            {t(item.nameKey)}
           </button>
         ))}
       </div>
@@ -40,7 +44,8 @@ export function Replay() {
   );
 }
 
-function Player({ run }: { run: (typeof recordings)[number] }) {
+function Player({ run }: { run: Recording }) {
+  const { t } = useI18n();
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const step = run.steps[index];
@@ -58,34 +63,40 @@ function Player({ run }: { run: (typeof recordings)[number] }) {
     }, 4000);
     return () => clearTimeout(timer);
   }, [playing, index, run]);
+  const walletLabel =
+    step.wallet === "Hub" ? t("replay.walletHub") : step.wallet;
   return (
     <div className="playback">
       <article className="card stack" ref={card}>
         <div className="line mono">
           <span>
-            Step {index + 1} / {run.steps.length}
+            {t("replay.stepCounter", { n: index + 1, total: run.steps.length })}
           </span>
-          {step.observed}
+          {step.observedKey ? t(step.observedKey) : step.observed}
         </div>
         <div aria-live="polite" aria-atomic="true">
-          <h2>{step.title}</h2>
+          <h2>{t(step.titleKey)}</h2>
           <div className="balance">
             <div className="mono">
-              {step.wallet} {step.wallet === "Hub" ? "local" : "spendable"} ·
-              test {run.asset ?? "CKB"}
+              {t(
+                step.wallet === "Hub"
+                  ? "replay.balanceLocal"
+                  : "replay.balanceSpendable",
+                { wallet: walletLabel, asset: run.asset ?? "CKB" },
+              )}
             </div>
             <div>
               <span>{step.before}</span>
-              <ArrowRight aria-label="to" />
+              <ArrowRight aria-label={t("replay.to")} />
               <strong>{step.after}</strong>
             </div>
           </div>
-          <p>{step.detail}</p>
+          <p>{t(step.detailKey)}</p>
         </div>
         <div className="transport">
           <button
             className="sub"
-            aria-label="Previous step"
+            aria-label={t("replay.prevStep")}
             disabled={index === 0}
             onClick={() => seek(index - 1)}
           >
@@ -101,23 +112,23 @@ function Player({ run }: { run: (typeof recordings)[number] }) {
             {last ? (
               <>
                 <RotateCcw />
-                Play again
+                {t("replay.playAgain")}
               </>
             ) : playing ? (
               <>
                 <Pause />
-                Pause
+                {t("replay.pause")}
               </>
             ) : (
               <>
                 <Play />
-                Play
+                {t("replay.play")}
               </>
             )}
           </button>
           <button
             className="sub"
-            aria-label="Next step"
+            aria-label={t("replay.nextStep")}
             disabled={last}
             onClick={() => seek(index + 1)}
           >
@@ -125,18 +136,18 @@ function Player({ run }: { run: (typeof recordings)[number] }) {
           </button>
         </div>
         <div className="hash">
-          <small>Fiber payment hash</small>
+          <small>{t("replay.paymentHash")}</small>
           <code>{step.hash}</code>
         </div>
       </article>
       <aside className="stack">
         <div>
-          <h2>{run.name}</h2>
-          <p>{run.context}</p>
+          <h2>{t(run.nameKey)}</h2>
+          <p>{t(run.contextKey)}</p>
         </div>
-        <ol aria-label="Replay steps">
-          {run.steps.map(({ title }, i) => (
-            <li key={title}>
+        <ol aria-label={t("replay.stepsLabel")}>
+          {run.steps.map((s, i) => (
+            <li key={s.titleKey}>
               <button
                 aria-current={i === index ? "step" : undefined}
                 onClick={() => {
@@ -145,13 +156,13 @@ function Player({ run }: { run: (typeof recordings)[number] }) {
                 }}
               >
                 <span>{i < index ? <Check /> : i + 1}</span>
-                {title}
+                {t(s.titleKey)}
               </button>
             </li>
           ))}
         </ol>
-        <small>Source · {run.source}</small>
-        {run.name === "Direct payout" && <AnchorRow live />}
+        <small>{t("replay.source", { source: run.source })}</small>
+        {run.id === "direct-payout" && <AnchorRow live />}
       </aside>
     </div>
   );
