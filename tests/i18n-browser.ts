@@ -1,0 +1,218 @@
+// Playwright Chrome bilingual verification across English and Simplified Chinese.
+// Uses the packaged disk+live HTML with fully mocked local API routes (no real testnet).
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { chromium, type Page } from "playwright-core";
+import { withLive } from "../live/page.ts";
+
+const pageOrigin = "https://pages.invalid";
+const apiOrigin = "https://api.invalid";
+const diskHtml = readFileSync("dist/showup.html", "utf8");
+const liveHtml = diskHtml.includes("data-live=")
+  ? diskHtml
+      .replace(/connect-src [^;]+;/, "connect-src " + apiOrigin + ";")
+      .replace(/data-live="[^"]+"/, 'data-live="' + apiOrigin + '"')
+  : withLive(diskHtml, apiOrigin);
+
+const syntheticHash = "0x" + "a1b2c3d4".repeat(8);
+const syntheticReturn = "0x" + "f0e1d2c3".repeat(8);
+
+async function fits(page: Page, label: string) {
+  const ok = await page.evaluate(
+    () => document.documentElement.scrollWidth <= innerWidth,
+  );
+  assert.ok(ok, "Horizontal overflow on " + label);
+}
+
+const browser = await chromium.launch({ channel: "chrome" });
+try {
+  // 1. Default locale en-US vs zh-CN, URL override, localStorage persistence, in-place switching
+  for (const width of [390, 1280]) {
+    const context = await browser.newContext({
+      viewport: { width, height: 844 },
+      locale: "en-US",
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(12000);
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+
+    let mockMode: "idle" | "held" | "rateLimit" = "idle";
+    await page.route("**/*", async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      if (url.origin === pageOrigin && url.pathname === "/") {
+        return route.fulfill({ contentType: "text/html", body: liveHtml });
+      }
+      if (url.pathname === "/favicon.ico") {
+        return route.fulfill({ status: 204 });
+      }
+      if (url.origin === apiOrigin && url.pathname === "/api/health") {
+        return route.fulfill({
+          json: {
+            nodes: { hub: true, alice: true, bob: true },
+            channelReady: true,
+            spendable: { alice: 499, hub: 51 },
+            reserveOk: true,
+            limits: {
+              amount: 1,
+              reserve: 10,
+              concurrent: 1,
+              perHour: 3,
+              perClientDay: 6,
+              perDay: 200,
+              settledPerDay: 20,
+              timeoutSeconds: 120,
+              noShowSeconds: 15,
+            },
+            today: { runs: 4, settledOrReserved: 1 },
+            active: false,
+            paused: false,
+            reason: null,
+          },
+        });
+      }
+      if (url.origin === apiOrigin && url.pathname === "/api/run") {
+        if (mockMode === "rateLimit") {
+          return route.fulfill({
+            status: 429,
+            json: {
+              error: "Three runs per hour per network. Try again later.",
+            },
+          });
+        }
+        return route.fulfill({
+          status: 201,
+          json: {
+            key: "a".repeat(32),
+            phase: "held",
+            paymentHash: syntheticHash,
+            returnHash: syntheticReturn,
+            deadline: Date.now() + 95000,
+            closesAt: null,
+            reason: null,
+          },
+        });
+      }
+      return route.abort();
+    });
+
+    // First visit with en-US -> English default
+    await page.goto(pageOrigin);
+    await page.locator(".guide").waitFor();
+    assert.equal(await page.locator("html").getAttribute("lang"), "en");
+    assert.equal(
+      await page.locator("#live-entry button").innerText(),
+      "Live testnet run",
+    );
+    await fits(page, "home-en-" + width);
+
+    // Record current hash route and advance simulation state before switching language
+    const initialHash = await page.evaluate(() => location.hash);
+    assert.ok(initialHash.startsWith("#manage/"));
+
+    // Switch to Chinese via header toggle — must NOT reload or change hash
+    await page.locator(".lang-switch").getByRole("button", { name: "中文" }).click();
+    assert.equal(await page.locator("html").getAttribute("lang"), "zh-CN");
+    assert.equal(await page.evaluate(() => location.hash), initialHash);
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem("showup.lang")),
+      "zh",
+    );
+    await page.locator("#live-entry button").getByText("实时测试网运行").waitFor();
+    await page.locator(".guide").getByText("为 Alice 签到").waitFor();
+    await fits(page, "home-zh-" + width);
+
+    // Reload preserves localStorage choice (zh)
+    await page.reload();
+    await page.locator(".guide").waitFor();
+    assert.equal(await page.locator("html").getAttribute("lang"), "zh-CN");
+    await page.locator("#live-entry button").getByText("实时测试网运行").waitFor();
+
+    // URL ?lang=en wins over localStorage="zh"
+    await page.goto(pageOrigin + "/?lang=en");
+    await page.locator(".guide").waitFor();
+    assert.equal(await page.locator("html").getAttribute("lang"), "en");
+    await page.locator("#live-entry button").getByText("Live testnet run").waitFor();
+
+    // URL ?lang=zh wins over localStorage="en"
+    await page.evaluate(() => localStorage.setItem("showup.lang", "en"));
+    await page.goto(pageOrigin + "/?lang=zh");
+    await page.locator(".guide").waitFor();
+    assert.equal(await page.locator("html").getAttribute("lang"), "zh-CN");
+    await page.locator("#live-entry button").getByText("实时测试网运行").waitFor();
+
+    // Open Live testnet run modal in zh (idle -> 429 rate-limit -> refresh -> held with hash)
+    await page.locator("#live-entry button").click();
+    const dialog = page.locator("#live-run");
+    await dialog.getByText(/今日已用 4 \/ 200 次/).waitFor();
+    assert.equal(
+      await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      true,
+    );
+    // Trigger mocked 429 rate-limit message in Chinese
+    mockMode = "rateLimit";
+    await dialog.locator('[data-act="start"]').click();
+    await dialog.getByText(/当前网络每小时最多运行 3 次/).waitFor();
+    // Refresh back to ready and start mocked run -> displays payment hash and Chinese status
+    mockMode = "held";
+    await dialog.locator('[data-act="refresh"]').click();
+    await dialog.locator('[data-act="start"]').waitFor();
+    await dialog.locator('[data-act="start"]').click();
+    await dialog.getByText(/已冻结 1 CKB/).waitFor();
+    assert.equal(await dialog.locator("code").first().innerText(), syntheticHash);
+    await dialog.locator(".live-top button").click();
+    await dialog.waitFor({ state: "hidden" });
+
+    // Verify a ledger in zh, then switch back to en while results stay rendered
+    await page.locator('.roles a[href="#verify"]').click();
+    await page.locator(".verify h1").getByText("验证账本").waitFor();
+    await page.locator(".verify button.primary").click();
+    await page.locator(".verify").getByText(/与 CKB 测试网交易/).waitFor();
+    await fits(page, "verify-zh-" + width);
+
+    // Switch back to EN while on #verify -> results re-render in English without reloading
+    await page.locator(".lang-switch").getByRole("button", { name: "EN" }).click();
+    assert.equal(await page.locator("html").getAttribute("lang"), "en");
+    await page.locator(".verify h1").getByText("Verify a ledger").waitFor();
+    await page.locator(".verify").getByText(/Matches CKB testnet output 0/).waitFor();
+    await fits(page, "verify-en-" + width);
+
+    // Testnet replay in zh and en
+    await page.locator('.roles a[href="#replay"]').click();
+    await page.locator(".replay h1").getByText("Testnet replay").waitFor();
+    await page.locator(".lang-switch").getByRole("button", { name: "中文" }).click();
+    await page.locator(".replay h1").getByText("测试网回放").waitFor();
+    await page.locator(".playback h2").first().getByText("锁定第 1 个席位").waitFor();
+    await fits(page, "replay-zh-" + width);
+
+    assert.deepEqual(errors, []);
+    await context.close();
+    console.log("Bilingual browser test passed at", width, "px");
+  }
+
+  // 2. First visit with zh-CN browser locale auto-selects Chinese on offline file:// disk & tour builds
+  for (const [label, file] of [
+    ["disk", "dist/showup.html"],
+    ["tour", "docs/showup.html"],
+  ] as const) {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      locale: "zh-CN",
+      offline: true,
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(10000);
+    await page.goto(pathToFileURL(file).href);
+    await page.waitForFunction(() => document.documentElement.lang === "zh-CN");
+    await fits(page, label + "-zh-390");
+    await page.locator(".lang-switch").getByRole("button", { name: "EN" }).click();
+    await page.waitForFunction(() => document.documentElement.lang === "en");
+    await fits(page, label + "-en-390");
+    await context.close();
+    console.log("Offline file:// zh-CN auto-detect & switch passed for", label);
+  }
+} finally {
+  await browser.close();
+}

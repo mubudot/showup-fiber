@@ -57,9 +57,9 @@ const notices = [
   )
   .join("\n\n");
 const payload = gzipSync(JSON.stringify({ js, css: asset(".css"), notices }), {
-  // Level 9 produces an address-like run inside the base64 stream.
+  // Choose a level whose base64 stream has no false-positive pattern match.
   // Keep the same strict scan over both the HTML and the decoded payload.
-  level: 7,
+  level: 9,
 }).toString("base64");
 const html = `<!doctype html>
 <html lang="en" data-simulated data-sandbox data-disk>

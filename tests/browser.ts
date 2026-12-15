@@ -39,7 +39,10 @@ assert.ok(address && typeof address === "object");
 const origin = "http://localhost:" + address.port;
 const errors: string[] = [];
 async function page() {
-  const p = await browser.newPage({ viewport: { width: 390, height: 830 } });
+  const p = await browser.newPage({
+    viewport: { width: 390, height: 830 },
+    locale: "en-US",
+  });
   p.setDefaultTimeout(12000);
   p.on("pageerror", (e) => errors.push(e.name));
   return p;

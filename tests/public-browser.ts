@@ -32,6 +32,7 @@ try {
     const origin = width === 390 ? pageOrigin : backend;
     const page = await browser.newPage({
       viewport: { width, height: 844 },
+      locale: "en-US",
       deviceScaleFactor: width === 390 ? 3 : 1,
       isMobile: width === 390,
     });

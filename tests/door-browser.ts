@@ -12,7 +12,10 @@ export async function offlineDoor(browser: Browser) {
   const addr = server.address();
   assert.ok(addr && typeof addr === "object");
   const base = "http://localhost:" + addr.port + "/#";
-  const p = await browser.newPage({ viewport: { width: 390, height: 830 } });
+  const p = await browser.newPage({
+    viewport: { width: 390, height: 830 },
+    locale: "en-US",
+  });
   const context = p.context();
   p.setDefaultTimeout(8000);
   const errors: string[] = [];

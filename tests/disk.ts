@@ -14,6 +14,7 @@ try {
   for (const width of [390, 1280]) {
     const page = await browser.newPage({
       viewport: { width, height: 844 },
+      locale: "en-US",
       offline: true,
     });
     page.setDefaultTimeout(7000);
