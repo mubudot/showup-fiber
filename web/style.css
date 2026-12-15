@@ -791,6 +791,10 @@ code {
   border-radius: 6px;
   border: none;
 }
+.demo-label {
+  display: grid;
+  line-height: 1.25;
+}
 [data-simulated] .net i {
   background: #985300;
 }
@@ -1476,6 +1480,7 @@ body:has(> .report) > :not(.report) {
   margin: 20px 0 6px;
 }
 .report .mono {
+  text-transform: none;
   border-bottom: 3px solid var(--ink);
   padding-bottom: 10px;
 }
@@ -1570,14 +1575,4 @@ body:has(> .report) > :not(.report) {
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
-}
-
-.asset-note {
-  padding: 14px 18px;
-  border-left: 4px solid #de592d;
-  background: #fff1db;
-  border-radius: 8px;
-}
-.asset-note b {
-  display: block;
 }

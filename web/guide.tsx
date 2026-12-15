@@ -69,9 +69,7 @@ export function Guide({
         return (
           <section className="guide" aria-label="Guided demo">
             <div>
-              <small>
-                {stable ? "tUSD · simulated" : "1 minute · 5 steps"}
-              </small>
+              <small>{stable ? "tUSD · 5 steps" : "1 minute · 5 steps"}</small>
               <ol>
                 {steps.map(([name], i) => (
                   <li
@@ -87,12 +85,12 @@ export function Guide({
               </ol>
             </div>
             {blocked ? (
-              <b>Restart the workshop to follow this path.</b>
+              <b>Restart to follow the guide.</b>
             ) : index < 0 ? (
               stable ? (
                 <a href="#verify">Verify a saved ledger</a>
               ) : (
-                <a href="#replay">See it on testnet → Replay</a>
+                <a href="#replay">Replay testnet runs</a>
               )
             ) : (
               <>

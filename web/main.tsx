@@ -19,6 +19,7 @@ import {
   network,
   hour,
   Live,
+  Limitations,
   Liquidity,
   Poster,
   useAction,
@@ -335,11 +336,18 @@ function App({ roles: seeded }: { roles?: Record<string, string> }) {
           </a>
           <span className="net">
             <i />
-            {verifying
-              ? "Offline verification"
-              : replay
-                ? "Archived testnet"
-                : network}
+            {verifying ? (
+              "Offline verification"
+            ) : replay ? (
+              "Archived testnet"
+            ) : network === "Simulated Fiber" ? (
+              <span className="demo-label">
+                <b>Testnet demo</b>
+                <span>{network}</span>
+              </span>
+            ) : (
+              network
+            )}
           </span>
           {route && (
             <a href="#" aria-label="Create event">
@@ -439,15 +447,9 @@ function App({ roles: seeded }: { roles?: Record<string, string> }) {
           <AudioLines /> Powered by Fiber
         </span>{" "}
         {!roles && <a href="#verify">Verify a ledger</a>}
-        <span>
-          {verifying
-            ? "Files stay on this device"
-            : replay
-              ? "Recorded testnet · Read only"
-              : network === "Simulated Fiber"
-                ? "Simulation only"
-                : "Testnet CKB only"}
-        </span>
+        {verifying && <span>Files stay on this device</span>}
+        {replay && <span>Read only</span>}
+        <Limitations />
       </footer>
     </>
   );

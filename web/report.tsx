@@ -5,7 +5,7 @@ import type { Head } from "../ledger.ts";
 import { anchor, headHash, verifyLedger } from "../verify-ledger.ts";
 import { units } from "../assets.ts";
 import { formatAsset } from "./format.ts";
-import { api, network, useAction, type Roster } from "./ui.tsx";
+import { api, Limitations, network, useAction, type Roster } from "./ui.tsx";
 
 // Freeze a single verified response for the sheet, download and command.
 // Never merge a stale organiser fee with a newer set of forfeitures.
@@ -122,15 +122,21 @@ export function EventReport(
           >
             <Download /> Download signed snapshot
           </a>
+          <Limitations />
         </div>
         <small>
-          Turn off browser headers and footers to keep your private dashboard
-          URL out of the PDF.
+          Disable print headers and footers to keep your dashboard URL private.
         </small>
       </div>
       <div className="line mono">
         <b>ShowUp / Event report</b>
-        <b>{simulated ? "Simulated Fiber" : "Fiber testnet"}</b>
+        <b>
+          {asset === "tUSD"
+            ? "Simulated tUSD · 6 decimals"
+            : simulated
+              ? "Simulated Fiber"
+              : "Fiber testnet"}
+        </b>
       </div>
       <h1>{sheet.title}</h1>
       <p>
@@ -163,7 +169,6 @@ export function EventReport(
         <b>Interim totals · reopen after pending invoices resolve.</b>
       )}
       <h2>Settlement · {fund}</h2>
-      {asset === "tUSD" && <b>Simulated tUSD · 6 decimals · no live UDT</b>}
       <dl>
         {[
           ["Deposit per seat", amount(unit)],
@@ -210,9 +215,8 @@ export function EventReport(
       </code>
       <small>
         ¹ Title, time zone and payer fees are unsigned. Attendee returns count
-        only checked-in refunds. Confirm the signer and compare the commitment
-        with any copy you published independently. A signature cannot establish
-        attendance or the beneficiary.
+        checked-in refunds only. Check the signer and commitment independently.
+        Signatures cannot prove attendance or identify the beneficiary.
       </small>
     </article>,
     document.body,

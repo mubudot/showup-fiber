@@ -8,7 +8,7 @@ import {
   anchor,
   ContinuityError,
 } from "../verify-ledger.ts";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUpRight,
   CalendarDays,
@@ -242,6 +242,56 @@ export function Confirm({
     </>
   );
 }
+export function Limitations() {
+  const id = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  return (
+    <>
+      <a
+        href={"#" + id}
+        aria-haspopup="dialog"
+        onClick={(event) => {
+          event.preventDefault();
+          dialog.current?.showModal();
+        }}
+      >
+        Limitations
+      </a>
+      <dialog
+        ref={dialog}
+        id={id}
+        aria-label="Limitations"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") event.stopPropagation();
+        }}
+      >
+        <h2>Limitations</h2>
+        {network === "Simulated Fiber" ? (
+          <p>
+            Payments and payouts are simulated. No funds move. tUSD has no fiat
+            value or live Fiber UDT channel.
+          </p>
+        ) : (
+          <p>
+            Testnet CKB only. A no-show can cost the deposit plus routing fees.
+          </p>
+        )}
+        <p>
+          The operator controls settlement and pays the fund separately. Staff
+          can refuse a scan. Queued scans must arrive before close.
+        </p>
+        <p>
+          A signature verifies the ledger. It cannot prove attendance, payment
+          or beneficiary identity.
+        </p>
+        <form method="dialog">
+          <button className="sub">Close</button>
+        </form>
+      </dialog>
+    </>
+  );
+}
+
 export function Heading({
   tag,
   title,
@@ -462,9 +512,9 @@ export function PayoutRecord({ event }: { event: Event }) {
         {formatAsset(p.fee, event.asset)}
       </p>
       <small>
-        Recorded {when(p.recorded_at)} · Operator reports hub success. Confirm
-        the invoice hash with the fund. The hash alone cannot prove amount or
-        recipient.
+        Recorded {when(p.recorded_at)}
+        {network !== "Simulated Fiber" &&
+          " · The operator reports hub success. Confirm the amount and invoice hash with the fund."}
       </small>
       <code>{p.payment_hash}</code>
       <Receipt hash={p.payment_hash} proof={p.payment_preimage} />
@@ -667,10 +717,6 @@ export function Ledger({
           </a>
         )}
       </div>
-      <p>
-        Check these rows against a signed snapshot. Verify the signer
-        independently. A signature cannot prove attendance or payout.
-      </p>
       <PayoutRecord event={event} />
       <details>
         <summary>Pin expected signer key</summary>
@@ -690,8 +736,7 @@ export function Ledger({
           />
         </label>
         <small>
-          Get this key independently from the organiser. A matching signature
-          cannot rule out replay.
+          Confirm the key independently. A valid signature can be replayed.
         </small>
         {verified && (
           <>
@@ -759,7 +804,7 @@ export function Ledger({
                   <li>✓ Commitment calculated · compare independently below</li>
                 )}
                 {event.asset === "tUSD" ? (
-                  <li>✓ Simulated tUSD · 6 decimals · no live UDT</li>
+                  <li>✓ tUSD · 6 decimals</li>
                 ) : (
                   network === "Simulated Fiber" && (
                     <li>

@@ -171,15 +171,10 @@ export function Dashboard({
         <p>
           {when(e.start)} {Intl.DateTimeFormat().resolvedOptions().timeZone} ·{" "}
           {e.venue} · {e.capacity} seats
+          {e.asset === "tUSD" && " · Simulated tUSD · 6 decimals"}
         </p>
       </Heading>
       <Quorum e={e} />
-      {e.asset === "tUSD" && (
-        <p className="asset-note">
-          <b>Simulated tUSD · 6 decimals</b> No live Fiber UDT, fiat value or
-          real payments. Fees and totals below use tUSD.
-        </p>
-      )}
       <div className="stats">
         {Object.entries(money).map(([name, value]) => (
           <div key={name}>
@@ -344,8 +339,8 @@ export function Dashboard({
       </details>
       {!disk && (
         <p className="hint">
-          Save your private dashboard link. Share the door link only with staff
-          and the RSVP link with guests.
+          Keep the dashboard private. Send staff the door link and guests the
+          RSVP link.
         </p>
       )}
       <section className="line card">
@@ -373,7 +368,9 @@ export function Dashboard({
             <PayoutRecord event={e} />
           ) : (
             <>
-              {money.Forfeited > 0 && <small>Pay the fund manually.</small>}
+              {!simulated && money.Forfeited > 0 && (
+                <small>Pay the fund manually.</small>
+              )}
               {(disk || location.protocol === "http:") &&
                 e.closed &&
                 money.Forfeited > 0 &&
@@ -383,11 +380,7 @@ export function Dashboard({
                   ),
                 ) && (
                   <div className="payout">
-                    {simulated ? (
-                      <small>
-                        Try a simulated payout receipt. No funds move.
-                      </small>
-                    ) : (
+                    {!simulated && (
                       <>
                         <label>
                           Paid beneficiary invoice
@@ -400,10 +393,9 @@ export function Dashboard({
                           />
                         </label>
                         <small>
-                          Pay the fund separately from the hub. Use its original
-                          signed SHA-256 testnet invoice for at least{" "}
-                          {money.Forfeited} {e.asset}. ShowUp only reads the
-                          payment.
+                          Use the fund’s original signed SHA-256 testnet invoice
+                          for at least {money.Forfeited} {e.asset} paid from the
+                          hub.
                         </small>
                       </>
                     )}
@@ -412,7 +404,11 @@ export function Dashboard({
                       label="Record payout"
                       destructive={false}
                       disabled={busy || (!simulated && !invoice.trim())}
-                      detail="Publish this payment hash, preimage, invoice amount and fee permanently? Only record a payment approved for disclosure. This action sends no funds."
+                      detail={
+                        simulated
+                          ? "Add a simulated payout receipt to the ledger? No funds move."
+                          : "Permanently publish the payment hash, preimage, amount and fee? Confirm disclosure approval first. This sends no funds."
+                      }
                       accept={() =>
                         run(async () => {
                           await api("events/" + e.id + "/payout", auth, {
@@ -762,7 +758,7 @@ export function Door({ id, auth }: { id: string; auth: string }) {
               : "duplicate")
           }
         >
-          {disk ? "Local simulation" : network}
+          {disk ? "On device" : network}
           {blocked
             ? " · scans not saved"
             : pending.length
@@ -785,7 +781,7 @@ export function Door({ id, auth }: { id: string; auth: string }) {
         <aside className="card stack duplicate">
           <b>Queued · not yet released</b>
           <span>
-            Keep this tab open. Reconnect before close and confirm each refund.
+            Keep this tab open. Reconnect before close and confirm each release.
           </span>
           {pending.map((s) => (
             <div className="line" key={s.hash}>
@@ -837,7 +833,7 @@ export function Door({ id, auth }: { id: string; auth: string }) {
                   : "Checked in")}
           </b>
           {result.cue === "queued" && (
-            <span>Keep this tab open. Reconnect before close.</span>
+            <span>Keep this tab open until the scan syncs.</span>
           )}
           {!result.error && result.cue !== "queued" && (
             <span>

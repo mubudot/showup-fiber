@@ -2,7 +2,7 @@
 
 **[Watch the 2:40 narrated demo](showup-narrated-720p.mp4)** · Local MP4 · upload pending · [Silent WebM](demo.webm) · [Six-second check-in](demo.gif) · [Try the hosted guide](https://showup-fiber.pages.dev/)
 
-The existing CKB recording predates the tUSD simulation. [Source digests](release/recut.json) distinguish the recorded UI from the deployed build. The 720p version uses the same take and voice track.
+The existing CKB recording predates the tUSD simulation. [Source digests](release/recut.json) distinguish the recorded UI from the current build. The 720p version uses the same take and voice track.
 
 ## Reproduce the offline recording
 
