@@ -109,7 +109,39 @@ const ALLOWLIST: Record<string, string> = {
   "0x": "Hex prefix",
   "showup:anchor:v1": "Protocol anchor commitment prefix",
   UTC: "Universal time zone token",
+  queue_storage_unavailable: "Internal door-queue storage error code (mapped via t())",
 };
+
+// Explicit allowlist for multi-word non-UI internal keys / protocol strings matched by the fallback scan.
+const INTERNAL_KEYS: Record<string, string> = {
+  "Simulated Fiber": "Protocol network identifier from assets/ledger (mapped via netLabel)",
+  "Fiber testnet": "Protocol network identifier from assets/ledger (mapped via netLabel)",
+  "Checked in": "Internal seat status key from engine (mapped via statusLabel)",
+  "Quorum releases": "Internal release bucket key from ledger (mapped via releaseLabel)",
+  "Other refunds": "Internal release bucket key from ledger (mapped via releaseLabel)",
+  "tUSD demo": "Internal demo role ID (mapped via roleLabel)",
+  "tUSD Door": "Internal demo role ID (mapped via roleLabel)",
+  "tUSD Alice": "Internal demo role ID (mapped via roleLabel)",
+  "tUSD Bob": "Internal demo role ID (mapped via roleLabel)",
+  "tUSD RSVP": "Internal demo role ID (mapped via roleLabel)",
+  "tUSD minimum": "Internal demo role ID (mapped via roleLabel)",
+  "tUSD ticket": "Internal demo role ID (mapped via roleLabel)",
+  "Minimum dashboard": "Internal demo role ID (mapped via roleLabel)",
+  "My ticket": "Internal demo role ID (mapped via roleLabel / roleText)",
+  "My event": "Internal demo role ID (mapped via roleLabel)",
+  "Signer pin": "Verifier check ID from verify-ledger.ts (mapped via verifyCheckLabel)",
+  "Payout preimage": "Verifier check ID from verify-ledger.ts (mapped via verifyCheckLabel)",
+  "History link": "Verifier check ID from verify-ledger.ts (mapped via verifyCheckLabel)",
+  "Unexpected signer.": "Verifier error string from verify-ledger.ts (mapped via tBackend)",
+  "Invalid payout attestation.": "Verifier error string from verify-ledger.ts (mapped via tBackend)",
+  "Invalid receipt.": "Verifier error string from verify-ledger.ts (mapped via tBackend)",
+  "Duplicate checkpoint.": "Verifier error string from verify-ledger.ts (mapped via tBackend)",
+  "Invoice issued": "Signed ledger JSON timeline.steps[].outcome protocol token in tour",
+  "Workshop fund": "Signed ledger JSON payload.fund data field in tour",
+  "fnn-cli payment get_payment --payment-hash": "CLI verification command prefix (intentionally untranslated)",
+};
+
+const TWO_ENGLISH_WORDS = /[A-Za-z]{2,}[ '’][A-Za-z]{2,}/;
 
 function isAllowlisted(text: string): boolean {
   const trimmed = text.trim();
@@ -428,9 +460,13 @@ export function scanSourceForHardcodedEnglish(
   }).code;
   const tokens = tokenizeJs(js);
   const hits: string[] = [];
+  const seen = new Set<string>();
 
   const report = (tok: Tok, text: string, context: string) => {
     if (!looksLikeEnglish(text)) return;
+    const key = `${tok.line}:${text.trim()}`;
+    if (seen.has(key)) return;
+    seen.add(key);
     hits.push(
       `${filename}:${tok.line} [${context}] ${JSON.stringify(text.trim())}`,
     );
@@ -632,10 +668,14 @@ export function scanSourceForHardcodedEnglish(
       continue;
     }
 
-    // 4. prompt(...) / setCustomValidity(...)
+    // 4. prompt(...) / alert(...) / confirm(...) / setCustomValidity(...) / Error(...)
     if (
       tok.kind === "id" &&
-      (tok.value === "prompt" || tok.value === "setCustomValidity") &&
+      (tok.value === "prompt" ||
+        tok.value === "alert" ||
+        tok.value === "confirm" ||
+        tok.value === "setCustomValidity" ||
+        tok.value === "Error") &&
       tokens[i + 1]?.value === "("
     ) {
       const close = findMatching(tokens, i + 1, "(", ")");
@@ -647,6 +687,144 @@ export function scanSourceForHardcodedEnglish(
 
     i++;
   }
+
+  // 5. Fallback scan: flag any remaining string/template literal with 2+ English words
+  //    outside dictionaries, NON_UI_CALLS arguments, imports, CSS/SVG attrs, HTML markup, or INTERNAL_KEYS.
+  const NON_UI_PROPS = new Set([
+    "className",
+    "class",
+    "preserveAspectRatio",
+    "rel",
+    "type",
+    "accept",
+    "autoComplete",
+    "inputMode",
+    "role",
+  ]);
+  const checkFallbackRange = (start: number, end: number) => {
+    let k = start;
+    while (k < end) {
+      const tok = tokens[k];
+      // Skip dictionary declarations in web/tour.ts and live/client.js
+      if (
+        tok.kind === "id" &&
+        ["tourEn", "tourZh", "DICT", "BACKEND_ZH"].includes(tok.value) &&
+        tokens[k + 1]?.value === "=" &&
+        tokens[k + 2]?.value === "{"
+      ) {
+        k = findMatching(tokens, k + 2, "{", "}") + 1;
+        continue;
+      }
+      // Skip NON_UI_CALLS argument lists
+      if (tok.kind === "id" && isNonUiCall(tok.value) && tokens[k + 1]?.value === "(") {
+        k = findMatching(tokens, k + 1, "(", ")") + 1;
+        continue;
+      }
+      // Skip console.* calls
+      if (
+        tok.kind === "id" &&
+        tok.value === "console" &&
+        tokens[k + 1]?.value === "." &&
+        tokens[k + 3]?.value === "("
+      ) {
+        k = findMatching(tokens, k + 3, "(", ")") + 1;
+        continue;
+      }
+      // Skip tour button() 2nd arg (internal action id), still scanning 1st arg
+      if (tok.kind === "id" && tok.value === "button" && tokens[k + 1]?.value === "(") {
+        const close = findMatching(tokens, k + 1, "(", ")");
+        const args = splitTopLevelArgs(tokens, k + 2, close);
+        if (args.length >= 1) inspectExpr(args[0][0], args[0][1], "fallback-button");
+        k = close + 1;
+        continue;
+      }
+      // Skip CSS/SVG/non-UI attribute prop values (including ternary expressions)
+      if (
+        tok.kind === "id" &&
+        NON_UI_PROPS.has(tok.value) &&
+        (tokens[k + 1]?.value === ":" || tokens[k + 1]?.value === "=")
+      ) {
+        let m = k + 2;
+        let depth = 0;
+        while (m < end) {
+          const t = tokens[m];
+          if (t.kind === "punct") {
+            if (t.value === "(" || t.value === "[" || t.value === "{" || t.value === "${") depth++;
+            else if (t.value === ")" || t.value === "]" || t.value === "}") {
+              if (depth === 0) break;
+              depth--;
+            } else if ((t.value === "," || t.value === ";") && depth === 0) break;
+          }
+          m++;
+        }
+        k = m;
+        continue;
+      }
+      // Template literal: combine static segments across ${...} before stripping HTML tags, then scan inner expressions
+      if (tok.kind === "tpl") {
+        let j = k;
+        let combined = "";
+        const exprRanges: [number, number][] = [];
+        while (j < end) {
+          if (tokens[j].kind === "tpl") {
+            combined += tokens[j].value;
+            j++;
+          } else if (tokens[j].kind === "punct" && tokens[j].value === "${") {
+            const close = findMatching(tokens, j, "${", "}");
+            combined += " __EXPR__ ";
+            exprRanges.push([j + 1, close]);
+            j = close + 1;
+          } else {
+            break;
+          }
+        }
+        const stripped = combined
+          .replace(/<[^>]*>/g, " ")
+          .replace(/__EXPR__/g, " ")
+          .replace(/&nbsp;|&amp;|&lt;|&gt;/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (
+          TWO_ENGLISH_WORDS.test(stripped) &&
+          !(stripped in INTERNAL_KEYS) &&
+          !isAllowlisted(stripped)
+        ) {
+          report(tok, stripped, "fallback-literal");
+        }
+        for (const [eStart, eEnd] of exprRanges) {
+          checkFallbackRange(eStart, eEnd);
+        }
+        k = j;
+        continue;
+      }
+      if (tok.kind === "str") {
+        const prev = k > start ? tokens[k - 1] : undefined;
+        const next = k + 1 < end ? tokens[k + 1] : undefined;
+        const isImport = prev?.kind === "id" && prev.value === "from";
+        const isPropKey =
+          next?.kind === "punct" &&
+          next.value === ":" &&
+          prev?.kind === "punct" &&
+          (prev.value === "{" || prev.value === ",");
+        const stripped = tok.value
+          .replace(/<[^>]*>/g, " ")
+          .replace(/&nbsp;|&amp;|&lt;|&gt;/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (
+          !isImport &&
+          !isPropKey &&
+          TWO_ENGLISH_WORDS.test(stripped) &&
+          !(stripped in INTERNAL_KEYS) &&
+          !isAllowlisted(stripped)
+        ) {
+          report(tok, stripped, "fallback-literal");
+        }
+      }
+      k++;
+    }
+  };
+  checkFallbackRange(0, tokens.length);
   return hits;
 }
 
@@ -671,16 +849,45 @@ test("web/ and live/ contain no hardcoded user-facing English outside dictionari
     "Hardcoded English found:\n" + violations.join("\n"),
   );
 
-  // Negative self-check: ensure scanner catches unlocalized JSX text, attrs, placeholders and DOM strings.
+  // Negative self-check: ensure scanner catches unlocalized JSX text, attrs, placeholders,
+  // DOM strings, variables, alert/confirm, setState, returns, object props, arrays, and thrown Errors.
   const sample = `
     export function Bad() {
+      const label = "Copy the link";
+      const steps = ["First step", "Second step"];
       el.textContent = "Hardcoded notice";
       el.innerHTML = \`<p>\${ok ? "<span>Leak inside template</span>" : ""}</p>\`;
-      return <div aria-label="Close panel"><input placeholder="Enter alias" />Hello world</div>;
+      alert("Session expired");
+      confirm("Leave this page?");
+      setMessage("Saved to device");
+      toast({ message: "Link copied" });
+      if (!ok) throw Error("Could not connect");
+      if (empty) return "No events yet";
+      return <div aria-label="Close panel"><input placeholder="Enter alias" /><b>{label}</b>{steps.map(s => <li>{s}</li>)}Hello world</div>;
     }
   `;
   const caught = scanSourceForHardcodedEnglish("sample.tsx", sample);
-  assert.equal(caught.length, 5, "Scanner must detect hardcoded English");
+  for (const expected of [
+    "Copy the link",
+    "First step",
+    "Second step",
+    "Hardcoded notice",
+    "Leak inside template",
+    "Session expired",
+    "Leave this page?",
+    "Saved to device",
+    "Link copied",
+    "Could not connect",
+    "No events yet",
+    "Close panel",
+    "Enter alias",
+    "Hello world",
+  ]) {
+    assert.ok(
+      caught.some((hit) => hit.includes(expected)),
+      `Scanner missed probe: ${expected}\nGot:\n${caught.join("\n")}`,
+    );
+  }
 });
 
 test("language resolver enforces URL > localStorage > navigator > en and normalizes tags", () => {
@@ -824,7 +1031,7 @@ test("live panel builds per-network quota text from health limits and maps fixed
   );
   assert.equal(
     liveZh.formatHealthReady(h120),
-    "已就绪 · 今日已用 4 / 200 次。每个网络每小时最多 120 次，24 小时最多 200 次。",
+    "已就绪 · 今日已用 4 / 200 次。同一 IP 网段每小时最多 120 次，24 小时最多 200 次。",
   );
 
   // 3 / 6 preserves today's English wording
@@ -838,7 +1045,7 @@ test("live panel builds per-network quota text from health limits and maps fixed
   );
   assert.equal(
     liveZh.formatHealthReady(h36),
-    "已就绪 · 今日已用 4 / 200 次。每个网络每小时最多 3 次，24 小时最多 6 次。",
+    "已就绪 · 今日已用 4 / 200 次。同一 IP 网段每小时最多 3 次，24 小时最多 6 次。",
   );
 
   // Singular n = 1
@@ -852,7 +1059,7 @@ test("live panel builds per-network quota text from health limits and maps fixed
   );
   assert.equal(
     liveZh.formatHealthReady(h11),
-    "已就绪 · 今日已用 0 / 200 次。每个网络每小时最多 1 次，24 小时最多 1 次。",
+    "已就绪 · 今日已用 0 / 200 次。同一 IP 网段每小时最多 1 次，24 小时最多 1 次。",
   );
 
   // Missing or invalid perHour / perClientDay omits the per-network sentence entirely
@@ -879,32 +1086,32 @@ test("live panel builds per-network quota text from health limits and maps fixed
     [
       "Three runs per hour per network. Try again later.",
       "Three runs per hour per network. Try again later.",
-      "当前网络每小时最多运行 3 次，请稍后再试。",
+      "你所在的 IP 网段每小时最多运行 3 次，请稍后再试。",
     ],
     [
       "Six runs per network in 24 hours. Try again later.",
       "Six runs per network in 24 hours. Try again later.",
-      "当前网络 24 小时内最多运行 6 次，请稍后再试。",
+      "你所在的 IP 网段 24 小时内最多运行 6 次，请稍后再试。",
     ],
     [
       "120 runs per hour per network. Try again later.",
       "120 runs per hour per network. Try again later.",
-      "当前网络每小时最多运行 120 次，请稍后再试。",
+      "你所在的 IP 网段每小时最多运行 120 次，请稍后再试。",
     ],
     [
       "200 runs per network in 24 hours. Try again later.",
       "200 runs per network in 24 hours. Try again later.",
-      "当前网络 24 小时内最多运行 200 次，请稍后再试。",
+      "你所在的 IP 网段 24 小时内最多运行 200 次，请稍后再试。",
     ],
     [
       "1 run per hour per network. Try again later.",
       "1 run per hour per network. Try again later.",
-      "当前网络每小时最多运行 1 次，请稍后再试。",
+      "你所在的 IP 网段每小时最多运行 1 次，请稍后再试。",
     ],
     [
       "1 run per network in 24 hours. Try again later.",
       "1 run per network in 24 hours. Try again later.",
-      "当前网络 24 小时内最多运行 1 次，请稍后再试。",
+      "你所在的 IP 网段 24 小时内最多运行 1 次，请稍后再试。",
     ],
     [
       "Unknown future refusal 429.",
@@ -936,6 +1143,7 @@ test("setLang updates html lang, document title, third-party notice, storage and
       sel === "body > details > summary" ? notice : null,
   };
   const events: string[] = [];
+  const replaced: string[] = [];
   const winStub = {
     dispatchEvent: (ev: CustomEvent) => {
       if (ev.type === LANG_EVENT) events.push(String(ev.detail));
@@ -948,9 +1156,20 @@ test("setLang updates html lang, document title, third-party notice, storage and
       store.set(k, v);
     },
   };
+  const locStub = { href: "https://example.invalid/?lang=en#verify", search: "?lang=en" };
+  const histStub = {
+    state: null,
+    replaceState: (_state: unknown, _title: string, nextUrl: string) => {
+      replaced.push(nextUrl);
+      locStub.href = "https://example.invalid" + nextUrl;
+      locStub.search = new URL(locStub.href).search;
+    },
+  };
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
-  const prevLs = globalThis.localStorage;
+  const prevLs = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const prevLoc = Object.getOwnPropertyDescriptor(globalThis, "location");
+  const prevHist = Object.getOwnPropertyDescriptor(globalThis, "history");
   try {
     Object.defineProperty(globalThis, "document", {
       value: docStub,
@@ -964,19 +1183,45 @@ test("setLang updates html lang, document title, third-party notice, storage and
       value: lsStub,
       configurable: true,
     });
+    Object.defineProperty(globalThis, "location", {
+      value: locStub,
+      configurable: true,
+    });
+    Object.defineProperty(globalThis, "history", {
+      value: histStub,
+      configurable: true,
+    });
     setLang("zh");
     assert.equal(getLang(), "zh");
     assert.equal(docStub.documentElement.lang, "zh-CN");
     assert.equal(docStub.title, "ShowUp · 模拟 Fiber");
     assert.equal(notice.textContent, "第三方开源声明");
     assert.equal(store.get(STORAGE_KEY), "zh");
+    assert.deepEqual(replaced, ["/?lang=zh#verify"]);
     setLang("en");
     assert.equal(getLang(), "en");
     assert.equal(docStub.documentElement.lang, "en");
     assert.equal(docStub.title, "ShowUp · Simulated Fiber");
     assert.equal(notice.textContent, "Third-party notices");
     assert.equal(store.get(STORAGE_KEY), "en");
+    assert.deepEqual(replaced, ["/?lang=zh#verify", "/?lang=en#verify"]);
     assert.deepEqual(events, ["zh", "en"]);
+
+    // When ?lang= is absent, setLang leaves the URL untouched
+    locStub.href = "https://example.invalid/#verify";
+    locStub.search = "";
+    setLang("zh");
+    assert.deepEqual(replaced, ["/?lang=zh#verify", "/?lang=en#verify"]);
+
+    // When window.localStorage getter throws SecurityError, resolveLang and setLang must not throw
+    Object.defineProperty(globalThis, "localStorage", {
+      get() {
+        throw new Error("Access is denied");
+      },
+      configurable: true,
+    });
+    assert.equal(resolveLang({ search: "", languages: ["en-US"] }), "en");
+    assert.doesNotThrow(() => setLang("en"));
   } finally {
     if (prevDoc === undefined) delete (globalThis as any).document;
     else
@@ -991,10 +1236,10 @@ test("setLang updates html lang, document title, third-party notice, storage and
         configurable: true,
       });
     if (prevLs === undefined) delete (globalThis as any).localStorage;
-    else
-      Object.defineProperty(globalThis, "localStorage", {
-        value: prevLs,
-        configurable: true,
-      });
+    else Object.defineProperty(globalThis, "localStorage", prevLs);
+    if (prevLoc === undefined) delete (globalThis as any).location;
+    else Object.defineProperty(globalThis, "location", prevLoc);
+    if (prevHist === undefined) delete (globalThis as any).history;
+    else Object.defineProperty(globalThis, "history", prevHist);
   }
 });

@@ -164,7 +164,7 @@ try {
     await page.locator("#live-entry button").click();
     const dialog = page.locator("#live-run");
     await dialog
-      .getByText("已就绪 · 今日已用 4 / 200 次。每个网络每小时最多 3 次，24 小时最多 6 次。")
+      .getByText("已就绪 · 今日已用 4 / 200 次。同一 IP 网段每小时最多 3 次，24 小时最多 6 次。")
       .waitFor();
     assert.equal(
       await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
@@ -176,7 +176,7 @@ try {
     await dialog.locator(".live-top button").click();
     await page.locator("#live-entry button").click();
     await dialog
-      .getByText("已就绪 · 今日已用 4 / 200 次。每个网络每小时最多 120 次，24 小时最多 200 次。")
+      .getByText("已就绪 · 今日已用 4 / 200 次。同一 IP 网段每小时最多 120 次，24 小时最多 200 次。")
       .waitFor();
     await dialog.locator(".live-top button").click();
     await page.locator(".lang-switch").getByRole("button", { name: "EN" }).click();
@@ -199,19 +199,19 @@ try {
     // Trigger fixed 429, dynamic 120/h 429, and singular 1-run/24h 429 in Chinese
     mockMode = "rateLimitFixed";
     await dialog.locator('[data-act="start"]').click();
-    await dialog.getByText("当前网络每小时最多运行 3 次，请稍后再试。").waitFor();
+    await dialog.getByText("你所在的 IP 网段每小时最多运行 3 次，请稍后再试。").waitFor();
 
     mockMode = "rateLimitDynamic";
     await dialog.locator('[data-act="refresh"]').click();
     await dialog.locator('[data-act="start"]').waitFor();
     await dialog.locator('[data-act="start"]').click();
-    await dialog.getByText("当前网络每小时最多运行 120 次，请稍后再试。").waitFor();
+    await dialog.getByText("你所在的 IP 网段每小时最多运行 120 次，请稍后再试。").waitFor();
 
     mockMode = "rateLimitOne";
     await dialog.locator('[data-act="refresh"]').click();
     await dialog.locator('[data-act="start"]').waitFor();
     await dialog.locator('[data-act="start"]').click();
-    await dialog.getByText("当前网络 24 小时内最多运行 1 次，请稍后再试。").waitFor();
+    await dialog.getByText("你所在的 IP 网段 24 小时内最多运行 1 次，请稍后再试。").waitFor();
 
     // Refresh back to ready and start mocked run -> displays payment hash and Chinese status
     mockMode = "held";
@@ -245,6 +245,16 @@ try {
     await page.locator(".playback h2").first().getByText("锁定第 1 个席位").waitFor();
     await fits(page, "replay-zh-" + width);
 
+    // Clicking EN/中文 updates an existing ?lang= query via history.replaceState (keeping hash), so reload keeps the choice
+    await page.goto(pageOrigin + "/?lang=zh#verify");
+    await page.locator(".verify h1").getByText("验证账本").waitFor();
+    await page.locator(".lang-switch").getByRole("button", { name: "EN" }).click();
+    assert.equal(await page.evaluate(() => location.search), "?lang=en");
+    assert.equal(await page.evaluate(() => location.hash), "#verify");
+    await page.reload();
+    await page.locator(".verify h1").getByText("Verify a ledger").waitFor();
+    assert.equal(await page.locator("html").getAttribute("lang"), "en");
+
     assert.deepEqual(errors, []);
     await context.close();
     console.log("Bilingual browser test passed at", width, "px");
@@ -270,6 +280,51 @@ try {
     await fits(page, label + "-en-390");
     await context.close();
     console.log("Offline file:// zh-CN auto-detect & switch passed for", label);
+  }
+
+  // 3. Regression: blocked localStorage getter (SecurityError) must not crash disk, tour, or Pages builds
+  const blockStorageScript = () => {
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("Access is denied", "SecurityError");
+      },
+      configurable: true,
+    });
+  };
+  for (const [label, target] of [
+    ["disk", pathToFileURL("dist/showup.html").href],
+    ["tour", pathToFileURL("docs/showup.html").href],
+    ["pages", pageOrigin + "/"],
+  ] as const) {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      locale: "en-US",
+      offline: label !== "pages",
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(10000);
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.addInitScript(blockStorageScript);
+    if (label === "pages") {
+      await page.route("**/*", async (route) => {
+        const url = new URL(route.request().url());
+        if (url.origin === pageOrigin && url.pathname === "/") {
+          return route.fulfill({ contentType: "text/html", body: liveHtml });
+        }
+        return route.fulfill({ status: 204 });
+      });
+    }
+    await page.goto(target);
+    await page.locator("header .lang-switch").waitFor();
+    assert.equal(await page.locator("html").getAttribute("lang"), "en");
+    await page.locator(".lang-switch").getByRole("button", { name: "中文" }).click();
+    await page.waitForFunction(() => document.documentElement.lang === "zh-CN");
+    await page.locator(".lang-switch").getByRole("button", { name: "EN" }).click();
+    await page.waitForFunction(() => document.documentElement.lang === "en");
+    assert.deepEqual(errors, [], "Unexpected pageerror with blocked localStorage on " + label);
+    await context.close();
+    console.log("Blocked localStorage regression passed for", label);
   }
 } finally {
   await browser.close();
