@@ -38,7 +38,18 @@ try {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
 
-    let mockMode: "idle" | "held" | "rateLimit" = "idle";
+    let mockMode: "idle" | "held" | "rateLimitFixed" | "rateLimitDynamic" | "rateLimitOne" = "idle";
+    let healthLimits: Record<string, unknown> = {
+      amount: 1,
+      reserve: 10,
+      concurrent: 1,
+      perHour: 3,
+      perClientDay: 6,
+      perDay: 200,
+      settledPerDay: 20,
+      timeoutSeconds: 120,
+      noShowSeconds: 15,
+    };
     await page.route("**/*", async (route) => {
       const req = route.request();
       const url = new URL(req.url());
@@ -55,17 +66,7 @@ try {
             channelReady: true,
             spendable: { alice: 499, hub: 51 },
             reserveOk: true,
-            limits: {
-              amount: 1,
-              reserve: 10,
-              concurrent: 1,
-              perHour: 3,
-              perClientDay: 6,
-              perDay: 200,
-              settledPerDay: 20,
-              timeoutSeconds: 120,
-              noShowSeconds: 15,
-            },
+            limits: healthLimits,
             today: { runs: 4, settledOrReserved: 1 },
             active: false,
             paused: false,
@@ -74,11 +75,27 @@ try {
         });
       }
       if (url.origin === apiOrigin && url.pathname === "/api/run") {
-        if (mockMode === "rateLimit") {
+        if (mockMode === "rateLimitFixed") {
           return route.fulfill({
             status: 429,
             json: {
               error: "Three runs per hour per network. Try again later.",
+            },
+          });
+        }
+        if (mockMode === "rateLimitDynamic") {
+          return route.fulfill({
+            status: 429,
+            json: {
+              error: "120 runs per hour per network. Try again later.",
+            },
+          });
+        }
+        if (mockMode === "rateLimitOne") {
+          return route.fulfill({
+            status: 429,
+            json: {
+              error: "1 run per network in 24 hours. Try again later.",
             },
           });
         }
@@ -143,18 +160,59 @@ try {
     assert.equal(await page.locator("html").getAttribute("lang"), "zh-CN");
     await page.locator("#live-entry button").getByText("实时测试网运行").waitFor();
 
-    // Open Live testnet run modal in zh (idle -> 429 rate-limit -> refresh -> held with hash)
+    // Open Live testnet run modal in zh (3/6 -> 120/200 -> missing limits -> fixed & dynamic 429s -> held with hash)
     await page.locator("#live-entry button").click();
     const dialog = page.locator("#live-run");
-    await dialog.getByText(/今日已用 4 \/ 200 次/).waitFor();
+    await dialog
+      .getByText("已就绪 · 今日已用 4 / 200 次。每个网络每小时最多 3 次，24 小时最多 6 次。")
+      .waitFor();
     assert.equal(
       await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
       true,
     );
-    // Trigger mocked 429 rate-limit message in Chinese
-    mockMode = "rateLimit";
+
+    // Check 120 / 200 per-network limits in zh, and verify EN renders "120 per hour and 200 in 24 hours"
+    healthLimits = { ...healthLimits, perHour: 120, perClientDay: 200 };
+    await dialog.locator(".live-top button").click();
+    await page.locator("#live-entry button").click();
+    await dialog
+      .getByText("已就绪 · 今日已用 4 / 200 次。每个网络每小时最多 120 次，24 小时最多 200 次。")
+      .waitFor();
+    await dialog.locator(".live-top button").click();
+    await page.locator(".lang-switch").getByRole("button", { name: "EN" }).click();
+    await page.locator("#live-entry button").click();
+    await dialog
+      .getByText("Ready · 4 of 200 daily runs used. Per network, up to 120 per hour and 200 in 24 hours.")
+      .waitFor();
+    await dialog.locator(".live-top button").click();
+    await page.locator(".lang-switch").getByRole("button", { name: "中文" }).click();
+    // Missing per-network limits omits per-network sentence cleanly
+    healthLimits = { perDay: 200 };
+    await page.locator("#live-entry button").click();
+    await dialog.locator('[data-act="start"]').waitFor();
+    assert.equal(
+      await dialog.locator(".live-progress").innerText(),
+      "已就绪 · 今日已用 4 / 200 次。",
+    );
+    healthLimits = { ...healthLimits, perHour: 120, perClientDay: 200 };
+
+    // Trigger fixed 429, dynamic 120/h 429, and singular 1-run/24h 429 in Chinese
+    mockMode = "rateLimitFixed";
     await dialog.locator('[data-act="start"]').click();
-    await dialog.getByText(/当前网络每小时最多运行 3 次/).waitFor();
+    await dialog.getByText("当前网络每小时最多运行 3 次，请稍后再试。").waitFor();
+
+    mockMode = "rateLimitDynamic";
+    await dialog.locator('[data-act="refresh"]').click();
+    await dialog.locator('[data-act="start"]').waitFor();
+    await dialog.locator('[data-act="start"]').click();
+    await dialog.getByText("当前网络每小时最多运行 120 次，请稍后再试。").waitFor();
+
+    mockMode = "rateLimitOne";
+    await dialog.locator('[data-act="refresh"]').click();
+    await dialog.locator('[data-act="start"]').waitFor();
+    await dialog.locator('[data-act="start"]').click();
+    await dialog.getByText("当前网络 24 小时内最多运行 1 次，请稍后再试。").waitFor();
+
     // Refresh back to ready and start mocked run -> displays payment hash and Chinese status
     mockMode = "held";
     await dialog.locator('[data-act="refresh"]').click();

@@ -29,8 +29,16 @@
       checking: "Checking testnet availability…",
       checkingPhase: "Checking…",
       activeRun: "A run is active. Try again shortly.",
-      ready:
-        "Ready · {runs} of {perDay} daily runs used. Per network, up to 3 per hour and 6 in 24 hours.",
+      ready: "Ready · {runs} of {perDay} daily runs used.",
+      readyBasic: "Ready.",
+      readyPerNetwork:
+        " Per network, up to {perHour} per hour and {perClientDay} in 24 hours.",
+      oneRun: "1 run",
+      manyRuns: "{n}",
+      errPerHour: "{count} per hour per network. Try again later.",
+      errPerDay: "{count} per network in 24 hours. Try again later.",
+      errRunSingular: "1 run",
+      errRunPlural: "{n} runs",
       secondsLeft: " {s} s left",
       depositHash: "Deposit payment hash",
       returnHash: "Return payment hash",
@@ -77,8 +85,15 @@
       checking: "正在检查测试网可用性…",
       checkingPhase: "正在检查状态…",
       activeRun: "当前已有运行进行中，请稍后再试。",
-      ready:
-        "已就绪 · 今日已用 {runs} / {perDay} 次。每个网络每小时最多 3 次，24 小时最多 6 次。",
+      ready: "已就绪 · 今日已用 {runs} / {perDay} 次。",
+      readyBasic: "已就绪。",
+      readyPerNetwork: "每个网络每小时最多 {perHour}，24 小时最多 {perClientDay}。",
+      oneRun: "1 次",
+      manyRuns: "{n} 次",
+      errPerHour: "当前网络每小时最多运行 {count}，请稍后再试。",
+      errPerDay: "当前网络 24 小时内最多运行 {count}，请稍后再试。",
+      errRunSingular: "1 次",
+      errRunPlural: "{n} 次",
       secondsLeft: " 剩余 {s} 秒",
       depositHash: "押金支付哈希",
       returnHash: "退还支付哈希",
@@ -191,8 +206,45 @@
       params[k] !== undefined ? String(params[k]) : "{" + k + "}",
     );
   }
+  function isPosInt(v) {
+    return typeof v === "number" && Number.isSafeInteger(v) && v > 0;
+  }
+  function formatHealthReady(h) {
+    const base =
+      isPosInt(h?.limits?.perDay) && typeof h?.today?.runs === "number"
+        ? t("ready", { runs: h.today.runs, perDay: h.limits.perDay })
+        : t("readyBasic");
+    const perHour = h?.limits?.perHour;
+    const perClientDay = h?.limits?.perClientDay;
+    if (!isPosInt(perHour) || !isPosInt(perClientDay)) return base;
+    return (
+      base +
+      t("readyPerNetwork", {
+        perHour: perHour === 1 ? t("oneRun") : t("manyRuns", { n: perHour }),
+        perClientDay:
+          perClientDay === 1
+            ? t("oneRun")
+            : t("manyRuns", { n: perClientDay }),
+      })
+    );
+  }
   function tBackend(msg) {
-    if (!msg || lang === "en") return msg;
+    if (!msg) return msg;
+    let m = msg.match(/^([1-9]\d*) runs? per hour per network\. Try again later\.$/);
+    if (m) {
+      const n = Number(m[1]);
+      return t("errPerHour", {
+        count: n === 1 ? t("errRunSingular") : t("errRunPlural", { n }),
+      });
+    }
+    m = msg.match(/^([1-9]\d*) runs? per network in 24 hours\. Try again later\.$/);
+    if (m) {
+      const n = Number(m[1]);
+      return t("errPerDay", {
+        count: n === 1 ? t("errRunSingular") : t("errRunPlural", { n }),
+      });
+    }
+    if (lang === "en") return msg;
     return BACKEND_ZH[msg] || msg;
   }
 
@@ -314,7 +366,7 @@
         ? tBackend(h.reason)
         : h.active
           ? t("activeRun")
-          : t("ready", { runs: h.today.runs, perDay: h.limits.perDay });
+          : formatHealthReady(h);
       proof.replaceChildren();
     } else if (view.kind === "run") {
       const r = view.data;

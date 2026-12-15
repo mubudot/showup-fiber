@@ -791,6 +791,135 @@ test("translation helper and backend error mapping cover 429, API errors and unk
   assert.equal(translateBackendMessage(unknown, "zh"), unknown);
 });
 
+test("live panel builds per-network quota text from health limits and maps fixed + dynamic 429s", () => {
+  const { dict } = loadLiveDictionaries();
+  assert.doesNotMatch(dict.en.ready + dict.en.readyPerNetwork, /\b[36]\b/);
+  assert.doesNotMatch(dict.zh.ready + dict.zh.readyPerNetwork, /[36]/);
+
+  const source = readFileSync("live/client.js", "utf8");
+  const helperEnd = source.indexOf("  const entry = document.createElement");
+  assert.ok(helperEnd > 0);
+  const harness = (lang: "en" | "zh") => {
+    const snippet =
+      source
+        .slice(source.indexOf("  const DICT ="), helperEnd)
+        .replace("let lang = resolveLang();", `let lang = "${lang}";`) +
+      "\nreturn { formatHealthReady, tBackend };";
+    return vm.runInNewContext(`(() => {\n${snippet}\n})()`) as {
+      formatHealthReady: (h: any) => string;
+      tBackend: (msg: string) => string;
+    };
+  };
+  const liveEn = harness("en");
+  const liveZh = harness("zh");
+
+  // 120 / 200 (ratelimit-env / production VPS values)
+  const h120 = {
+    today: { runs: 4 },
+    limits: { perDay: 200, perHour: 120, perClientDay: 200 },
+  };
+  assert.equal(
+    liveEn.formatHealthReady(h120),
+    "Ready · 4 of 200 daily runs used. Per network, up to 120 per hour and 200 in 24 hours.",
+  );
+  assert.equal(
+    liveZh.formatHealthReady(h120),
+    "已就绪 · 今日已用 4 / 200 次。每个网络每小时最多 120 次，24 小时最多 200 次。",
+  );
+
+  // 3 / 6 preserves today's English wording
+  const h36 = {
+    today: { runs: 4 },
+    limits: { perDay: 200, perHour: 3, perClientDay: 6 },
+  };
+  assert.equal(
+    liveEn.formatHealthReady(h36),
+    "Ready · 4 of 200 daily runs used. Per network, up to 3 per hour and 6 in 24 hours.",
+  );
+  assert.equal(
+    liveZh.formatHealthReady(h36),
+    "已就绪 · 今日已用 4 / 200 次。每个网络每小时最多 3 次，24 小时最多 6 次。",
+  );
+
+  // Singular n = 1
+  const h11 = {
+    today: { runs: 0 },
+    limits: { perDay: 200, perHour: 1, perClientDay: 1 },
+  };
+  assert.equal(
+    liveEn.formatHealthReady(h11),
+    "Ready · 0 of 200 daily runs used. Per network, up to 1 run per hour and 1 run in 24 hours.",
+  );
+  assert.equal(
+    liveZh.formatHealthReady(h11),
+    "已就绪 · 今日已用 0 / 200 次。每个网络每小时最多 1 次，24 小时最多 1 次。",
+  );
+
+  // Missing or invalid perHour / perClientDay omits the per-network sentence entirely
+  for (const badLimits of [
+    { perDay: 200 },
+    { perDay: 200, perHour: 120 },
+    { perDay: 200, perClientDay: 200 },
+    { perDay: 200, perHour: 0, perClientDay: 6 },
+    { perDay: 200, perHour: -3, perClientDay: 6 },
+    { perDay: 200, perHour: 1.5, perClientDay: 6 },
+    { perDay: 200, perHour: "120", perClientDay: 200 },
+    { perDay: 200, perHour: NaN, perClientDay: 200 },
+    { perDay: 200, perHour: 120, perClientDay: null },
+  ]) {
+    const h = { today: { runs: 4 }, limits: badLimits };
+    assert.equal(liveEn.formatHealthReady(h), "Ready · 4 of 200 daily runs used.");
+    assert.equal(liveZh.formatHealthReady(h), "已就绪 · 今日已用 4 / 200 次。");
+  }
+  assert.equal(liveEn.formatHealthReady({}), "Ready.");
+  assert.equal(liveZh.formatHealthReady({}), "已就绪。");
+
+  // Both fixed and dynamic 429 refusal messages (plural + n=1 singular) in live/client.js & web/i18n.ts
+  const cases: [string, string, string][] = [
+    [
+      "Three runs per hour per network. Try again later.",
+      "Three runs per hour per network. Try again later.",
+      "当前网络每小时最多运行 3 次，请稍后再试。",
+    ],
+    [
+      "Six runs per network in 24 hours. Try again later.",
+      "Six runs per network in 24 hours. Try again later.",
+      "当前网络 24 小时内最多运行 6 次，请稍后再试。",
+    ],
+    [
+      "120 runs per hour per network. Try again later.",
+      "120 runs per hour per network. Try again later.",
+      "当前网络每小时最多运行 120 次，请稍后再试。",
+    ],
+    [
+      "200 runs per network in 24 hours. Try again later.",
+      "200 runs per network in 24 hours. Try again later.",
+      "当前网络 24 小时内最多运行 200 次，请稍后再试。",
+    ],
+    [
+      "1 run per hour per network. Try again later.",
+      "1 run per hour per network. Try again later.",
+      "当前网络每小时最多运行 1 次，请稍后再试。",
+    ],
+    [
+      "1 run per network in 24 hours. Try again later.",
+      "1 run per network in 24 hours. Try again later.",
+      "当前网络 24 小时内最多运行 1 次，请稍后再试。",
+    ],
+    [
+      "Unknown future refusal 429.",
+      "Unknown future refusal 429.",
+      "Unknown future refusal 429.",
+    ],
+  ];
+  for (const [raw, expectedEn, expectedZh] of cases) {
+    assert.equal(liveEn.tBackend(raw), expectedEn);
+    assert.equal(liveZh.tBackend(raw), expectedZh);
+    assert.equal(translateBackendMessage(raw, "en"), expectedEn);
+    assert.equal(translateBackendMessage(raw, "zh"), expectedZh);
+  }
+});
+
 test("setLang updates html lang, document title, third-party notice, storage and dispatches event", async () => {
   const { setLang, getLang, LANG_EVENT, STORAGE_KEY } = await import(
     "../web/i18n.ts"

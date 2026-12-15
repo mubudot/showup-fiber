@@ -1817,10 +1817,29 @@ export function translateBackendMessage(
   message: string,
   lang: Lang = currentLang,
 ): string {
-  if (!message || lang === "en") return message;
+  if (!message) return message;
+  let m = message.match(
+    /^([1-9]\d*) runs? per hour per network\. Try again later\.$/,
+  );
+  if (m) {
+    const n = Number(m[1]);
+    return lang === "zh"
+      ? `当前网络每小时最多运行 ${n} 次，请稍后再试。`
+      : `${n === 1 ? "1 run" : n + " runs"} per hour per network. Try again later.`;
+  }
+  m = message.match(
+    /^([1-9]\d*) runs? per network in 24 hours\. Try again later\.$/,
+  );
+  if (m) {
+    const n = Number(m[1]);
+    return lang === "zh"
+      ? `当前网络 24 小时内最多运行 ${n} 次，请稍后再试。`
+      : `${n === 1 ? "1 run" : n + " runs"} per network in 24 hours. Try again later.`;
+  }
+  if (lang === "en") return message;
   const exact = backendZh[message];
   if (exact) return exact;
-  let m = message.match(/^Enter a positive whole (CKB|tUSD) deposit\.$/);
+  m = message.match(/^Enter a positive whole (CKB|tUSD) deposit\.$/);
   if (m) return `请输入正整数 ${m[1]} 押金金额。`;
   m = message.match(/^Use a signed SHA-256 (CKB|tUSD) invoice\.$/);
   if (m) return `请使用已签名的 SHA-256 ${m[1]} 账单。`;
