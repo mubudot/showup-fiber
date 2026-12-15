@@ -17,6 +17,7 @@ import { invoiceAsset } from "../assets.ts";
 const hour = 3600000;
 const day = 24 * hour;
 const recoveryWait = 120000;
+const maxCancelAttempts = 3;
 const hashPattern = /^0x[0-9a-f]{64}$/;
 export const limits = Object.freeze({
   amount: 1,
@@ -67,6 +68,7 @@ type Row = {
   attempt: number | null;
   returnHash: string | null;
   cancelAt: number | null;
+  cancelAttempts: number;
   sentAt: number | null;
   retireAt: number | null;
   priorHash: string | null;
@@ -194,6 +196,7 @@ export class PublicRuns {
     );
     for (const definition of [
       "cancelAt INTEGER",
+      "cancelAttempts INTEGER NOT NULL DEFAULT 0",
       "sentAt INTEGER",
       "retireAt INTEGER",
       "priorHash TEXT",
@@ -201,6 +204,10 @@ export class PublicRuns {
     ])
       if (!columns.has(definition.split(" ")[0]))
         this.db.exec("ALTER TABLE runs ADD COLUMN " + definition);
+    // Older workers persisted a single claim even if they crashed before RPC.
+    const r = this.active();
+    if (r && r.cancelAt !== null && r.cancelAttempts === 0)
+      this.change(r, { cancelAttempts: 1 });
     if (operator) {
       // Keep operator audit and terminal transition in one autocommit statement.
       this.db.function("review_time", () => this.now());
@@ -212,7 +219,6 @@ export class PublicRuns {
         END;`);
       return;
     }
-    const r = this.active();
     if (r && ["starting", "paying", "held", "closing"].includes(r.phase))
       this.cancel(r, "restart");
   }
@@ -227,7 +233,7 @@ export class PublicRuns {
         `UPDATE runs SET ${assignments}
       WHERE id=? AND done=0 AND phase=? AND attempt IS ? AND pause IS ?
         AND returnHash IS ? AND priorHash IS ? AND sentAt IS ? AND seen=?
-        AND cancelAt IS ? AND retireAt IS ?`,
+        AND cancelAt IS ? AND cancelAttempts=? AND retireAt IS ?`,
       )
       .run(
         ...Object.values(fields),
@@ -240,6 +246,7 @@ export class PublicRuns {
         r.sentAt,
         r.seen,
         r.cancelAt,
+        r.cancelAttempts,
         r.retireAt,
       );
     expect(result.changes === 1);
@@ -708,23 +715,35 @@ export class PublicRuns {
     if (this.now() >= r.deadline)
       this.pause(r, "Cancellation pending. Operator review required.");
   }
-  private async observeSettlement(r: Row, bill: any) {
+  private async observeSettlement(r: Row, bill: any, recancel = false) {
     expect(r.attempt !== null && !r.returnHash);
     const key = { payment_hash: r.hash };
+    // Space claims from the last actual attempt. Never catch up in a burst.
+    const eligible = recancel
+      ? this.operator && r.cancelAttempts === maxCancelAttempts
+      : r.cancelAttempts < maxCancelAttempts &&
+        (r.cancelAt === null || this.now() >= r.cancelAt + recoveryWait);
     if (
+      eligible &&
       this.now() >= r.deadline + recoveryWait &&
-      r.cancelAt === null &&
       (await this.matchingHold(r, bill))
     ) {
-      // Keep settling across restart. Never enter the ordinary cancel loop.
-      this.change(r, { cancelAt: this.now() });
+      // Stay in settling. A crash spends this attempt, including the manual one.
+      this.change(r, {
+        cancelAt: this.now(),
+        cancelAttempts: r.cancelAttempts + 1,
+      });
       this.log(
         r,
-        this.operator
-          ? "operator settlement cancel claimed"
-          : "settlement cancel claimed",
+        (this.operator ? "operator " : "") +
+          "settlement cancel claimed " +
+          r.cancelAttempts,
       );
-      await this.rpc("hub", "cancel_invoice", key).catch(() => {});
+      try {
+        await this.rpc("hub", "cancel_invoice", key);
+      } catch {
+        this.log(r, "settlement cancel unconfirmed");
+      }
       // A late settle can win. Ignore even a successful cancellation reply.
       bill = await this.rpc("hub", "get_invoice", key);
     }
@@ -742,7 +761,14 @@ export class PublicRuns {
     }
     if (["Cancelled", "Expired"].includes(bill.status))
       return this.confirmCancellation(r);
-    if (this.now() >= r.deadline)
+    if (r.cancelAttempts >= maxCancelAttempts) {
+      const reason =
+        "Settlement cancellation unconfirmed. Operator review required.";
+      if (r.pause !== reason) {
+        this.change(r, { pause: reason });
+        this.log(r, reason);
+      }
+    } else if (this.now() >= r.deadline)
       this.pause(r, "Settlement pending. Waiting for confirmation.");
   }
   private restored(r: Row, s: Snapshot) {
@@ -906,16 +932,18 @@ export class PublicRuns {
   }
   // Offline recovery may cancel an overdue hold or retire an unpaid invoice.
   // A paid deposit or replacement always goes back to the worker for dispatch.
-  async resolve(hash: string) {
+  async resolve(hash: string, recancel = false) {
     if (!this.operator || !hashPattern.test(hash))
       throw Error("Offline operator and full deposit hash required.");
     const r = this.active();
     if (!r?.pause || r.hash !== hash)
       throw Error("No paused run matches this deposit hash.");
+    if (recancel && r.phase !== "settling")
+      throw Error("Only a paused settlement can be re-cancelled.");
     const key = { payment_hash: hash };
     const bill = await this.rpc("hub", "get_invoice", key);
     if (r.phase === "settling") {
-      const phase = await this.observeSettlement(r, bill);
+      const phase = await this.observeSettlement(r, bill, recancel);
       if (!phase) throw Error("Deposit outcome unresolved.");
       return phase;
     }

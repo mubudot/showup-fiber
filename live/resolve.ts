@@ -5,9 +5,14 @@ import { liveConfig } from "./start.ts";
 import { PublicRuns } from "./run.ts";
 
 async function main() {
-  const hash = process.argv[2];
-  if (process.argv.length !== 3 || !/^0x[0-9a-f]{64}$/.test(hash))
-    throw Error("Usage: node live/resolve.ts <full deposit payment hash>");
+  const args = process.argv.slice(2);
+  const recancel = args.includes("--recancel");
+  if (recancel) args.splice(args.indexOf("--recancel"), 1);
+  const [hash] = args;
+  if (args.length !== 1 || !/^0x[0-9a-f]{64}$/.test(hash))
+    throw Error(
+      "Usage: node live/resolve.ts <full deposit payment hash> [--recancel]",
+    );
   const state = execFileSync(
     "systemctl",
     ["show", "showup-live.service", "--property=LoadState,ActiveState"],
@@ -23,7 +28,7 @@ async function main() {
   const { dir } = liveConfig();
   const runs = new PublicRuns(dir, rpc, Date.now, true);
   try {
-    const outcome = await runs.resolve(hash);
+    const outcome = await runs.resolve(hash, recancel);
     console.log(hash, outcome);
     if (outcome === "returnDue")
       console.log(

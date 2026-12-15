@@ -94,6 +94,8 @@ export function publicServer(
   const allowed = new Set([httpsOrigin(backend), httpsOrigin(pages)]);
   const host = new URL(backend).host;
   const poll = minuteLimit(900, 6000),
+    preflight = minuteLimit(180, 1200),
+    page = minuteLimit(120, 600),
     write = minuteLimit(180, 1200);
   const timer = setInterval(() => void runs.tick(), 1000);
   const server = createServer(
@@ -120,6 +122,7 @@ export function publicServer(
         const path = req.url!,
           method = req.method;
         if (path === "/" && method === "GET") {
+          page(client(req).address, now());
           res.setHeader("Content-Type", "text/html; charset=utf-8");
           res.setHeader(
             "Content-Security-Policy",
@@ -130,7 +133,8 @@ export function publicServer(
         }
         if (!paths.has(path)) throw new Refusal("Unknown route.", 404);
         const { address, prefix } = client(req);
-        if (method === "GET" || method === "OPTIONS") poll(address, now());
+        if (method === "GET") poll(address, now());
+        else if (method === "OPTIONS") preflight(address, now());
         else write(prefix, now());
         if (method === "OPTIONS" && origin) {
           res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");

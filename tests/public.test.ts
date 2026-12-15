@@ -621,32 +621,156 @@ test("a settlement lost before delivery claims one cancellation and waits for co
   assert.equal(x.f.returns, 0);
 });
 
-test("a lost settlement cancel is never replayed, including after restart or offline review", async (t) => {
+test("a lost settlement cancel retries after two minutes, even across a legacy upgrade", async (t) => {
   const x = setup(t);
   x.f.rejectSettle = x.f.discardCancel = true;
   const key = await dispatchSettlement(x);
+  x.advance(224000);
+  await x.tick(2);
+  assert.equal(x.f.cancelCalls, 1);
+  assert.ok((await x.runs.health()).paused);
+  await x.runs.close();
+  const db = new DatabaseSync(x.dir + "/live.sqlite");
+  try {
+    db.exec("ALTER TABLE runs DROP COLUMN cancelAttempts");
+  } finally {
+    db.close();
+  }
+  await x.restart();
+  x.f.discardCancel = false;
+  x.advance(119999);
+  await x.tick(2);
+  assert.equal(x.f.cancelCalls, 1);
+  x.advance(1);
+  await Promise.all([x.runs.tick(), x.runs.tick()]);
+  await x.tick(3);
+  assert.equal(x.runs.read(key).phase, "cancelled");
+  assert.equal((await x.runs.health()).active, false);
+  assert.equal(x.f.cancelCalls, 2);
+  assert.equal(x.f.cancels, 1);
+  assert.equal(x.f.settles, 1);
+  assert.equal(x.f.returns, 0);
+  const audit = new DatabaseSync(x.dir + "/live.sqlite", { readOnly: true });
+  try {
+    assert.equal(
+      audit.prepare("SELECT cancelAttempts FROM runs").get()?.cancelAttempts,
+      2,
+    );
+  } finally {
+    audit.close();
+  }
+});
+
+test("Paid between cancellation attempts takes the normal return path exactly once", async (t) => {
+  const x = setup(t);
+  x.f.delay = x.f.discardCancel = true;
+  const key = await dispatchSettlement(x);
+  x.advance(224000);
+  await x.tick();
+  assert.equal(x.f.cancelCalls, 1);
+  x.f.completeSettlement();
+  x.advance(120000);
+  await x.tick();
+  assert.equal(x.runs.read(key).phase, "returnDue");
+  await x.restart();
+  await x.tick();
+  x.advance(30000);
+  await x.tick(3);
+  assert.equal(x.runs.read(key).phase, "returned");
+  assert.equal(x.f.cancelCalls, 1);
+  assert.equal(x.f.cancels, 0);
+  assert.equal(x.f.settles, 1);
+  assert.equal(x.f.returnCalls, 1);
+  assert.equal(x.f.returns, 1);
+});
+
+async function exhaustCancellations(x: ReturnType<typeof setup>) {
+  x.f.rejectSettle = x.f.discardCancel = true;
+  const key = await dispatchSettlement(x);
   const hash = x.runs.read(key).paymentHash;
-  x.advance(250000);
+  x.advance(224000);
+  await x.tick();
+  await x.runs.close();
+  const early = x.operator();
+  try {
+    await assert.rejects(early.resolve(hash, true), /outcome unresolved/);
+  } finally {
+    await early.close();
+  }
+  await x.restart();
+  x.advance(600000);
   x.f.held = "other";
   await x.tick();
   x.f.held = hash;
   x.sessions.get(hash).status = "Failed";
   await x.tick();
-  assert.equal(x.f.cancelCalls, 0);
+  assert.equal(x.f.cancelCalls, 1);
   x.sessions.get(hash).status = "Inflight";
   await x.tick(3);
+  assert.equal(x.f.cancelCalls, 2);
   await x.restart();
-  await x.tick(2);
+  x.advance(119999);
+  await x.tick();
+  assert.equal(x.f.cancelCalls, 2);
+  x.advance(1);
+  await x.tick();
+  await x.restart();
+  x.advance(600000);
+  await x.tick(3);
+  assert.equal(x.f.cancelCalls, 3);
+  assert.match((await x.runs.health()).reason!, /Operator review/);
+  await assert.rejects(x.runs.start("other"));
+  await assert.rejects(x.runs.resolve(hash, true), /Offline operator/);
   await x.runs.close();
+  return { key, hash };
+}
+
+test("three failed cancels pause the lane and only an offline matching hold allows one extra claim", async (t) => {
+  const x = setup(t);
+  const { key, hash } = await exhaustCancellations(x);
+  x.f.discardCancel = false;
   const op = x.operator();
   try {
     await assert.rejects(op.resolve(hash), /outcome unresolved/);
+    x.f.hub++;
+    await assert.rejects(op.resolve(hash, true), /outcome unresolved/);
+    x.f.hub--;
+    x.sessions.get(hash).payment_hash = "other";
+    await assert.rejects(op.resolve(hash, true), /outcome unresolved/);
+    x.sessions.get(hash).payment_hash = hash;
+    x.f.held = "other";
+    await assert.rejects(op.resolve(hash, true));
+    x.f.held = hash;
+    assert.equal(x.f.cancelCalls, 3);
+    assert.equal(await op.resolve(hash, true), "cancelled");
+    assert.equal(op.read(key).phase, "cancelled");
+    assert.equal(x.f.cancelCalls, 4);
+    assert.equal(x.f.cancels, 1);
+    assert.equal(x.f.settles, 1);
+    assert.equal(x.f.returns, 0);
   } finally {
     await op.close();
   }
-  assert.equal(x.f.cancelCalls, 1);
+});
+
+test("a lost manual cancel also consumes its claim across resolver restarts", async (t) => {
+  const x = setup(t);
+  const { hash } = await exhaustCancellations(x);
+  for (let i = 0; i < 2; i++) {
+    const op = x.operator();
+    try {
+      await assert.rejects(op.resolve(hash, true), /outcome unresolved/);
+    } finally {
+      await op.close();
+    }
+    x.advance(120000);
+    x.f.discardCancel = false;
+  }
+  await x.restart();
+  await x.tick(2);
+  assert.ok((await x.runs.health()).paused);
+  assert.equal(x.f.cancelCalls, 4);
   assert.equal(x.f.cancels, 0);
-  assert.equal(x.f.settles, 1);
 });
 
 test("a landed or racing settlement wins over timeout and receives only one return", async (t) => {
@@ -901,6 +1025,65 @@ test("polling is bounded per individual address and independent of prefix start 
   }
 });
 
+test("a full global polling budget still admits Pages preflights and decisions", async (t) => {
+  const { x, send, origin, server } = await httpFixture(t);
+  try {
+    const key = await x.hold();
+    const auth = { Authorization: "Bearer " + key };
+    for (let i = 0; i < 120; i++) {
+      const replies = await Promise.all(
+        Array.from({ length: 50 }, (_, k) =>
+          send("/api/run", "GET", "", {
+            ...auth,
+            "X-Real-IP": [192, 0, 2, k + 1].join("."),
+          }),
+        ),
+      );
+      assert.ok(replies.every((r) => r.status === 200));
+    }
+    assert.equal((await send("/api/health")).status, 429);
+    for (const action of ["check-in", "no-show"]) {
+      const res = await send("/api/run/" + action, "OPTIONS");
+      assert.equal(res.status, 204);
+      assert.equal(res.cors, origin);
+    }
+    for (let i = 2; i < 180; i++)
+      assert.equal((await send("/api/run", "OPTIONS")).status, 204);
+    assert.equal((await send("/api/run", "OPTIONS")).status, 429);
+    assert.equal(
+      (await send("/api/run/check-in", "POST", "{}", auth)).status,
+      200,
+    );
+  } finally {
+    server.close();
+    await server.drained;
+  }
+});
+
+test("page downloads have an independent bounded minute budget per address", async (t) => {
+  const { x, send, server } = await httpFixture(t);
+  try {
+    assert.equal(
+      (await send("/", "GET", "", { "X-Real-IP": "invalid" })).status,
+      403,
+    );
+    for (let i = 0; i < 120; i++) assert.equal((await send("/")).status, 200);
+    assert.equal((await send("/")).status, 429);
+    assert.equal(
+      (await send("/", "GET", "", { "X-Real-IP": [192, 0, 2, 8].join(".") }))
+        .status,
+      200,
+    );
+    assert.equal((await send("/api/health")).status, 200);
+    assert.equal((await send("/api/run", "OPTIONS")).status, 204);
+    x.advance(60000);
+    assert.equal((await send("/")).status, 200);
+  } finally {
+    server.close();
+    await server.drained;
+  }
+});
+
 test("competing offline recovery claims dispatch a single cancellation", async (t) => {
   const x = setup(t);
   x.f.rejectSettle = true;
@@ -933,7 +1116,14 @@ test("an upgrade retains the old return hash and starts a new wait before replac
   await x.runs.close();
   const db = new DatabaseSync(x.dir + "/live.sqlite");
   try {
-    for (const name of ["cancelAt", "sentAt", "retireAt", "priorHash", "seen"])
+    for (const name of [
+      "cancelAt",
+      "cancelAttempts",
+      "sentAt",
+      "retireAt",
+      "priorHash",
+      "seen",
+    ])
       db.exec("ALTER TABLE runs DROP COLUMN " + name);
   } finally {
     db.close();
