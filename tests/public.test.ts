@@ -85,6 +85,176 @@ test("public direct hold requires both matching TLCs and only its owner can rele
   assert.deepEqual((await r.health()).spendable, { alice: 30, hub: 15 });
 });
 
+test("check-in refunds exactly once with fnn retaining both RemoveAckConfirmed records", async (t) => {
+  const x = setup(t);
+  x.f.alice = 499;
+  x.f.hub = 51;
+  const key = await x.hold();
+  const hash = x.runs.read(key).paymentHash;
+  x.runs.decide(key, "check-in");
+  await x.tick();
+  assert.equal(x.bills.get(hash).status, "Cancelled");
+  assert.equal(x.sessions.get(hash).status, "Failed");
+  assert.equal(x.sessions.get(hash).failed_error, "InvoiceCancelled");
+  assert.equal(x.sessions.get(hash).fee, "0x0");
+  for (const n of ["alice", "hub"] as const) {
+    const [channel] = (await x.rpc(n, "list_channels", {})).channels;
+    assert.equal(channel.offered_tlc_balance, "0x0");
+    assert.equal(channel.received_tlc_balance, "0x0");
+    assert.deepEqual(channel.pending_tlcs, [
+      {
+        id: "0x1e",
+        amount: "0x5f5e100",
+        payment_hash: hash,
+        status: {
+          [n === "alice" ? "Outbound" : "Inbound"]: "RemoveAckConfirmed",
+        },
+      },
+    ]);
+  }
+  await Promise.all([x.runs.tick(), x.runs.tick()]);
+  await x.restart();
+  await x.tick(2);
+  assert.equal(x.runs.read(key).phase, "refunded");
+  const health = await x.runs.health();
+  assert.equal(health.paused, false);
+  assert.equal(health.active, false);
+  assert.deepEqual(health.spendable, { alice: 499, hub: 51 });
+  assert.equal(x.f.cancelCalls, 1);
+  assert.equal(x.f.settles, 0);
+  assert.equal(x.f.returnCalls, 0);
+  const db = new DatabaseSync(x.dir + "/live.sqlite", { readOnly: true });
+  try {
+    assert.equal(
+      db
+        .prepare(
+          "SELECT count(*) AS n FROM audit WHERE hash=? AND action='refunded'",
+        )
+        .get(hash)?.n,
+      1,
+    );
+  } finally {
+    db.close();
+  }
+  await x.finish("next", true);
+  assert.equal(x.f.removed.length, 3);
+  assert.deepEqual(x.f.removed[2].alice, { Inbound: "RemoveAckConfirmed" });
+  assert.deepEqual(x.f.removed[2].hub, { Outbound: "RemoveAckConfirmed" });
+});
+
+test("an upgraded worker rechecks a paused cancellation on boot and every 30 seconds until restored", async (t) => {
+  for (const retry of [false, true]) {
+    const x = setup(t);
+    const key = await x.hold();
+    const hash = x.runs.read(key).paymentHash;
+    x.runs.decide(key, "check-in");
+    await x.tick();
+    const removed = x.f.removed[0];
+    removed.hub = { Inbound: "LocalRemoved" };
+    x.advance(120000);
+    await x.tick();
+    const reason = "Cancellation pending. Operator review required.";
+    assert.equal(x.runs.read(key).reason, reason);
+    removed.hub = { Inbound: "RemoveAckConfirmed" };
+    if (retry) x.sessions.get(hash).payment_hash = "other";
+    await x.restart();
+    assert.equal(x.runs.read(key).phase, "cancelling");
+    assert.equal(x.runs.read(key).reason, reason);
+    await x.tick();
+    if (retry) {
+      assert.ok((await x.runs.health()).paused);
+      x.sessions.get(hash).payment_hash = hash;
+      x.bills.get(hash).status = "Expired";
+      x.advance(29999);
+      await x.tick();
+      assert.equal(x.runs.read(key).phase, "cancelling");
+      x.advance(1);
+      await x.tick();
+    }
+    assert.equal(x.runs.read(key).phase, "refunded");
+    assert.equal((await x.runs.health()).paused, false);
+    assert.equal(x.f.cancelCalls, 1);
+    assert.equal(x.f.returnCalls, 0);
+  }
+});
+
+test("only exact removal acknowledgements permit idle, and only a matched committed pair proves a hold", async (t) => {
+  const x = setup(t);
+  const { key } = await x.runs.start("first");
+  await x.tick();
+  for (const status of [
+    { Outbound: "RemoveAckConfirmed" },
+    { Outbound: "RemoteRemoved" },
+    { Inbound: "Committed" },
+    { Outbound: "Committed", extra: true },
+    null,
+  ]) {
+    x.f.outbound = status;
+    await x.tick();
+    assert.equal(x.runs.read(key).phase, "paying");
+  }
+  x.f.outbound = { Outbound: "Committed" };
+  x.f.inbound = { Inbound: "RemoveAckConfirmed" };
+  await x.tick();
+  assert.equal(x.runs.read(key).phase, "paying");
+  x.f.inbound = { Inbound: "Committed" };
+  await x.tick();
+  assert.equal(x.runs.read(key).phase, "held");
+  x.runs.decide(key, "check-in");
+  await x.tick();
+  const removed = x.f.removed[0];
+  for (const status of [
+    null,
+    {},
+    "RemoveAckConfirmed",
+    { Unknown: "RemoveAckConfirmed" },
+    { Outbound: "RemoveAckConfirmed", Inbound: "RemoveAckConfirmed" },
+    { Outbound: "Future" },
+    ...[
+      "LocalAnnounced",
+      "Committed",
+      "RemoteRemoved",
+      "RemoveWaitPrevAck",
+      "RemoveWaitAck",
+    ].map((Outbound) => ({ Outbound })),
+  ]) {
+    removed.alice = status;
+    await x.tick();
+    assert.equal(x.runs.read(key).phase, "cancelling");
+  }
+  removed.alice = { Outbound: "RemoveAckConfirmed" };
+  for (const Inbound of [
+    "RemoteAnnounced",
+    "AnnounceWaitPrevAck",
+    "AnnounceWaitAck",
+    "Committed",
+    "LocalRemoved",
+  ]) {
+    removed.hub = { Inbound };
+    await x.tick();
+    assert.equal(x.runs.read(key).phase, "cancelling");
+  }
+  removed.hub = { Inbound: "RemoveAckConfirmed" };
+  x.f.held = removed.payment_hash;
+  x.f.outbound = { Outbound: "RemoveAckConfirmed" };
+  x.f.inbound = { Inbound: "RemoveAckConfirmed" };
+  await x.tick();
+  assert.equal(x.runs.read(key).phase, "cancelling");
+  x.f.held = "";
+  const invoice = x.bills.get(removed.payment_hash);
+  x.bills.delete(removed.payment_hash);
+  await x.tick();
+  assert.equal(x.runs.read(key).phase, "cancelling");
+  x.bills.set(removed.payment_hash, invoice);
+  const payment = x.sessions.get(removed.payment_hash);
+  payment.status = "Unknown";
+  await x.tick();
+  assert.equal(x.runs.read(key).phase, "cancelling");
+  payment.status = "Failed";
+  await x.tick();
+  assert.equal(x.runs.read(key).phase, "refunded");
+});
+
 test("no-show requires an explicit choice, settles once and returns a distinct normal payment", async (t) => {
   const x = setup(t),
     key = await x.hold();
@@ -142,7 +312,10 @@ test("abandonment, restart and interrupted sends actively cancel", async (t) => 
     if (mode === "outage") {
       assert.ok((await x.runs.health()).paused);
       x.f.offline = false;
-      await x.tick(3);
+      x.advance(30000);
+      await x.tick(); // cancel after reconnect
+      x.advance(30000);
+      await x.tick(); // verify the resulting node state
     }
     assert.equal(x.runs.read(key).phase, "cancelled", mode);
   }
@@ -699,6 +872,10 @@ async function exhaustCancellations(x: ReturnType<typeof setup>) {
   }
   await x.restart();
   x.advance(600000);
+  x.f.inbound = { Inbound: "RemoveAckConfirmed" };
+  await x.tick();
+  assert.equal(x.f.cancelCalls, 1);
+  x.f.inbound = { Inbound: "Committed" };
   x.f.held = "other";
   await x.tick();
   x.f.held = hash;

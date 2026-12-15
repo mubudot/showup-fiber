@@ -5,7 +5,20 @@ import assert from "node:assert/strict";
 
 // Stateful in-process RPC double. Private values are generated per test.
 export function lane() {
+  const removed: { payment_hash: string; alice: unknown; hub: unknown }[] = [];
+  function remove(payment_hash: string, from: "alice" | "hub") {
+    const outbound = { Outbound: "RemoveAckConfirmed" };
+    const inbound = { Inbound: "RemoveAckConfirmed" };
+    removed.push({
+      payment_hash,
+      alice: from === "alice" ? outbound : inbound,
+      hub: from === "hub" ? outbound : inbound,
+    });
+  }
   const f = {
+    outbound: { Outbound: "Committed" } as unknown,
+    inbound: { Inbound: "Committed" } as unknown,
+    removed,
     alice: 30,
     hub: 15,
     ready: true,
@@ -60,6 +73,20 @@ export function lane() {
         };
       case "list_channels": {
         if (!f.ready || n === "bob") return { channels: [] };
+        // fnn 0.10.1 lists removed TLCs even after both balances are restored.
+        const tlc = (payment_hash: string, index: number, status: unknown) => ({
+          id: hex(30 + index),
+          amount: hex(ckb),
+          payment_hash,
+          status,
+        });
+        const pending_tlcs = removed.map((entry, i) =>
+          tlc(entry.payment_hash, i, entry[n]),
+        );
+        if (f.held)
+          pending_tlcs.push(
+            tlc(f.held, removed.length, n === "alice" ? f.outbound : f.inbound),
+          );
         return {
           channels: [
             {
@@ -71,7 +98,7 @@ export function lane() {
               funding_udt_type_script: null,
               offered_tlc_balance: hex(n === "alice" && f.held ? ckb : 0),
               received_tlc_balance: hex(n === "hub" && f.held ? ckb : 0),
-              pending_tlcs: f.held ? [{ payment_hash: f.held }] : [],
+              pending_tlcs,
             },
           ],
         };
@@ -141,6 +168,7 @@ export function lane() {
         } else {
           assert.equal(n, "hub");
           f.returns++;
+          remove(id, "hub");
           assert.equal(id, receiptHash(f.secret));
           if (f.failedReturn) {
             session.status = "Failed";
@@ -184,10 +212,14 @@ export function lane() {
         if (bill.status === "Paid") throw Error("already paid");
         if (f.discardCancel) throw Error("lost cancel");
         bill.status = "Cancelled";
+        if (f.held === hash) remove(hash, "alice");
         f.held = "";
         f.cancels++;
         if (sessions.has(hash) && !f.delayedFailure)
-          sessions.get(hash).status = "Failed";
+          Object.assign(sessions.get(hash), {
+            status: "Failed",
+            failed_error: "InvoiceCancelled",
+          });
         return {};
       case "settle_invoice":
         assert.equal(hash, receiptHash(String(params.payment_preimage)));
@@ -196,6 +228,7 @@ export function lane() {
           f.alice--;
           f.hub++;
           bill.status = "Paid";
+          remove(hash, "alice");
           f.held = "";
           Object.assign(sessions.get(hash), {
             status: "Success",

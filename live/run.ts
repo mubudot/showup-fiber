@@ -108,6 +108,33 @@ function amount(value: unknown) {
   );
   return Number(value);
 }
+// fnn 0.10.1 list_channels includes historical TLCs. Only the final ACK
+// removes one from consideration. A malformed status cannot prove a hold.
+function activeTlcs(entries: unknown) {
+  if (!Array.isArray(entries)) return null;
+  return entries.filter((tlc) => {
+    const status = tlc?.status;
+    return !(
+      status &&
+      Object.keys(status).length === 1 &&
+      (status.Outbound === "RemoveAckConfirmed" ||
+        status.Inbound === "RemoveAckConfirmed")
+    );
+  });
+}
+function committed(
+  entries: ReturnType<typeof activeTlcs>,
+  direction: "Outbound" | "Inbound",
+  hash: string,
+) {
+  if (entries?.length !== 1) return false;
+  const [tlc] = entries;
+  return (
+    tlc?.payment_hash === hash &&
+    tlc.status?.[direction] === "Committed" &&
+    Object.keys(tlc.status).length === 1
+  );
+}
 const unsafeInvoice = "Return invoice mismatch. Operator review required.";
 class InvalidInvoice extends Error {}
 function verifiedInvoice(i: any, hash: string, payee: string) {
@@ -376,23 +403,18 @@ export class PublicRuns {
     s.channel = x.channel_id;
     s.alice = al - ao;
     s.hub = hl - ho;
+    const alice = activeTlcs(x.pending_tlcs),
+      hub = activeTlcs(y.pending_tlcs);
     s.idle =
-      !ao &&
-      !ho &&
-      !ai &&
-      !hi &&
-      [x, y].every(
-        (c) => Array.isArray(c.pending_tlcs) && c.pending_tlcs.length === 0,
-      );
+      !ao && !ho && !ai && !hi && alice?.length === 0 && hub?.length === 0;
     s.held =
       !!hash &&
       ao === ckb &&
       hi === ckb &&
       !ai &&
       !ho &&
-      [x, y].every((c) =>
-        c.pending_tlcs.some((t: any) => t.payment_hash === hash),
-      );
+      committed(alice, "Outbound", hash) &&
+      committed(hub, "Inbound", hash);
     return s;
   }
   async health() {
@@ -599,10 +621,13 @@ export class PublicRuns {
     const r = this.active();
     if (!r) return;
     const key = { payment_hash: r.hash };
-    if (r.phase === "returnDue" || r.phase === "returning") {
-      // An unresolved return keeps the lane occupied. Back off when paused.
-      if (r.pause && this.now() < this.reviewAt) return;
-      if (r.pause) this.reviewAt = this.now() + 30000;
+    const returning = r.phase === "returnDue" || r.phase === "returning";
+    // Recheck persisted pauses on the first tick after boot, then every 30 s.
+    if (r.pause && (returning || r.phase === "cancelling")) {
+      if (this.now() < this.reviewAt) return;
+      this.reviewAt = this.now() + 30000;
+    }
+    if (returning) {
       await this.rebalance(r);
       return;
     }
@@ -626,7 +651,11 @@ export class PublicRuns {
       return;
     }
     const result = await this.rpc("hub", "get_invoice", key).catch((err) => {
-      if (err instanceof MissingInvoice && r.phase === "cancelling")
+      if (
+        err instanceof MissingInvoice &&
+        r.phase === "cancelling" &&
+        r.decision !== "check-in"
+      )
         return { status: "Missing" };
       throw err;
     });
@@ -701,7 +730,7 @@ export class PublicRuns {
   private async confirmCancellation(r: Row) {
     const p = await this.rpc("alice", "get_payment", { payment_hash: r.hash });
     if (
-      ((p.status === "Unknown" && !r.attempt) ||
+      ((p.status === "Unknown" && !r.attempt && r.decision !== "check-in") ||
         (p.status === "Failed" && p.payment_hash === r.hash)) &&
       this.restored(r, await this.snapshot())
     ) {
