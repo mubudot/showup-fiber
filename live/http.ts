@@ -1,0 +1,154 @@
+import { createServer, type IncomingMessage } from "node:http";
+import { isIP } from "node:net";
+import { PublicRuns, Refusal } from "./run.ts";
+import { httpsOrigin } from "./page.ts";
+
+function client(req: IncomingMessage) {
+  // nginx overwrites X-Real-IP. Never trust a browser-supplied forwarding chain.
+  const value = req.headers["x-real-ip"];
+  if (typeof value !== "string" || !isIP(value) || value.includes("%"))
+    throw new Refusal("Proxy client address required.", 403);
+  return isIP(value) === 6 ? new URL("http://[" + value + "]").hostname : value;
+}
+async function emptyBody(req: IncomingMessage) {
+  if (
+    !/^application\/json(?:;\s*charset=utf-8)?$/i.test(
+      req.headers["content-type"] ?? "",
+    ) ||
+    req.headers["content-encoding"]
+  )
+    throw new Refusal("Send JSON.", 415);
+  let data = "";
+  if (Number(req.headers["content-length"]) > 64)
+    throw new Refusal("Body too large.", 413);
+  for await (const chunk of req) {
+    if (data.length + chunk.length > 64)
+      throw new Refusal("Body too large.", 413);
+    data += chunk.toString("latin1");
+  }
+  if (!/^[ \t\r\n]*\{[ \t\r\n]*\}[ \t\r\n]*$/.test(data))
+    throw new Refusal("Send an empty JSON object.", 400);
+}
+const paths = new Set([
+  "/api/health",
+  "/api/run",
+  "/api/run/check-in",
+  "/api/run/no-show",
+]);
+export function publicServer(
+  runs: PublicRuns,
+  backend: string,
+  pages: string,
+  html: string,
+) {
+  const allowed = new Set([httpsOrigin(backend), httpsOrigin(pages)]);
+  const host = new URL(backend).host;
+  let bucket = -1,
+    hits = 0;
+  const clients = new Map<string, number>();
+  const timer = setInterval(() => void runs.tick(), 1000);
+  const server = createServer(
+    { maxHeaderSize: 8192, headersTimeout: 10000, requestTimeout: 12000 },
+    async (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Vary", "Origin");
+      res.setHeader("Referrer-Policy", "no-referrer");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("X-Frame-Options", "DENY");
+      res.setHeader(
+        "Content-Security-Policy",
+        "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+      );
+      res.setHeader("Content-Type", "application/json");
+      try {
+        const { origin } = req.headers;
+        if (
+          req.headers.host !== host ||
+          (origin !== undefined && !allowed.has(origin))
+        )
+          throw new Refusal("Untrusted host or origin.", 403);
+        if (origin) res.setHeader("Access-Control-Allow-Origin", origin);
+        const path = req.url!,
+          method = req.method;
+        if (path === "/" && method === "GET") {
+          res.setHeader("Content-Type", "text/html; charset=utf-8");
+          res.setHeader(
+            "Content-Security-Policy",
+            "frame-ancestors 'none'; base-uri 'none'; connect-src " + backend,
+          );
+          res.end(html);
+          return;
+        }
+        if (!paths.has(path)) throw new Refusal("Unknown route.", 404);
+        const ip = client(req);
+        const minute = Math.floor(Date.now() / 60000);
+        if (bucket !== minute) {
+          clients.clear();
+          hits = 0;
+          bucket = minute;
+        }
+        const count = (clients.get(ip) ?? 0) + 1;
+        if (++hits > 1200 || count > 180)
+          throw new Refusal("Too many requests. Wait a minute.", 429);
+        clients.set(ip, count);
+        if (method === "OPTIONS" && origin) {
+          res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+          res.setHeader(
+            "Access-Control-Allow-Headers",
+            "Authorization, Content-Type",
+          );
+          res.setHeader("Access-Control-Max-Age", "600");
+          res.writeHead(204).end();
+          return;
+        }
+        if (method === "GET" && path === "/api/health") {
+          res.end(JSON.stringify(await runs.health()));
+          return;
+        }
+        if (method === "POST") {
+          if (!origin) throw new Refusal("Origin required.", 403);
+          await emptyBody(req);
+          if (path === "/api/run") {
+            if (req.headers.authorization)
+              throw new Refusal("Unexpected credentials.", 400);
+            res.statusCode = 201;
+            res.end(JSON.stringify(await runs.start(ip)));
+            return;
+          }
+        }
+        const key =
+          req.headers.authorization?.match(/^Bearer ([\w-]{32})$/)?.[1];
+        if (!key) throw new Refusal("Run access required.", 403);
+        if (method === "GET" && path === "/api/run")
+          res.end(JSON.stringify(runs.read(key)));
+        else if (
+          method === "POST" &&
+          (path === "/api/run/check-in" || path === "/api/run/no-show")
+        )
+          res.end(
+            JSON.stringify(
+              runs.decide(
+                key,
+                path.endsWith("check-in") ? "check-in" : "no-show",
+              ),
+            ),
+          );
+        else throw new Refusal("Unknown route.", 404);
+      } catch (e) {
+        const err =
+          e instanceof Refusal
+            ? e
+            : new Refusal("Live testnet unavailable. Try later.", 503);
+        res.statusCode = err.status;
+        res.end(JSON.stringify({ error: err.message }));
+      }
+    },
+  );
+  const drained = new Promise<void>((resolve, reject) =>
+    server.once("close", () => {
+      clearInterval(timer);
+      runs.close().then(resolve, reject);
+    }),
+  );
+  return Object.assign(server, { drained });
+}

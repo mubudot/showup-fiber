@@ -1,0 +1,123 @@
+#live-entry,
+#live-run .live-top,
+#live-run .live-amount {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+#live-entry {
+  background: #1b261e;
+  color: #f7f6f1;
+  padding: 0.55rem max(1rem, calc((100% - 1140px) / 2));
+  font:
+    600 0.88rem DM,
+    sans-serif;
+}
+#live-entry button,
+#live-run button {
+  font:
+    650 0.98rem DM,
+    sans-serif;
+  padding: 0.65rem 1rem;
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: #d2fa69;
+  color: #192316;
+  cursor: pointer;
+}
+#live-run {
+  width: min(92vw, 490px);
+  max-height: 90dvh;
+  background: #f7f6f1;
+  color: #191914;
+  border: 1px solid #d8d8cf;
+  padding: clamp(1rem, 4vw, 1.7rem);
+  border-radius: 22px;
+  overflow: auto;
+}
+#live-run::backdrop {
+  background: rgba(16, 25, 19, 0.7);
+}
+#live-run .live-top {
+  letter-spacing: 0.09em;
+  font-size: 0.75rem;
+  color: #355138;
+}
+#live-run h2 {
+  font:
+    700 1.8rem Space,
+    sans-serif;
+  margin: 0.7rem 0;
+}
+#live-run p {
+  margin: 0.6rem 0 1rem;
+}
+#live-run .live-amount {
+  background: #202b21;
+  color: white;
+  padding: 1rem;
+  border-radius: 14px;
+}
+#live-run .live-amount strong {
+  font:
+    700 1.6rem Space,
+    sans-serif;
+  color: #d2fa69;
+}
+#live-run .live-amount small {
+  color: #ebf2ea;
+}
+#live-run .live-progress {
+  margin: 1rem 0;
+  font-weight: 650;
+}
+#live-run .live-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+#live-run .live-actions button {
+  flex: auto;
+}
+#live-run button[hidden] {
+  display: none;
+}
+#live-run .live-top button,
+#live-run [data-act="no-show"] {
+  background: #e6e7dd;
+}
+#live-run .live-error {
+  color: #9d3114;
+}
+#live-run code {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: 0.78rem;
+  margin: 0.2rem 0 0.8rem;
+}
+#live-run small {
+  color: #53594e;
+}
+@media (max-width: 480px) {
+  #live-entry {
+    justify-content: center;
+    padding: 0.45rem;
+  }
+  #live-entry span {
+    font-size: 0.76rem;
+  }
+  #live-entry button {
+    font-size: 0.85rem;
+    padding: 0.5rem;
+  }
+}
+@media print {
+  #live-run,
+  #live-entry {
+    display: none;
+  }
+}

@@ -1,0 +1,351 @@
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { tmpdir } from "node:os";
+import { mkdtempSync, rmSync, readFileSync } from "node:fs";
+import { once } from "node:events";
+import { request } from "node:http";
+import { PublicRuns } from "../live/run.ts";
+import { publicServer } from "../live/http.ts";
+import { withLive, httpsOrigin } from "../live/page.ts";
+import { lane } from "./public-fixture.ts";
+
+function setup(t: TestContext) {
+  const dir = mkdtempSync(tmpdir() + "/showup-public-");
+  const { rpc, f } = lane();
+  let now = Date.UTC(2026, 11, 15, 10);
+  let runs = new PublicRuns(dir, rpc, () => now);
+  const tick = async (n = 1) => {
+    for (let i = 0; i < n; i++) await runs.tick();
+  };
+  const restart = async () => {
+    await runs.close();
+    runs = new PublicRuns(dir, rpc, () => now);
+  };
+  async function hold(ip = "visitor") {
+    const { key } = await runs.start(ip);
+    await tick(2);
+    assert.equal(runs.read(key).phase, "held");
+    return key;
+  }
+  async function finish(ip: string, settle = false) {
+    const key = await hold(ip);
+    runs.decide(key, settle ? "no-show" : "check-in");
+    now += 16000;
+    await tick(5);
+    assert.equal(runs.read(key).phase, settle ? "returned" : "refunded");
+  }
+  t.after(async () => {
+    await runs.close();
+    rmSync(dir, { force: true, recursive: true });
+  });
+  return {
+    get runs() {
+      return runs;
+    },
+    tick,
+    restart,
+    f,
+    hold,
+    finish,
+    advance: (ms: number) => (now += ms),
+  };
+}
+
+test("public direct hold requires both matching TLCs and only its owner can release it", async (t) => {
+  const x = setup(t),
+    r = x.runs;
+  const [a, b] = await Promise.allSettled([r.start("one"), r.start("two")]);
+  assert.equal(a.status, "fulfilled");
+  assert.equal(b.status, "rejected");
+  const { key } = a.value;
+  assert.throws(() => r.decide("other", "no-show"), /unavailable/);
+  await Promise.all([r.tick(), r.tick(), r.tick()]);
+  assert.equal(x.f.sends, 1);
+  const hash = x.f.held;
+  x.f.held = "mismatch";
+  await r.tick();
+  assert.equal(r.read(key).phase, "paying");
+  x.f.held = hash;
+  await r.tick();
+  assert.equal(r.read(key).phase, "held");
+  assert.deepEqual((await r.health()).spendable, { alice: 29, hub: 15 });
+  await assert.rejects(r.start("two"), /active/);
+  r.decide(key, "check-in");
+  assert.throws(() => r.decide(key, "no-show"));
+  await x.tick(3);
+  assert.equal(r.read(key).phase, "refunded");
+  assert.equal(x.f.cancels, 1);
+  assert.deepEqual((await r.health()).spendable, { alice: 30, hub: 15 });
+});
+
+test("no-show requires an explicit choice, settles once and returns a distinct normal payment", async (t) => {
+  const x = setup(t),
+    key = await x.hold();
+  x.f.lostSettle = x.f.lostReturn = true;
+  x.runs.decide(key, "no-show");
+  await x.tick();
+  assert.equal(x.f.settles, 0);
+  x.advance(15000);
+  await x.tick();
+  assert.equal(x.f.settles, 1);
+  await x.restart();
+  await x.tick(2);
+  assert.ok((await x.runs.health()).paused);
+  await x.restart();
+  await x.tick(4);
+  const r = x.runs.read(key);
+  assert.equal(r.phase, "returned");
+  assert.notEqual(r.paymentHash, r.returnHash);
+  assert.equal(x.f.returns, 1);
+  assert.equal(x.f.settles, 1);
+  assert.ok(!JSON.stringify(r).includes(x.f.secret));
+  const h = await x.runs.health();
+  assert.equal(h.paused, false);
+  assert.deepEqual(h.spendable, { alice: 30, hub: 15 });
+  assert.equal(h.today.settledOrReserved, 1);
+});
+
+test("a failed return pauses admission durably even after the daily reset", async (t) => {
+  const x = setup(t);
+  x.f.failedReturn = true;
+  const key = await x.hold();
+  x.runs.decide(key, "no-show");
+  x.advance(16000);
+  await x.tick(5);
+  await x.restart();
+  x.advance(86400000);
+  await x.tick(3);
+  const h = await x.runs.health();
+  assert.ok(h.paused);
+  assert.match(h.reason!, /Return/);
+  await assert.rejects(x.runs.start("other"), /Return/);
+  assert.equal(x.f.returns, 1);
+});
+
+test("abandonment, restart, interrupted sends and overdue settlement actively cancel", async (t) => {
+  const x = setup(t);
+  for (const mode of ["idle", "restart", "lost", "late", "outage"]) {
+    x.f.lostDeposit = mode === "lost";
+    const { key } = await x.runs.start(mode);
+    await x.tick(2);
+    if (mode === "restart") await x.restart();
+    if (mode === "late") {
+      x.f.delay = true;
+      x.runs.decide(key, "no-show");
+      x.advance(16000);
+      await x.tick();
+    }
+    if (mode === "outage") x.f.offline = true;
+    if (mode !== "restart") x.advance(120001);
+    await x.tick(4);
+    if (mode === "outage") {
+      assert.ok((await x.runs.health()).paused);
+      x.f.offline = false;
+      await x.tick(3);
+    }
+    assert.equal(x.runs.read(key).phase, "cancelled", mode);
+  }
+  assert.equal(x.f.cancels, 5);
+  assert.equal(x.f.returns, 0);
+});
+
+test("public mode rejects wrong network, low reserve, unavailable channel and invoice substitution", async (t) => {
+  const x = setup(t);
+  x.f.alice = 10;
+  await assert.rejects(x.runs.start("a"), /reserve/);
+  x.f.alice = 11;
+  x.f.ready = false;
+  await assert.rejects(x.runs.start("a"), /channel/);
+  x.f.ready = true;
+  x.f.disconnect = true;
+  await assert.rejects(x.runs.start("a"), /channel/);
+  x.f.disconnect = false;
+  x.f.wrongNetwork = true;
+  await assert.rejects(x.runs.start("a"), /channel/);
+  x.f.wrongNetwork = false;
+  for (const change of ["amount", "asset", "target", "hash"]) {
+    x.f.alter = change;
+    const { key } = await x.runs.start(change);
+    await x.tick(3);
+    assert.equal(x.runs.read(key).phase, "cancelled");
+  }
+  assert.equal(x.f.sends, 0);
+});
+
+test("rolling IP quota, UTC global quota and settlement quota survive reboot", async (t) => {
+  const x = setup(t);
+  for (let i = 0; i < 3; i++) await x.finish("one");
+  await x.restart();
+  await assert.rejects(x.runs.start("one"), /per hour/);
+  x.advance(3600000);
+  await x.finish("one");
+  for (let i = 4; i < 40; i++) await x.finish(String(i));
+  await assert.rejects(x.runs.start("other"), /Daily/);
+  x.advance(86400000);
+  for (let i = 0; i < 20; i++) await x.finish(String(i), true);
+  await x.restart();
+  await assert.rejects(x.runs.start("new"), /Daily/);
+  assert.deepEqual((await x.runs.health()).today, {
+    runs: 20,
+    settledOrReserved: 20,
+  });
+});
+
+test("public HTTP surface is JSON-only, origin-scoped, bounded and separate from private routes", async (t) => {
+  const x = setup(t);
+  const host = "api.invalid",
+    origin = "https://demo.invalid";
+  const server = publicServer(x.runs, "https://" + host, origin, "page");
+  server.listen(0, "localhost");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const send = (
+    path: string,
+    method = "GET",
+    payload = "",
+    headers: Record<string, string> = {},
+  ) =>
+    new Promise<{ status: number; body: string; cors?: string }>(
+      (resolve, reject) => {
+        const req = request(
+          {
+            hostname: "localhost",
+            port: address.port,
+            path,
+            method,
+            headers: {
+              host,
+              origin,
+              "X-Real-IP": [192, 0, 2, 7].join("."),
+              "Content-Type": "application/json",
+              ...headers,
+            },
+          },
+          (res) => {
+            let body = "";
+            res.on("data", (c) => (body += c));
+            res.on("end", () =>
+              resolve({
+                status: res.statusCode!,
+                body,
+                cors: res.headers["access-control-allow-origin"],
+              }),
+            );
+          },
+        );
+        req.on("error", reject);
+        req.end(payload);
+      },
+    );
+  try {
+    const path = "/api/run";
+    for (const p of [
+      "/api/nodes",
+      "/api/events",
+      "/api/channels",
+      "/api/run/pay",
+      "/api/run?wallet=bob",
+      "/main.js",
+    ])
+      assert.equal((await send(p, "POST", "{}")).status, 404);
+    assert.equal((await send(path, "OPTIONS")).cors, origin);
+    assert.equal(
+      (await send(path, "POST", "{}", { origin: "https://unlisted.invalid" }))
+        .status,
+      403,
+    );
+    assert.equal(
+      (await send(path, "POST", "{}", { host: "unlisted.invalid" })).status,
+      403,
+    );
+    assert.equal(
+      (await send(path, "POST", "{}", { "Content-Type": "text/plain" })).status,
+      415,
+    );
+    assert.equal((await send(path, "POST", " ".repeat(65))).status, 413);
+    for (const payload of [
+      '{"payer":"bob"}',
+      '{"amount":2}',
+      '{"invoice":"secret"}',
+      "[]",
+      "null",
+    ])
+      assert.equal((await send(path, "POST", payload)).status, 400);
+    const res = await send(path, "POST", "{}");
+    assert.equal(res.status, 201);
+    const auth = { Authorization: "Bearer " + JSON.parse(res.body).key };
+    await x.tick(2);
+    assert.equal((await send(path)).status, 403);
+    const state = await send(path, "GET", "", auth);
+    assert.equal(state.status, 200);
+    assert.doesNotMatch(
+      state.body + (await send("/api/health")).body,
+      /private|secret|preimage|sealed|invoice|channel_id|pubkey|Bearer/i,
+    );
+    assert.equal(
+      (await send(path + "/check-in", "POST", "{}", auth)).status,
+      200,
+    );
+    await x.tick(2);
+  } finally {
+    server.close();
+    await server.drained;
+  }
+});
+
+test("live HTML restricts connect-src to one configured HTTPS origin", () => {
+  for (const origin of [
+    "",
+    "http://example.invalid",
+    "https://x.invalid/",
+    "https://x.invalid;",
+    ["https://a", "b.invalid"].join("@"),
+    "https://*.invalid",
+    "https://a.invalid:443",
+  ])
+    assert.throws(() => httpsOrigin(origin));
+  const html = withLive(
+    "<meta content=\"default-src 'none';\"><body></body></html>",
+    "https://api.invalid",
+  );
+  assert.ok(html.includes("connect-src https://api.invalid;"));
+  assert.ok(html.includes("Live testnet run"));
+  assert.throws(() => withLive(html, "https://other.invalid"));
+  assert.doesNotMatch(html, /FIBER_|localhost|private_key/);
+});
+
+test("a substituted return payee never triggers a hub payment or unlocks the lane", async (t) => {
+  const x = setup(t);
+  const key = await x.hold();
+  x.runs.decide(key, "no-show");
+  x.advance(16000);
+  await x.tick(2);
+  assert.equal(x.runs.read(key).phase, "returnDue");
+  x.f.alter = "target";
+  await x.tick(3);
+  assert.ok((await x.runs.health()).paused);
+  assert.equal(x.f.returns, 0);
+  await x.restart();
+  x.advance(90000);
+  x.f.alter = "";
+  await x.tick(3);
+  await assert.rejects(x.runs.start("visitor"), /Return/);
+  assert.equal(x.f.returns, 0);
+});
+
+test("a boot before issuance spends nothing and a restart before close voids a no-show choice", async (t) => {
+  const x = setup(t);
+  const first = await x.runs.start("visitor");
+  await x.restart();
+  await x.tick();
+  assert.equal(x.runs.read(first.key).phase, "cancelled");
+  assert.equal(x.f.sends, 0);
+  const second = await x.hold();
+  x.runs.decide(second, "no-show");
+  await x.restart();
+  x.advance(20000);
+  await x.tick(3);
+  assert.equal(x.runs.read(second).phase, "cancelled");
+  assert.equal(x.f.settles, 0);
+});

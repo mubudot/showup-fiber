@@ -15,10 +15,8 @@ We tested [direct and routed CKB](FIBER.md) and [direct tUSD on a testnet xUDT c
 Use Node.js 24, npm and Chrome. From the project root in a POSIX shell, leave `SHOWUP_ORIGIN` unset. No wallet or Fiber node is needed.
 
 ```sh
-npm ci
-npm run build
-npm test
-npm run build:disk
+npm ci && npm run build
+npm test && npm run build:disk
 npm run verify -- docs/story/opening.json docs/story/anchored.json
 npm run verify:anchor
 npm run demo:mock
@@ -26,18 +24,31 @@ npm run demo:mock
 
 Open `dist/showup.html` in Chrome and follow **Go**. The first verifier works offline. The second checks [two commitments](docs/release/SHIP1.md) using public CKB testnet RPCs. The final command starts a two-minute simulation, prints local links and exits.
 
-**Live mode needs your own testnet nodes.** Fund fnn 0.10.1 nodes with faucet CKB. Connect Alice directly to the hub and Bob through Bottle. For tUSD, follow the [whitelist and channel setup](docs/UDT_E2E.md#repeat-with-your-own-testnet-nodes). Example local configuration with the simulator off and default payer ports, after [node setup](docs/OPERATIONS.md#run-locally) — `FIBER_HUB_URL=http://localhost:18227 npm start`. Open http://localhost:4173. If the port is busy, set `PORT` to a free port and open that port instead. [Fresh checkout results](docs/FRESH_CHECKOUT.md)
+**Live mode needs your own testnet nodes.**
+
+1. [Set up fnn 0.10.1](docs/OPERATIONS.md#run-locally) with faucet CKB. Connect Alice directly to the hub and Bob through Bottle, a routing node.
+2. For optional tUSD, [configure the whitelist and direct channel](docs/UDT_E2E.md#repeat-with-your-own-testnet-nodes).
+
+```sh
+FIBER_HUB_URL=http://localhost:18227 npm start
+```
+
+Open http://localhost:4173. Set `PORT` if busy. [Fresh checkout results](docs/FRESH_CHECKOUT.md)
+
+## Hosted live testnet run
+Once [deployed](deploy/README.md), **Live testnet run** will hold 1 test CKB from our Alice node. Check in to release it or choose a no-show to settle after 15 seconds. The hub pays Alice back separately. An unattended hold triggers cancellation at two minutes.
+
+One run at a time, three per address per hour, 40 runs and 20 CKB of settlement attempts per UTC day. A 10 CKB payer reserve and zero fee cap apply. An unconfirmed return blocks new runs.
 
 ## Mocked / simulated
 
-- Hosted and disk demos simulate all payments, balances, fees, payouts and time jumps for CKB and tUSD. Replay shows archived observations. The public example contains signed simulated receipts.
+- The default hosted and disk demos simulate all payments, balances, fees, payouts and time jumps for CKB and tUSD. Replay shows archived observations. The public example contains signed simulated receipts.
+- Alice and Bob are operator-run payer nodes. There is no guest wallet integration. We tested withdrawal before start by RPC only. The withdrawal UI was tested in simulation.
 - The browser check feeds a QR image to the camera. You can check in by alias. A physical camera was not tested.
 - On testnet the operator pays the fund manually. ShowUp records the receipt. The CKB trial used a controlled wallet as the beneficiary.
 
 ## Known limitations
-
 Testnet only. tUSD has no fiat value. Only direct tUSD deposits were tested. Staff can refuse a scan, the operator controls preimages, and guests risk the deposit plus fees. Signatures and anchors cannot prove attendance or beneficiary identity. [Trust model](THREAT_MODEL.md) · [Submission](docs/release/SUBMISSION.md)
 
 ## Availability
-
-Through 15 January 2027, judges need only the static Pages file. It runs locally after loading, including replay and [ledger verification](docs/OPERATIONS.md#verify-files-in-the-full-app). The hosted release has three CKB replays. The local build adds the tUSD replay. Neither needs our nodes.
+For judging through 15 January 2027, the static simulation, replay and [ledger verification](docs/OPERATIONS.md#verify-files-in-the-full-app) work without our nodes. Pages has three CKB replays and a simulated tUSD demo. The local build adds a real direct tUSD replay. The optional live run needs the backend and connected testnet nodes.

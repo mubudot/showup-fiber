@@ -1,0 +1,38 @@
+[Unit]
+Description=ShowUp testnet node %i
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=8
+
+[Service]
+Type=simple
+User=${SERVICE_PREFIX}-%i
+StateDirectory=showup-%i
+StateDirectoryMode=0700
+RuntimeDirectory=showup-%i
+RuntimeDirectoryMode=0700
+WorkingDirectory=/var/lib/showup-%i
+ExecStart=/usr/bin/python3 -B /opt/showup/app/deploy/fnn.py %i
+Restart=always
+RestartSec=15
+TimeoutStopSec=90
+MemoryHigh=165M
+MemoryMax=210M
+TasksMax=96
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,40 @@
+[Unit]
+Description=ShowUp capped testnet demo
+Wants=${NODE_UNITS}
+After=${NODE_UNITS}
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=${SERVICE_PREFIX}-web
+WorkingDirectory=/opt/showup/app
+EnvironmentFile=/etc/showup/live.env
+StateDirectory=showup-live
+StateDirectoryMode=0700
+ExecStartPre=/usr/bin/test "${SHOWUP_PUBLIC_LIVE}" = 1
+ExecStart=/opt/node/bin/node --max-old-space-size=72 server.ts
+Restart=always
+RestartSec=8
+TimeoutStopSec=45
+MemoryHigh=100M
+MemoryMax=144M
+TasksMax=48
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+CapabilityBoundingSet=
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

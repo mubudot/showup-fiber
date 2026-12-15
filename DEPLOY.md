@@ -1,4 +1,6 @@
-# Capped testnet demo
+# Legacy event server
+
+For the one-click public testnet run use the [isolated deployment guide](deploy/README.md). The older server below exposes event management and uses a different budget. Keep it private.
 
 This is an operator guide. The [public demo](https://showup-fiber.pages.dev/) serves the static simulation only. No public testnet server is provisioned. The server binds to localhost even in hosted mode.
 

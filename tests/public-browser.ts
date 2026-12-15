@@ -1,0 +1,121 @@
+// Exercise the packaged client against the same HTTP handlers and an isolated
+// in-memory Fiber double. Abort all unrecognised requests.
+import { chromium } from "playwright-core";
+import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { lane } from "./public-fixture.ts";
+import { PublicRuns } from "../live/run.ts";
+import { publicServer } from "../live/http.ts";
+import { withLive } from "../live/page.ts";
+import assert from "node:assert/strict";
+import { request } from "node:http";
+
+const pageOrigin = "https://pages.invalid",
+  backend = "https://api.invalid";
+const dir = mkdtempSync(tmpdir() + "/showup-live-client-");
+const { f, rpc } = lane();
+const html = withLive(readFileSync("dist/showup.html", "utf8"), backend);
+const server = publicServer(
+  new PublicRuns(dir, rpc),
+  backend,
+  pageOrigin,
+  html,
+);
+server.listen(0, "localhost");
+await once(server, "listening");
+const address = server.address();
+assert.ok(address && typeof address === "object");
+const browser = await chromium.launch({ channel: "chrome" });
+try {
+  for (const width of [390, 1280]) {
+    const origin = width === 390 ? pageOrigin : backend;
+    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    const unexpected: string[] = [];
+    page.on("pageerror", () => unexpected.push("page error"));
+    let apiCalls = 0;
+    await page.route("**/*", async (route) => {
+      const req = route.request(),
+        url = new URL(req.url());
+      if (url.origin === pageOrigin && url.pathname === "/")
+        return route.fulfill({ contentType: "text/html", body: html });
+      if (url.pathname === "/favicon.ico")
+        return route.fulfill({ status: 204 });
+      if (url.origin !== backend) {
+        unexpected.push("outside origin");
+        return route.abort();
+      }
+      if (url.pathname.startsWith("/api/")) apiCalls++;
+      const headers = {
+        ...req.headers(),
+        host: url.host,
+        "x-real-ip": [192, 0, 2, width === 390 ? 4 : 5].join("."),
+      };
+      const result = await new Promise<{
+        body: Buffer;
+        status: number;
+        headers: Record<string, string>;
+      }>((resolve, reject) => {
+        const r = request(
+          {
+            hostname: "localhost",
+            port: address.port,
+            path: url.pathname,
+            method: req.method(),
+            headers,
+          },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on("data", (c) => chunks.push(c));
+            res.on("end", () =>
+              resolve({
+                body: Buffer.concat(chunks),
+                status: res.statusCode!,
+                headers: res.headers as Record<string, string>,
+              }),
+            );
+          },
+        );
+        r.on("error", reject);
+        r.end(req.postData() ?? undefined);
+      });
+      return route.fulfill(result);
+    });
+    page.setDefaultTimeout(12000);
+    await page.goto(origin);
+    await page.locator(".guide").waitFor();
+    assert.equal(apiCalls, 0);
+    await page.locator("#live-entry button").click();
+    const dialog = page.locator("#live-run");
+    await dialog.locator('[data-act="start"]').click();
+    const settle = width === 1280;
+    await dialog
+      .locator(settle ? '[data-act="no-show"]' : '[data-act="check-in"]')
+      .click();
+    if (settle) {
+      await dialog.getByText(/No-show selected/).waitFor();
+      await page.reload();
+      await page.locator("#live-entry button").click();
+    }
+    await dialog
+      .getByText(
+        settle ? /Both balances are restored/ : /Alice’s balance is restored/,
+      )
+      .waitFor({ timeout: 40000 });
+    assert.equal(await dialog.locator("code").count(), settle ? 2 : 1);
+    assert.equal(
+      await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      true,
+    );
+    assert.deepEqual(unexpected, []);
+    await page.close();
+    console.log("Public demo client passed with isolated RPCs at", width, "px");
+  }
+  assert.equal(f.returns, 1);
+  assert.equal(f.cancels, 1);
+} finally {
+  await browser.close();
+  server.close();
+  await server.drained;
+  rmSync(dir, { recursive: true, force: true });
+}

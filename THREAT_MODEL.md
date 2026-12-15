@@ -51,3 +51,9 @@ The web scanner writes ticket hashes and scan times to tab-scoped session storag
 **RPC checks.** The full app’s `#verify` page compares the bundled mock commitment locally. The CLI’s [online lookup](docs/OPERATIONS.md#check-any-v3-commitment-online) reveals the requested transaction hash to each RPC. An endpoint can lie. Zero completed checks, a malformed response or disagreement fails verification. A lone confirmation during a partial outage leaves one source of evidence.
 
 **Offline CKB comparison.** `--ckb-tx-file` matches an exact output byte string to the verified v3 head. It does not verify transaction validity, chain inclusion, confirmations or a block timestamp. Only an independently authenticated publication can help detect conflicting heads at that sequence. A later snapshot still requires a verified extension from that checkpoint.
+
+## Public testnet run
+
+The [public service](deploy/README.md) uses an isolated database and fixed CKB invoices between operator nodes. Anyone can spend the daily demonstration quota. IP limits rely on a trusted loopback proxy and cannot prevent distributed exhaustion. Client addresses are stored as keyed digests. Completed rows are pruned after seven days on the next admission and audit entries after thirty days. The run capability is kept in the tab and lets its holder choose one outcome. It never authorizes a destination, amount or direct RPC.
+
+The service validates both ends of the channel and the parsed invoice. The return is a second payment. A crash between committing dispatch intent and receiving a reply can leave an ambiguous payment. The worker never repeats a send. It checks by hash, blocks new runs while unresolved and flags a failed or overdue return for operator review. The application deadline starts cancellation. An unavailable hub or a settlement already in flight can delay or prevent it. The service requires dedicated wallets and an honest local operator.

@@ -210,15 +210,23 @@ if (import.meta.main) {
       "npm start requires real nodes. For local simulation unset SHOWUP_ORIGIN and use npm run demo:mock.",
     );
   process.umask(0o077);
-  const port = Number(process.env.PORT || 4173);
-  const server = app(new Engine(process.env.SHOWUP_DATA)).listen(
-    port,
-    "localhost",
-    () =>
-      console.log(
-        "ShowUp · " + (process.env.SHOWUP_ORIGIN || "http://localhost:" + port),
-      ),
-  );
-  for (const sig of ["SIGINT", "SIGTERM"])
-    process.once(sig, () => server.close());
+  if (process.env.SHOWUP_PUBLIC_LIVE !== undefined) {
+    if (process.env.SHOWUP_PUBLIC_LIVE !== "1")
+      throw Error("Unset SHOWUP_PUBLIC_LIVE or use 1.");
+    const { startPublic } = await import("./live/start.ts");
+    startPublic();
+  } else {
+    const port = Number(process.env.PORT || 4173);
+    const server = app(new Engine(process.env.SHOWUP_DATA)).listen(
+      port,
+      "localhost",
+      () =>
+        console.log(
+          "ShowUp · " +
+            (process.env.SHOWUP_ORIGIN || "http://localhost:" + port),
+        ),
+    );
+    for (const sig of ["SIGINT", "SIGTERM"])
+      process.once(sig, () => server.close());
+  }
 }

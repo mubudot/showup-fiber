@@ -1,4 +1,5 @@
-// Package the same UI and engine as a single file with no network permissions.
+// Default disk builds are offline. The optional live client gets one API origin.
+import { withLive } from "../live/page.ts";
 import { build } from "esbuild";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -79,5 +80,9 @@ const html = `<!doctype html>
 })().catch(()=>document.getElementById("root").textContent="Open this file in a browser with gzip DecompressionStream support.");
 </script></html>\n`;
 mkdirSync("dist", { recursive: true });
-writeFileSync("dist/showup.html", html);
-console.log("dist/showup.html", Buffer.byteLength(html), "bytes");
+const output =
+  process.env.SHOWUP_API_ORIGIN === undefined
+    ? html
+    : withLive(html, process.env.SHOWUP_API_ORIGIN);
+writeFileSync("dist/showup.html", output);
+console.log("dist/showup.html", Buffer.byteLength(output), "bytes");

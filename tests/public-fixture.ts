@@ -1,0 +1,170 @@
+import { ckb, hex, testnet, MissingInvoice, type Rpc } from "../fiber.ts";
+import { receiptHash } from "../runtime.ts";
+import { randomBytes } from "node:crypto";
+import assert from "node:assert/strict";
+
+// Stateful in-process RPC double. Private values are generated per test.
+export function lane() {
+  const f = {
+    alice: 30,
+    hub: 15,
+    ready: true,
+    wrongNetwork: false,
+    alter: "",
+    offline: false,
+    failedReturn: false,
+    lostReturn: false,
+    lostSettle: false,
+    lostDeposit: false,
+    disconnect: false,
+    sends: 0,
+    returns: 0,
+    cancels: 0,
+    settles: 0,
+    held: "",
+    secret: "",
+    delay: false,
+  };
+  const bills = new Map<string, any>(),
+    sessions = new Map<string, any>();
+  const rpc: Rpc = async (n, method, params = {}) => {
+    if (f.offline) throw Error("private diagnostic");
+    const hash = String(params.payment_hash),
+      bill = bills.get(hash);
+    switch (method) {
+      case "node_info":
+        return {
+          version: "0.10.1",
+          pubkey: n + "-private-id",
+          chain_hash: f.wrongNetwork ? "other" : testnet,
+        };
+      case "list_peers":
+        return {
+          peers: f.disconnect
+            ? []
+            : [{ pubkey: (n === "hub" ? "alice" : "hub") + "-private-id" }],
+        };
+      case "list_channels": {
+        if (!f.ready || n === "bob") return { channels: [] };
+        return {
+          channels: [
+            {
+              channel_id: "private-channel",
+              pubkey: (n === "hub" ? "alice" : "hub") + "-private-id",
+              enabled: true,
+              state: { state_name: "ChannelReady" },
+              local_balance: hex(f[n] * ckb),
+              funding_udt_type_script: null,
+              offered_tlc_balance: hex(n === "alice" && f.held ? ckb : 0),
+              received_tlc_balance: hex(n === "hub" && f.held ? ckb : 0),
+              pending_tlcs: f.held ? [{ payment_hash: f.held }] : [],
+            },
+          ],
+        };
+      }
+      case "new_invoice": {
+        assert.equal(params.amount, hex(ckb));
+        assert.equal(params.currency, "Fibt");
+        assert.ok(!params.payment_preimage);
+        assert.equal(!!params.payment_hash, n === "hub");
+        const secret = "0x" + randomBytes(32).toString("hex");
+        const id = n === "hub" ? hash : receiptHash(secret);
+        const inv = {
+          invoice_address: "fibt-private-" + id,
+          status: "Open",
+          invoice: {
+            signature: "private-signature",
+            amount: params.amount,
+            currency: "Fibt",
+            data: {
+              payment_hash: id,
+              attrs: [
+                { hash_algorithm: "sha256" },
+                { payee_public_key: n + "-private-id" },
+              ],
+            },
+          },
+        };
+        if (n === "alice") f.secret = secret;
+        bills.set(id, inv);
+        return structuredClone(inv);
+      }
+      case "parse_invoice": {
+        const parsed = structuredClone(
+          bills.get(String(params.invoice).slice(13)),
+        );
+        if (f.alter === "asset")
+          parsed.invoice.data.attrs.push({ udt_script: "other" });
+        if (f.alter === "amount") parsed.invoice.amount = hex(2 * ckb);
+        if (f.alter === "target")
+          parsed.invoice.data.attrs[1].payee_public_key = "unknown";
+        if (f.alter === "hash") parsed.invoice.data.payment_hash = "wrong";
+        return parsed;
+      }
+      case "send_payment": {
+        assert.equal(params.max_fee_amount, "0x0");
+        assert.equal(params.max_parts, "0x1");
+        const id = String(params.invoice).slice(13),
+          b = bills.get(id);
+        assert.ok(b && b.status === "Open");
+        const session = {
+          payment_hash: id,
+          status: "Inflight",
+          fee: "0x0",
+          payment_preimage: "",
+        };
+        sessions.set(id, session);
+        if (n === "alice") {
+          f.sends++;
+          f.held = id;
+          b.status = "Received";
+          if (f.lostDeposit) throw Error("lost ack");
+        } else {
+          assert.equal(n, "hub");
+          f.returns++;
+          assert.equal(id, receiptHash(f.secret));
+          if (f.failedReturn) {
+            session.status = "Failed";
+            return session;
+          }
+          f.alice++;
+          f.hub--;
+          b.status = "Paid";
+          session.status = "Success";
+          session.payment_preimage = f.secret;
+          if (f.lostReturn) throw Error("lost ack");
+        }
+        return session;
+      }
+      case "get_invoice":
+        if (!bill) throw new MissingInvoice();
+        return structuredClone(bill);
+      case "get_payment":
+        return sessions.get(hash) ?? { status: "Unknown" };
+      case "cancel_invoice":
+        assert.ok(bill.status !== "Paid");
+        bill.status = "Cancelled";
+        f.held = "";
+        f.cancels++;
+        if (sessions.has(hash)) sessions.get(hash).status = "Failed";
+        return {};
+      case "settle_invoice":
+        assert.equal(hash, receiptHash(String(params.payment_preimage)));
+        f.settles++;
+        if (f.delay) return {};
+        f.alice--;
+        f.hub++;
+        bill.status = "Paid";
+        f.held = "";
+        Object.assign(sessions.get(hash), {
+          status: "Success",
+          payment_preimage: params.payment_preimage,
+        });
+        if (f.lostSettle) throw Error("lost ack");
+        return {};
+      default:
+        throw Error("Unexpected RPC");
+    }
+  };
+  return { f, rpc };
+}

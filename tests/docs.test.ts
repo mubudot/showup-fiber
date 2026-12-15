@@ -13,7 +13,7 @@ import {
 import { dirname, resolve } from "node:path";
 
 test("published documentation links and embedded media resolve locally", () => {
-  for (const folder of [".", "docs", "docs/release"]) {
+  for (const folder of [".", "deploy", "docs", "docs/release"]) {
     for (const name of readdirSync(folder).filter(
       (n) => n.endsWith(".md") && !/^(JUDGE|REVIEW)/.test(n),
     )) {
@@ -134,9 +134,13 @@ test("judge path names setup, real evidence, simulation and limitations", () => 
       const path = "docs/" + name + "." + ext;
       assert.ok(evidence.includes(path) && readFileSync(path).length > 0);
     }
-  const kit = readFileSync("TESTING.md", "utf8");
-  assert.equal(kit, readFileSync("docs/TESTER_KIT.md", "utf8"));
-  assert.match(kit, /## Responses\s*$/);
+  assert.match(readFileSync("TESTING.md", "utf8"), /\]\(docs\/TESTER_KIT.md\)/);
+  const kit = readFileSync("docs/TESTER_KIT.md", "utf8");
+  assert.match(kit, /## Responses\s+None collected yet\.\s*$/);
+  assert.match(kit, /Comet.*checked in.*Nova/);
+  assert.match(readme, /Bottle, a routing node/);
+  assert.match(readme, /operator-run payer nodes/);
+  assert.match(readme, /## Hosted live testnet run/);
   assert.equal(kit.split("## Feedback")[1].match(/^\d+\. /gm)?.length, 6);
 });
 

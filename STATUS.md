@@ -2,10 +2,12 @@
 
 ## Verified
 
+- [Capped live testnet mode](deploy/README.md) is prepared for deployment. The public API and live client passed isolated RPC tests. The new public flow has not been run against migrated nodes. The hosted simulation remains unchanged.
+
 - 15 December · [Direct tUSD on testnet](docs/UDT_E2E.md) passed on fnn 0.10.1. Check-in returned 5 tUSD and close settled another 5. The local player now has nine payments in four runs. The hosted simulation is unchanged. [Tester script](TESTING.md) · [Fresh checkout](docs/FRESH_CHECKOUT.md)
 
 - The 940,571-byte [Pages release](https://showup-fiber.pages.dev/) matched the deployment manifest and all seven markers. [Browser and parity checks](docs/release/SHIP3.md) passed.
-- TypeScript, both builds and all 118 isolated tests passed. Regressions cover late payment, capacity races, immediate secret removal, settlement dispatch and margin, wallet retry, migration, ledger counts and privacy, scoped credentials, deadline handling, RPC verification and HTTP limits.
+- TypeScript, both builds and all 128 isolated tests passed. Regressions cover late payment, capacity races, immediate secret removal, settlement dispatch and margin, wallet retry, migration, ledger counts and privacy, scoped credentials, deadline handling, RPC verification and HTTP limits.
 - [Testnet replay](https://showup-fiber.pages.dev/#replay) presents seven archived payments across three runs in the full demo. [Earlier release evidence](docs/release/SHIP1.md) covers the original deployment, scan and replay checks.
 - Chrome ran both offline files at 390 and 1280 px with zero subrequests. Each demonstrated simulated payments with real signature verification.
 - Chrome at 390 px completed the simulated mobile flow, including QR enlargement, a scan and duplicate, shared and external payer receipts, revocation, minimum-seat cancellation and signer pinning. The [live browser refund](docs/LIVE.md) used a simulated camera and real testnet nodes. The [same event](docs/STORY.md) also exercised a live direct no-show, external hub payout to Alice as the fund and manual recording.

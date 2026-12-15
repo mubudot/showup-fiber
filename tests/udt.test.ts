@@ -147,7 +147,18 @@ test("testnet adapter filters channels and refuses swapped invoices before sendi
           data: {
             ...invoice.data,
             payment_hash: hash,
-            attrs: swap ? [] : invoice.data.attrs,
+            attrs: invoice.data.attrs.map((a) => {
+              if (!swap || !a.udt_script) return a;
+              // Change only the last issuer nibble, preserving the zero flags.
+              const old = a.udt_script;
+              const changed =
+                old.slice(0, -9) +
+                (old.at(-9) === "0" ? "1" : "0") +
+                old.slice(-8);
+              assert.equal(old.length, changed.length);
+              assert.notEqual(old, changed);
+              return { ...a, udt_script: changed };
+            }),
           },
         },
       });
