@@ -26,7 +26,7 @@ npm run demo:mock
 
 Open `dist/showup.html` in Chrome and follow **Go**. The first verifier works offline. The second checks [two commitments](docs/release/SHIP1.md) using public CKB testnet RPCs. The final command starts a two-minute simulation, prints local links and exits.
 
-**Live mode needs your own testnet nodes.** Fund fnn 0.10.1 nodes with faucet CKB. Connect Alice directly to the hub and Bob through Bottle. For tUSD, follow the [whitelist and channel setup](docs/UDT_E2E.md#repeat-with-your-own-testnet-nodes). Example local configuration with the simulator off and default payer ports, after [node setup](docs/OPERATIONS.md#run-locally) — `FIBER_HUB_URL=http://localhost:18227 npm start`. Open http://localhost:4173.
+**Live mode needs your own testnet nodes.** Fund fnn 0.10.1 nodes with faucet CKB. Connect Alice directly to the hub and Bob through Bottle. For tUSD, follow the [whitelist and channel setup](docs/UDT_E2E.md#repeat-with-your-own-testnet-nodes). Example local configuration with the simulator off and default payer ports, after [node setup](docs/OPERATIONS.md#run-locally) — `FIBER_HUB_URL=http://localhost:18227 npm start`. Open http://localhost:4173. If the port is busy, set `PORT` to a free port and open that port instead. [Fresh checkout results](docs/FRESH_CHECKOUT.md)
 
 ## Mocked / simulated
 

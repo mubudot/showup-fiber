@@ -2,7 +2,7 @@
 
 ## Verified
 
-- 15 December · [Direct tUSD on testnet](docs/UDT_E2E.md) passed on fnn 0.10.1. Check-in returned 5 tUSD and close settled another 5. The local player now has nine payments in four runs. The hosted simulation is unchanged. [Tester script](TESTING.md)
+- 15 December · [Direct tUSD on testnet](docs/UDT_E2E.md) passed on fnn 0.10.1. Check-in returned 5 tUSD and close settled another 5. The local player now has nine payments in four runs. The hosted simulation is unchanged. [Tester script](TESTING.md) · [Fresh checkout](docs/FRESH_CHECKOUT.md)
 
 - The 940,571-byte [Pages release](https://showup-fiber.pages.dev/) matched the deployment manifest and all seven markers. [Browser and parity checks](docs/release/SHIP3.md) passed.
 - TypeScript, both builds and all 118 isolated tests passed. Regressions cover late payment, capacity races, immediate secret removal, settlement dispatch and margin, wallet retry, migration, ledger counts and privacy, scoped credentials, deadline handling, RPC verification and HTTP limits.
