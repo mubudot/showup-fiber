@@ -5,10 +5,36 @@ import { httpsOrigin } from "./page.ts";
 
 function client(req: IncomingMessage) {
   // nginx overwrites X-Real-IP. Never trust a browser-supplied forwarding chain.
-  const value = req.headers["x-real-ip"];
+  return clientPrefix(req.headers["x-real-ip"]);
+}
+
+export function clientPrefix(value: unknown) {
   if (typeof value !== "string" || !isIP(value) || value.includes("%"))
     throw new Refusal("Proxy client address required.", 403);
-  return isIP(value) === 6 ? new URL("http://[" + value + "]").hostname : value;
+  const v4 = (a: number, b: number, c: number) => [a, b, c].join(".") + "/24";
+  if (isIP(value) === 4) {
+    const [a, b, c] = value.split(".").map(Number);
+    return v4(a, b, c);
+  }
+  // URL canonicalizes embedded dotted IPv4 and equivalent hex spellings.
+  const [left, right] = new URL("http://[" + value + "]").hostname
+    .slice(1, -1)
+    .split("::");
+  const head = left ? left.split(":") : [];
+  const tail = right ? right.split(":") : [];
+  const words = [
+    ...head,
+    ...Array(8 - head.length - tail.length).fill("0"),
+    ...tail,
+  ].map((word) => parseInt(word, 16));
+  if (words.slice(0, 5).every((word) => !word) && words[5] === 0xffff)
+    return v4(words[6] >> 8, words[6] & 255, words[7] >> 8);
+  return (
+    words
+      .slice(0, 4)
+      .map((word) => word.toString(16))
+      .join(":") + "/64"
+  );
 }
 async function emptyBody(req: IncomingMessage) {
   if (

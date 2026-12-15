@@ -9,6 +9,16 @@ export function startPublic() {
   const env = process.env;
   const origin = httpsOrigin(env.SHOWUP_ORIGIN),
     pages = httpsOrigin(env.SHOWUP_PAGES_ORIGIN);
+  const { dir, local } = liveConfig();
+  const html = withLive(readFileSync("dist/showup.html", "utf8"), origin);
+  const server = publicServer(new PublicRuns(dir, rpc), origin, pages, html);
+  server.listen(Number(env.PORT ?? 4173), local);
+  for (const sig of ["SIGTERM", "SIGINT"])
+    process.once(sig, () => server.close());
+}
+
+export function liveConfig() {
+  const env = process.env;
   const dir = env.SHOWUP_DATA;
   if (!dir || !isAbsolute(dir) || env.SHOWUP_MOCK_FIBER !== undefined)
     throw Error(
@@ -20,9 +30,5 @@ export function startPublic() {
     if (env[key] !== undefined) throw Error("Live RPC endpoints are fixed.");
     env[key] = "http://" + local + ":" + String(i + 1) + "8227";
   }
-  const html = withLive(readFileSync("dist/showup.html", "utf8"), origin);
-  const server = publicServer(new PublicRuns(dir, rpc), origin, pages, html);
-  server.listen(Number(env.PORT ?? 4173), local);
-  for (const sig of ["SIGTERM", "SIGINT"])
-    process.once(sig, () => server.close());
+  return { dir, local };
 }

@@ -82,24 +82,44 @@ try {
       return route.fulfill(result);
     });
     page.setDefaultTimeout(12000);
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async (text: string) => {
+            document.body.dataset.copied = text;
+          },
+        },
+      });
+    });
     await page.goto(origin);
     await page.locator(".guide").waitFor();
     assert.equal(apiCalls, 0);
+    assert.equal(
+      await page.locator("#live-entry button").innerText(),
+      "Live testnet run",
+    );
     await page.locator("#live-entry button").click();
     const dialog = page.locator("#live-run");
     await dialog.locator('[data-act="start"]').click();
+    await dialog
+      .getByText(/separate from the simulated dashboard and ledger/)
+      .waitFor();
+    await dialog.getByText(/CKB held.*\d+ s left/).waitFor();
+    const deposit = await dialog.locator("code").first().innerText();
     const settle = width === 1280;
     await dialog
       .locator(settle ? '[data-act="no-show"]' : '[data-act="check-in"]')
       .click();
     if (settle) {
-      await dialog.getByText(/No-show selected/).waitFor();
+      await dialog.getByText(/No-show selected.*\d+ s left/).waitFor();
       await page.reload();
       await page.locator("#live-entry button").click();
     }
     await dialog
       .getByText(
-        settle ? /Both balances are restored/ : /Alice’s balance is restored/,
+        settle
+          ? /Both balances are restored/
+          : /Refunded.*Alice’s balance is restored/,
       )
       .waitFor({ timeout: 40000 });
     assert.equal(await dialog.locator("code").count(), settle ? 2 : 1);
@@ -107,6 +127,22 @@ try {
       await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
       true,
     );
+    const hashes = await dialog.locator("code").allTextContents();
+    assert.equal(hashes[0], deposit);
+    for (const [i, hash] of hashes.entries()) {
+      assert.match(hash, /^0x[0-9a-f]{64}$/);
+      await dialog.locator(".live-proof button").nth(i).click();
+      assert.equal(
+        await page.locator("body").getAttribute("data-copied"),
+        hash,
+      );
+    }
+    assert.deepEqual(await dialog.locator("code").allTextContents(), hashes);
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    await page.locator("#live-entry button").click();
+    await dialog.locator('[data-act="start"]').waitFor();
+    assert.equal(await dialog.locator("code").count(), 0);
     assert.deepEqual(unexpected, []);
     await page.close();
     console.log("Public demo client passed with isolated RPCs at", width, "px");

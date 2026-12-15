@@ -36,9 +36,9 @@ FIBER_HUB_URL=http://localhost:18227 npm start
 Open http://localhost:4173. Set `PORT` if busy. [Fresh checkout results](docs/FRESH_CHECKOUT.md)
 
 ## Hosted live testnet run
-Once [deployed](deploy/README.md), **Live testnet run** will hold 1 test CKB from our Alice node. Check in to release it or choose a no-show to settle after 15 seconds. The hub pays Alice back separately. An unattended hold triggers cancellation at two minutes.
+The separate [live service](deploy/README.md) passed API and Chrome runs on `e6afc77`. Alice holds 1 test CKB. Check in for a refund or miss the event to settle after 15 seconds. The hub pays Alice back separately. Unattended holds time out at two minutes.
 
-One run at a time, three per address per hour, 40 runs and 20 CKB of settlement attempts per UTC day. A 10 CKB payer reserve and zero fee cap apply. An unconfirmed return blocks new runs.
+This build allows one run at a time, 3 per hour and 6 per rolling 24 hours per network (IPv4 /24 or IPv6 /64). UTC daily caps are 40 runs and 20 CKB in settlement attempts. Alice keeps 10 CKB in reserve. Fees are capped at zero. Unconfirmed returns block new runs.
 
 ## Mocked / simulated
 

@@ -5,7 +5,8 @@ import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { once } from "node:events";
 import { request } from "node:http";
 import { PublicRuns } from "../live/run.ts";
-import { publicServer } from "../live/http.ts";
+import { DatabaseSync } from "node:sqlite";
+import { clientPrefix, publicServer } from "../live/http.ts";
 import { withLive, httpsOrigin } from "../live/page.ts";
 import { lane } from "./public-fixture.ts";
 
@@ -42,6 +43,8 @@ function setup(t: TestContext) {
     get runs() {
       return runs;
     },
+    dir,
+    rpc,
     tick,
     restart,
     f,
@@ -122,19 +125,13 @@ test("a failed return pauses admission durably even after the daily reset", asyn
   assert.equal(x.f.returns, 1);
 });
 
-test("abandonment, restart, interrupted sends and overdue settlement actively cancel", async (t) => {
+test("abandonment, restart and interrupted sends actively cancel", async (t) => {
   const x = setup(t);
-  for (const mode of ["idle", "restart", "lost", "late", "outage"]) {
+  for (const mode of ["idle", "restart", "lost", "outage"]) {
     x.f.lostDeposit = mode === "lost";
     const { key } = await x.runs.start(mode);
     await x.tick(2);
     if (mode === "restart") await x.restart();
-    if (mode === "late") {
-      x.f.delay = true;
-      x.runs.decide(key, "no-show");
-      x.advance(16000);
-      await x.tick();
-    }
     if (mode === "outage") x.f.offline = true;
     if (mode !== "restart") x.advance(120001);
     await x.tick(4);
@@ -145,7 +142,7 @@ test("abandonment, restart, interrupted sends and overdue settlement actively ca
     }
     assert.equal(x.runs.read(key).phase, "cancelled", mode);
   }
-  assert.equal(x.f.cancels, 5);
+  assert.equal(x.f.cancels, 4);
   assert.equal(x.f.returns, 0);
 });
 
@@ -288,6 +285,9 @@ test("public HTTP surface is JSON-only, origin-scoped, bounded and separate from
       200,
     );
     await x.tick(2);
+    for (const n of [8, 9])
+      await x.finish(clientPrefix([192, 0, 2, n].join(".")));
+    assert.equal((await send(path, "POST", "{}")).status, 429);
   } finally {
     server.close();
     await server.drained;
@@ -348,4 +348,226 @@ test("a boot before issuance spends nothing and a restart before close voids a n
   await x.tick(3);
   assert.equal(x.runs.read(second).phase, "cancelled");
   assert.equal(x.f.settles, 0);
+});
+
+test("after 90 seconds of RPC outage the paused worker sends one return and confirms it", async (t) => {
+  const x = setup(t),
+    key = await x.hold();
+  x.runs.decide(key, "no-show");
+  x.advance(16000);
+  await x.tick(2);
+  assert.equal(x.runs.read(key).phase, "returnDue");
+  x.f.offline = true;
+  for (let i = 0; i < 3; i++) {
+    await x.tick();
+    assert.ok((await x.runs.health()).paused);
+    x.advance(30000);
+  }
+  x.f.offline = false;
+  await Promise.all([x.runs.tick(), x.runs.tick()]);
+  assert.equal(x.runs.read(key).phase, "returning");
+  assert.ok(x.runs.read(key).returnHash);
+  assert.equal(x.f.returns, 1);
+  x.advance(29999);
+  await x.tick();
+  assert.ok((await x.runs.health()).paused);
+  await assert.rejects(x.runs.start("other"), /Return/);
+  x.advance(1);
+  await x.tick(3);
+  assert.equal(x.runs.read(key).phase, "returned");
+  assert.equal(x.f.returns, 1);
+  assert.equal((await x.runs.health()).paused, false);
+});
+
+test("overdue returns still require the original idle channel and exact deltas", async (t) => {
+  const x = setup(t),
+    key = await x.hold();
+  x.runs.decide(key, "no-show");
+  x.advance(16000);
+  await x.tick(2);
+  x.advance(61000);
+  x.f.hub++;
+  await x.tick();
+  assert.ok((await x.runs.health()).paused);
+  x.f.hub--;
+  x.f.held = "another";
+  x.advance(30000);
+  await x.tick();
+  x.f.held = "";
+  x.advance(29999);
+  await x.tick();
+  assert.equal(x.f.returns, 0);
+  x.advance(1);
+  await x.tick();
+  assert.equal(x.f.returns, 1);
+  await x.restart();
+  await x.tick();
+  assert.equal(x.runs.read(key).phase, "returned");
+  assert.equal(x.f.returns, 1);
+});
+
+test("a dispatched settlement past the deadline is observed across restart and never cancelled", async (t) => {
+  const x = setup(t),
+    key = await x.hold();
+  x.f.delay = true;
+  x.runs.decide(key, "no-show");
+  x.advance(16000);
+  await x.tick();
+  x.advance(130000);
+  await x.tick(3);
+  await x.restart();
+  await x.tick();
+  assert.equal(x.runs.read(key).phase, "settling");
+  assert.ok((await x.runs.health()).paused);
+  assert.equal(x.f.cancels, 0);
+  x.f.completeSettlement();
+  for (let i = 0; i < 3; i++) {
+    x.advance(30000);
+    await x.tick();
+  }
+  assert.equal(x.runs.read(key).phase, "returned");
+  assert.equal(x.f.cancels, 0);
+  assert.equal(x.f.settles, 1);
+  assert.equal(x.f.returns, 1);
+});
+
+test("network prefixes share rolling hourly and 24-hour limits across UTC midnight and restarts", async (t) => {
+  const x = setup(t);
+  const v4 = (n: number) => [192, 0, 2, n].join(".");
+  const v6 = (n: number) => ["2001", "db8", "0", "3", "", String(n)].join(":");
+  assert.equal(
+    clientPrefix(v4(1)),
+    clientPrefix(["", "", "ffff", v4(5)].join(":")),
+  );
+  assert.equal(
+    clientPrefix(v4(2)),
+    clientPrefix(["", "", "ffff", "c000", "2ff"].join(":")),
+  );
+  assert.notEqual(clientPrefix(v4(2)), clientPrefix([192, 0, 3, 2].join(".")));
+  assert.equal(
+    clientPrefix(v6(3)),
+    clientPrefix(["2001", "0DB8", "0", "03", "9", "a", "b", "c"].join(":")),
+  );
+  assert.notEqual(
+    clientPrefix(v6(3)),
+    clientPrefix(["2001", "db8", "0", "4", "", "3"].join(":")),
+  );
+  assert.throws(() => clientPrefix(v6(1) + "%scope"));
+  for (const addr of [v4, v6]) {
+    for (let i = 1; i <= 3; i++) await x.finish(clientPrefix(addr(i)));
+    await assert.rejects(x.runs.start(clientPrefix(addr(4))), /per hour/);
+  }
+  x.advance(3600000);
+  for (const addr of [v4, v6])
+    for (let i = 4; i <= 6; i++) await x.finish(clientPrefix(addr(i)));
+  x.advance(14 * 3600000);
+  await x.restart();
+  for (const addr of [v4, v6])
+    await assert.rejects(x.runs.start(clientPrefix(addr(7))), /24 hours/);
+  x.advance(9 * 3600000);
+  for (const addr of [v4, v6]) await x.finish(clientPrefix(addr(7)));
+});
+
+test("offline resolution requires a paused matching deposit and verified manual recovery, with atomic audit", async (t) => {
+  const x = setup(t),
+    key = await x.hold();
+  const hash = x.runs.read(key).paymentHash;
+  await assert.rejects(x.runs.resolve(hash), /Offline/);
+  x.f.failedReturn = true;
+  x.runs.decide(key, "no-show");
+  x.advance(16000);
+  await x.tick(5);
+  const other = x.runs.read(key).returnHash!;
+  await x.runs.close();
+  const op = new PublicRuns(
+    x.dir,
+    async (n, method, args) => {
+      assert.match(
+        method,
+        /^(get_invoice|get_payment|node_info|list_channels|list_peers)$/,
+      );
+      return x.rpc(n, method, args);
+    },
+    Date.now,
+    true,
+  );
+  try {
+    await assert.rejects(op.resolve(other), /No paused/);
+    await assert.rejects(op.resolve(hash), /exact balances/);
+    x.f.alice++;
+    x.f.hub--;
+    x.f.held = "other";
+    await assert.rejects(op.resolve(hash), /idle channel/);
+    x.f.held = "";
+    const payment = await x.rpc("hub", "get_payment", { payment_hash: other });
+    payment.status = "Inflight";
+    await assert.rejects(op.resolve(hash), /definitively failed/);
+    payment.status = "Failed";
+    assert.equal(await op.resolve(hash), "returned");
+    await assert.rejects(op.resolve(hash), /No paused/);
+  } finally {
+    await op.close();
+  }
+  const db = new DatabaseSync(x.dir + "/live.sqlite", { readOnly: true });
+  try {
+    assert.deepEqual(
+      db
+        .prepare(
+          "SELECT action FROM audit WHERE hash=? ORDER BY rowid DESC LIMIT 2",
+        )
+        .all(hash)
+        .map((r) => r.action),
+      ["returned", "operator resolved returned"],
+    );
+  } finally {
+    db.close();
+  }
+  await x.restart();
+  assert.equal(x.runs.read(key).phase, "returned");
+  assert.equal((await x.runs.health()).active, false);
+  assert.equal(x.f.returns, 1);
+});
+
+test("offline review leaves open holds alone and cannot clear an ambiguous settlement", async (t) => {
+  const x = setup(t),
+    key = await x.hold();
+  const hash = x.runs.read(key).paymentHash;
+  const op = new PublicRuns(x.dir, x.rpc, Date.now, true);
+  try {
+    await assert.rejects(op.resolve(hash), /No paused/);
+    assert.equal(x.runs.read(key).phase, "held");
+    x.f.delay = true;
+    x.runs.decide(key, "no-show");
+    x.advance(16000);
+    await x.tick();
+    x.advance(120000);
+    await x.tick();
+    await assert.rejects(op.resolve(hash), /outcome unresolved/);
+    assert.equal(x.runs.read(key).phase, "settling");
+  } finally {
+    await op.close();
+  }
+});
+
+test("operator resolution records cancellation only after the held payment has failed and funds are back", async (t) => {
+  const x = setup(t),
+    key = await x.hold();
+  const hash = x.runs.read(key).paymentHash;
+  x.runs.decide(key, "check-in");
+  x.f.offline = true;
+  x.advance(121000);
+  await x.tick();
+  await x.runs.close();
+  x.f.offline = false;
+  const op = new PublicRuns(x.dir, x.rpc, Date.now, true);
+  try {
+    await assert.rejects(op.resolve(hash), /outcome unresolved/);
+    await x.rpc("hub", "cancel_invoice", { payment_hash: hash });
+    assert.equal(await op.resolve(hash), "cancelled");
+    assert.equal(op.read(key).phase, "cancelled");
+    assert.equal(x.f.cancels, 1);
+    assert.equal(x.f.returns, 0);
+  } finally {
+    await op.close();
+  }
 });

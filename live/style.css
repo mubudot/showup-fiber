@@ -121,3 +121,16 @@
     display: none;
   }
 }
+#live-run .live-proof small {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#live-run .live-proof button {
+  background: #e6e7dd;
+  font-size: 0.85rem;
+  padding: 0.5rem 0.85rem;
+}
+#live-run .live-proof code {
+  user-select: all;
+}

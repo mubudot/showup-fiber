@@ -6,7 +6,7 @@
   const entry = document.createElement("div");
   entry.id = "live-entry";
   entry.innerHTML =
-    '<span>Operator wallets · 1 test CKB</span><button type="button">Live testnet run ↗</button>';
+    '<span>Operator wallets · 1 test CKB</span><button type="button">Live testnet run</button>';
   document.body.prepend(entry);
   const dialog = document.createElement("dialog");
   dialog.id = "live-run";
@@ -14,7 +14,7 @@
   dialog.innerHTML = `
     <div class="live-top"><b>FIBER / TESTNET</b><button aria-label="Back to simulation" type="button">Close</button></div>
     <h2 id="live-title">Live testnet run</h2>
-    <p>Alice and the host are our nodes. They move real testnet CKB. You don’t need a wallet and can’t receive funds.</p>
+    <p>Our nodes move real testnet CKB. You don’t need a wallet and can’t receive funds. This run stays separate from the simulated dashboard and ledger.</p>
     <div class="live-amount"><span>Deposit</span><strong>1 CKB</strong><small>Direct · zero fee limit</small></div>
     <div class="live-progress" role="status"></div>
     <div class="live-actions">
@@ -22,7 +22,7 @@
       <button data-act="check-in" hidden>Check in · release</button>
       <button data-act="no-show" hidden>Miss event · settle</button>
       <button data-act="refresh" hidden>Refresh status</button>
-      <button data-act="reset" hidden>New run</button>
+      <button data-act="done" hidden>Done</button>
     </div>
     <p class="live-error" role="alert"></p>
     <div class="live-proof"></div>
@@ -43,13 +43,14 @@
     returnDue: "Deposit settled. Checking the host’s balance…",
     returning: "Deposit settled. Returning 1 CKB to Alice…",
     refunded:
-      "Checked in. The invoice was cancelled and Alice’s balance is restored.",
+      "Refunded. Check-in cancelled the invoice and Alice’s balance is restored.",
     returned:
       "No-show settled. The host paid 1 CKB back to Alice. Both balances are restored.",
     cancelled: "Run cancelled. No deposit was kept.",
   };
   let key = "",
     timer,
+    finished = false,
     busy = false;
   try {
     key = sessionStorage.getItem(slot) || "";
@@ -70,6 +71,20 @@
       code = document.createElement("code");
     name.textContent = label;
     code.textContent = value;
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.textContent = "Copy";
+    copy.setAttribute("aria-label", "Copy " + label.toLowerCase());
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(value);
+        copy.textContent = "Copied";
+      } catch {
+        window.getSelection()?.selectAllChildren(code);
+        copy.textContent = "Selected";
+      }
+    };
+    name.append(copy);
     proof.append(name, code);
   }
   async function request(path, post) {
@@ -99,7 +114,6 @@
     problem.textContent = "";
     for (const b of actions) b.disabled = true;
     try {
-      if (action === "reset") remember("");
       if (!key && action !== "start") {
         message.textContent = "Checking testnet availability…";
         proof.replaceChildren();
@@ -113,7 +127,7 @@
               h.today.runs +
               " of " +
               h.limits.perDay +
-              " daily runs used. Up to three per hour per address.");
+              " daily runs used. Per network, up to 3 per hour and 6 in 24 hours.");
         show(h.paused || h.active ? "refresh" : "start");
         return;
       }
@@ -122,12 +136,12 @@
         action !== "refresh",
       );
       if (r.key) remember(r.key);
-      const done = ["returned", "refunded", "cancelled"].includes(r.phase);
+      finished = ["returned", "refunded", "cancelled"].includes(r.phase);
       message.textContent = labels[r.phase] || "Checking…";
       if (r.phase === "closing" || r.phase === "held") {
         const time = r.phase === "held" ? r.deadline : r.closesAt;
         message.textContent +=
-          " " + Math.max(0, Math.ceil((time - Date.now()) / 1000)) + " s";
+          " " + Math.max(0, Math.ceil((time - Date.now()) / 1000)) + " s left";
       }
       proof.replaceChildren();
       hash("Deposit payment hash", r.paymentHash);
@@ -135,7 +149,7 @@
       if (r.reason) {
         problem.textContent = r.reason;
         show("refresh");
-      } else if (done) show("reset");
+      } else if (finished) show("done");
       else {
         if (r.phase === "held") show("check-in", "no-show");
         else show();
@@ -152,9 +166,17 @@
       for (const b of actions) b.disabled = false;
     }
   }
-  for (const b of actions) b.onclick = () => update(b.dataset.act);
+  for (const b of actions)
+    b.onclick = () =>
+      b.dataset.act === "done" ? dialog.close() : update(b.dataset.act);
   find(".live-top button").onclick = () => dialog.close();
-  dialog.onclose = () => clearTimeout(timer);
+  dialog.onclose = () => {
+    clearTimeout(timer);
+    if (finished) {
+      finished = false;
+      remember("");
+    }
+  };
   entry.querySelector("button").onclick = () => {
     dialog.showModal();
     update();

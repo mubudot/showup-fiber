@@ -24,6 +24,9 @@ export function lane() {
     held: "",
     secret: "",
     delay: false,
+    completeSettlement: (): void => {
+      throw Error("No delayed settlement");
+    },
   };
   const bills = new Map<string, any>(),
     sessions = new Map<string, any>();
@@ -151,15 +154,21 @@ export function lane() {
       case "settle_invoice":
         assert.equal(hash, receiptHash(String(params.payment_preimage)));
         f.settles++;
-        if (f.delay) return {};
-        f.alice--;
-        f.hub++;
-        bill.status = "Paid";
-        f.held = "";
-        Object.assign(sessions.get(hash), {
-          status: "Success",
-          payment_preimage: params.payment_preimage,
-        });
+        const complete = () => {
+          f.alice--;
+          f.hub++;
+          bill.status = "Paid";
+          f.held = "";
+          Object.assign(sessions.get(hash), {
+            status: "Success",
+            payment_preimage: params.payment_preimage,
+          });
+        };
+        if (f.delay) {
+          f.completeSettlement = complete;
+          return {};
+        }
+        complete();
         if (f.lostSettle) throw Error("lost ack");
         return {};
       default:

@@ -11,5 +11,5 @@
     "types": ["node", "react", "react-dom"],
     "erasableSyntaxOnly": true
   },
-  "include": ["*.ts", "web/*", "tests/*"]
+  "include": ["*.ts", "live/*.ts", "web/*", "tests/*"]
 }

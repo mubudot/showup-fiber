@@ -1,6 +1,7 @@
 # Include in the http context. Render only the named placeholders.
 limit_req_zone $binary_remote_addr zone=showup_rate:1m rate=4r/s;
 server {
+    server_tokens off;
     listen 443 ssl;
     server_name ${BACKEND_HOST};
     ssl_certificate ${TLS_CHAIN};

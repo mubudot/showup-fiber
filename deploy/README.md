@@ -1,6 +1,8 @@
 # Capped testnet service
 
-Run these steps **on the destination only**, on a dedicated Debian or Ubuntu host. Keep the original nodes stopped. Never run two copies of a channel database. Back up the three stopped directories first. Use the migrated fnn 0.10.1 binary and faucet-funded testnet state. No new channel or wallet is created by this package.
+Run these steps **on the destination only**, on Debian or Ubuntu. Prefer a dedicated host. Keep the original nodes stopped. Never run two copies of a channel database. Back up the three stopped directories first. Use the migrated fnn 0.10.1 binary and faucet-funded testnet state. No new channel or wallet is created by this package.
+
+On a shared host, verify that unrelated services use separate unprivileged accounts and cannot read the mode-0700 state directories. Budget RAM for those services, nginx and the OS in addition to the four units (774 MiB combined maxima). Inspect RSS, swap and restarts under load. Adjust memory thresholds or move the workload if headroom is low. The node units need outbound testnet connectivity.
 
 ## Prepare
 
@@ -44,7 +46,7 @@ The setup above is for a first install. On updates replace application files onl
 
 ## Check before opening access
 
-1. Verify each service is active. Each node renders a private runtime YAML from its migrated config. RPCs bind only to IPv4 loopback on 18227, 28227 and 38227. Alice and Bob P2P use loopback on 28228 and 38228. Only seller P2P listens publicly on 18228. The launcher disables automatic CKB and UDT channel acceptance, keeps the whitelist and rejects missing node state. Keep RPC, management ports and the backend firewalled. Allow only HTTPS and seller P2P for this demo. If Alice did not reconnect after migration, reconnect her to the original seller peer locally using the existing private operator tooling.
+1. Verify each service is active. Each node renders a private runtime YAML from its migrated config. RPCs bind only to IPv4 loopback on 18227, 28227 and 38227. Alice and Bob P2P use loopback on 28228 and 38228. Only seller P2P listens publicly on 18228. The launcher sets automatic CKB funding to zero and the minimum to `1000000000000000000` shannons. In fnn 0.10.1 zero leaves inbound CKB requests pending manual acceptance. The launcher also removes UDT auto-accept amounts, keeps the whitelist and rejects missing node state. Keep RPC, management ports and the backend firewalled. Allow only HTTPS and seller P2P for this demo. If Alice did not reconnect after migration, reconnect her to the original seller peer locally using the existing private operator tooling.
 2. The nginx block assumes direct client connections and overwrites the client address. Do not place another proxy in front without configuring trusted address handling. Install it into the nginx HTTP context, check TLS and run the smoke test.
 
 ```sh
@@ -62,12 +64,34 @@ SHOWUP_API_ORIGIN="$BACKEND_ORIGIN" /opt/node/bin/node tests/public-e2e.ts
 
 The backend serves its own live-enabled page using the bundled simulation and `SHOWUP_ORIGIN`. The public API requires `SHOWUP_PUBLIC_LIVE=1`, `SHOWUP_PAGES_ORIGIN` and an absolute `SHOWUP_DATA`. Leave simulator and Fiber endpoint overrides unset. For a separate Pages candidate build from source with dependencies installed, set `SHOWUP_API_ORIGIN` to the backend origin for `npm run build:disk` and run `npm run scan:disk`. The backend package always takes the original simulation-only file. Publishing a candidate is a separate decision.
 
-## Failure handling
+## Limits and recovery
 
-Only one process may own the demo data. A two-minute deadline triggers cancellation, including for abandoned tabs. A restart cancels undecided holds and observes dispatched settlements by hash. If a node is down, cancellation must wait for RPC recovery. Never replay an ambiguous send. The service checks the exact balance change before creating a return invoice and requires the original balances before admitting another run.
+One direct run at a time. Each IPv4 /24 or IPv6 /64 shares three starts per rolling hour and six per rolling 24 hours. The global limits are 40 starts and 20 settlement attempts per UTC day. On upgrade, the old address digests cannot be regrouped. Prefix counters start fresh and global counters persist.
 
-If health reports a pause, keep new runs disabled. Restore connectivity and check the local audit trail with the read-only command below. Inspect invoice and payer states privately by hash. A confirmed return clears automatically when the channel balances match. If a return definitively failed, reconcile the outstanding 1 CKB manually on the same channel and have the operator review the paused row before resuming. Never delete the database to clear a limit or send a second payment when the first is uncertain.
+Run one service process per data directory. The two-minute deadline starts cancellation for unattended holds. Restart cancels undecided holds. Once settlement has been dispatched, the worker observes the invoice without issuing a competing cancellation. An unreachable node can delay recovery.
+
+An RPC error or a return overdue by 60 seconds pauses admission. The worker rechecks paused returns every 30 seconds. Before dispatch it requires Alice’s completed payment, the original idle channel and exact changes of −1 and +1 CKB. It commits the return hash before sending. Once that hash exists it only observes the payment. A successful return clears the pause when the receipt, invoice and both original balances match. An invalid return invoice needs operator review.
+
+### Offline reconciliation
+
+1. Restore connectivity and allow automatic confirmation first. Inspect the active deposit, return and recent audit entries locally. Never delete state, edit rows or repeat a payment with an uncertain outcome.
 
 ```sh
-/opt/node/bin/node --input-type=module -e 'import {DatabaseSync} from "node:sqlite"; const db=new DatabaseSync("/var/lib/showup-live/live.sqlite",{readOnly:true}); console.table(db.prepare("SELECT phase,hash,returnHash,pause FROM runs WHERE done=0").all()); console.table(db.prepare("SELECT * FROM audit ORDER BY time DESC LIMIT 12").all())'
+cd /opt/showup/app
+web_account=$(systemctl show showup-live.service --property=User --value)
+test -n "$web_account"
+runuser -u "$web_account" -- /opt/node/bin/node --input-type=module -e 'import {DatabaseSync} from "node:sqlite"; const db=new DatabaseSync("/var/lib/showup-live/live.sqlite",{readOnly:true}); console.table(db.prepare("SELECT phase,hash,returnHash,pause FROM runs WHERE done=0").all()); console.table(db.prepare("SELECT * FROM audit ORDER BY time DESC LIMIT 12").all())'
 ```
+
+2. For a terminal failure, stop only the web service. Keep the nodes running. Confirm the invoice and payment statuses privately by full hash. If a return was definitively unsuccessful, reconcile the exact shortfall on the same channel while the worker is stopped. If a payment may still complete, do not transfer anything. Restart observation and investigate.
+3. Set `DEPOSIT_HASH` to the full original deposit payment hash from the paused row. Run the resolver as the same service account, in the same shell. It checks service state, uses read-only RPC calls and requires the original idle channel and both exact starting balances. An existing return hash needs a confirmed failed payment and an unpaid invoice. A refusal leaves the database unchanged.
+
+```sh
+set -eu
+systemctl stop showup-live.service
+runuser -u "$web_account" -- env SHOWUP_DATA=/var/lib/showup-live /opt/node/bin/node live/resolve.ts "${DEPOSIT_HASH:?}"
+systemctl start showup-live.service
+curl --fail "$BACKEND_ORIGIN/api/health"
+```
+
+A successful resolution records `operator resolved returned` or `operator resolved cancelled` in the same transaction as the terminal state. No funds move through this command. On refusal the shell stops before restart. Review the reason and resume the service for observation when safe. Check health before allowing new runs.

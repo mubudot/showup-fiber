@@ -21,6 +21,7 @@ export const limits = Object.freeze({
   reserve: 10,
   concurrent: 1,
   perHour: 3,
+  perClientDay: 6,
   perDay: 40,
   settledPerDay: 20,
   timeoutSeconds: 120,
@@ -98,6 +99,8 @@ function amount(value: unknown) {
   );
   return Number(value);
 }
+const unsafeInvoice = "Return invoice mismatch. Operator review required.";
+class InvalidInvoice extends Error {}
 function verifiedInvoice(i: any, hash: string, payee: string) {
   expect(
     i?.currency === "Fibt" &&
@@ -147,12 +150,16 @@ export class PublicRuns {
   private cached?: { at: number; value: Promise<Snapshot> };
   private admitting = false;
   private reviewAt = 0;
-  constructor(dir: string, rpc: Rpc, now = Date.now) {
+  private operator: boolean;
+  constructor(dir: string, rpc: Rpc, now = Date.now, operator = false) {
+    this.operator = operator;
     this.rpc = rpc;
     this.now = now;
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (!operator) mkdirSync(dir, { recursive: true, mode: 0o700 });
     const file = dir + "/live.sqlite",
       key = dir + "/live.key";
+    if (operator && (!existsSync(file) || !existsSync(key)))
+      throw Error("Existing live data required.");
     if (!existsSync(key)) {
       if (existsSync(file)) throw Error("Restore the public demo key.");
       writeFileSync(key, Buffer.from(token()), { flag: "wx", mode: 0o600 });
@@ -160,6 +167,8 @@ export class PublicRuns {
     this.key = readFileSync(key);
     expect(this.key.length === 32);
     this.db = new DatabaseSync(file);
+    // An offline review must not apply service boot recovery to any row.
+    if (operator) return;
     this.db
       .exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=2000;
       CREATE TABLE IF NOT EXISTS runs(
@@ -182,13 +191,23 @@ export class PublicRuns {
       .prepare(
         `SELECT count(*) FILTER(WHERE created>=?) AS runs,
       count(*) FILTER(WHERE attempt>=? OR returnAt>=?) AS settledOrReserved,
-      count(*) FILTER(WHERE created>? AND client=?) AS recent FROM runs`,
+      count(*) FILTER(WHERE created>? AND client=?) AS recent,
+      count(*) FILTER(WHERE created>? AND client=?) AS rollingDay FROM runs`,
       )
-      .get(midnight, midnight, midnight, now - hour, client)!;
+      .get(
+        midnight,
+        midnight,
+        midnight,
+        now - hour,
+        client,
+        now - day,
+        client,
+      )!;
     return {
       runs: Number(row.runs),
       settledOrReserved: Number(row.settledOrReserved),
       recent: Number(row.recent),
+      rollingDay: Number(row.rollingDay),
     };
   }
   private log(r: Row, action: string) {
@@ -203,6 +222,7 @@ export class PublicRuns {
         .run(reason, r.id).changes
     )
       return;
+    this.reviewAt = this.now() + 30000;
     this.log(r, reason);
   }
   private finish(r: Row, phase: "cancelled" | "refunded" | "returned") {
@@ -211,6 +231,7 @@ export class PublicRuns {
         "UPDATE runs SET phase=?,done=1,sealed=NULL,pause=NULL WHERE id=?",
       )
       .run(phase, r.id);
+    this.reviewAt = 0;
     this.log(r, phase);
     this.cached = undefined;
   }
@@ -341,8 +362,8 @@ export class PublicRuns {
       reason: r.pause,
     };
   }
-  async start(ip: string) {
-    const client = mac(this.key, "ip/" + ip);
+  async start(prefix: string) {
+    const client = mac(this.key, "network/" + prefix);
     const admit = () => {
       const r = this.active();
       if (r?.pause) throw new Refusal(r.pause, 503);
@@ -352,9 +373,14 @@ export class PublicRuns {
           429,
         );
       const u = this.usage(this.now(), client);
+      if (u.rollingDay >= limits.perClientDay)
+        throw new Refusal(
+          "Six runs per network in 24 hours. Try again later.",
+          429,
+        );
       if (u.recent >= limits.perHour)
         throw new Refusal(
-          "Three runs per hour per address. Try again later.",
+          "Three runs per hour per network. Try again later.",
           429,
         );
       if (
@@ -437,8 +463,15 @@ export class PublicRuns {
       ...terms,
       ...(hash ? { payment_hash: hash } : {}),
     });
-    const expected = hash ?? invoice.data.payment_hash;
-    verifiedInvoice(invoice, expected, payee);
+    const expected = hash ?? invoice?.data?.payment_hash;
+    const verify = (value: unknown) => {
+      try {
+        verifiedInvoice(value, expected, payee);
+      } catch {
+        throw new InvalidInvoice();
+      }
+    };
+    verify(invoice);
     expect(
       typeof invoice_address === "string" && invoice_address.startsWith("fibt"),
     );
@@ -447,7 +480,7 @@ export class PublicRuns {
       "parse_invoice",
       { invoice: invoice_address },
     );
-    verifiedInvoice(parsed.invoice, expected, payee);
+    verify(parsed?.invoice);
     return { hash: expected as string, invoice: invoice_address };
   }
   private async send(
@@ -495,7 +528,11 @@ export class PublicRuns {
       if (r.pause) this.reviewAt = this.now() + 30000;
       return this.rebalance(r);
     }
-    if (this.now() >= r.deadline && r.phase !== "cancelling")
+    if (
+      this.now() >= r.deadline &&
+      r.phase !== "cancelling" &&
+      r.phase !== "settling"
+    )
       this.cancel(r, "timeout");
     if (r.phase === "starting") {
       const s = await this.snapshot();
@@ -546,6 +583,12 @@ export class PublicRuns {
         this.pause(r, "Cancellation pending. Operator review required.");
       return;
     }
+    // A settlement may have succeeded even if the RPC reply was lost.
+    if (r.phase === "settling") {
+      if (this.now() >= r.deadline)
+        this.pause(r, "Settlement pending. Waiting for confirmation.");
+      return;
+    }
     if (r.phase === "cancelling" || this.now() >= r.deadline) {
       if (this.now() >= r.deadline + 15000)
         this.pause(r, "Cancellation pending. Operator review required.");
@@ -561,8 +604,7 @@ export class PublicRuns {
       this.cancel(r, "unpaid");
       return;
     }
-    if (status !== "Received" || r.phase === "settling" || r.phase === "held")
-      return;
+    if (status !== "Received" || r.phase === "held") return;
     if (r.phase === "closing" && this.now() < r.actionAt!) return;
     const [s, p] = await Promise.all([
       this.snapshot(r.hash),
@@ -614,7 +656,7 @@ export class PublicRuns {
     if (this.now() - r.returnAt! >= 60000)
       this.pause(r, "Return unconfirmed. Operator review required.");
     if (r.phase === "returnDue") {
-      if (this.now() - r.returnAt! >= 60000) return;
+      expect(r.returnHash === null);
       const p = await this.rpc("alice", "get_payment", {
         payment_hash: r.hash,
       });
@@ -632,12 +674,29 @@ export class PublicRuns {
         s.hub !== r.beforeHub + ckb
       )
         return;
-      // Alice generates a normal invoice with its own random preimage.
-      const bill = await this.invoice("alice", s.aliceKey);
-      expect(bill.hash !== r.hash);
-      this.db
-        .prepare("UPDATE runs SET phase='returning',returnHash=? WHERE id=?")
+      // An invalid payee or asset needs manual review even after RPC recovery.
+      if (r.pause === unsafeInvoice) return;
+      let bill;
+      try {
+        bill = await this.invoice("alice", s.aliceKey);
+        if (bill.hash === r.hash) throw new InvalidInvoice();
+      } catch (error) {
+        if (!(error instanceof InvalidInvoice)) throw error;
+        this.db
+          .prepare("UPDATE runs SET pause=? WHERE id=?")
+          .run(unsafeInvoice, r.id);
+        this.log(r, unsafeInvoice);
+        this.reviewAt = this.now() + 30000;
+        return;
+      }
+      // Autocommit this one-shot claim before yielding to send_payment.
+      const claim = this.db
+        .prepare(
+          `UPDATE runs SET phase='returning',returnHash=?
+          WHERE id=? AND done=0 AND phase='returnDue' AND returnHash IS NULL`,
+        )
         .run(bill.hash, r.id);
+      expect(claim.changes === 1);
       this.log(r, "return dispatched");
       await this.send("hub", bill);
       return;
@@ -654,6 +713,57 @@ export class PublicRuns {
     if (bill.status === "Paid" && this.restored(r, s)) {
       verifiedInvoice(bill.invoice, r.returnHash!, s.aliceKey);
       this.finish(r, "returned");
+    }
+  }
+  // Offline reconciliation only. No invoice creation, dispatch or cancellation.
+  async resolve(hash: string) {
+    if (!this.operator || !hashPattern.test(hash))
+      throw Error("Offline operator and full deposit hash required.");
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const r = this.active();
+      if (!r?.pause || r.hash !== hash)
+        throw Error("No paused run matches this deposit hash.");
+      const key = { payment_hash: hash };
+      const bill = await this.rpc("hub", "get_invoice", key);
+      const paid = bill.status === "Paid";
+      if (
+        paid
+          ? !r.attempt || !["returnDue", "returning"].includes(r.phase)
+          : !["Cancelled", "Expired"].includes(bill.status) || r.returnHash
+      )
+        throw Error("Deposit outcome unresolved.");
+      const payer = await this.rpc("alice", "get_payment", key);
+      const failed = payer.status === "Failed" && payer.payment_hash === hash;
+      if (
+        !failed &&
+        !(paid ? completed(payer, hash) : payer.status === "Unknown")
+      )
+        throw Error("Payer status unresolved.");
+      if (r.returnHash) {
+        const ref = { payment_hash: r.returnHash };
+        const p = await this.rpc("hub", "get_payment", ref);
+        if (p.status === "Failed" && p.payment_hash === r.returnHash) {
+          const invoice = await this.rpc("alice", "get_invoice", ref);
+          if (!["Open", "Cancelled", "Expired"].includes(invoice.status))
+            throw Error("Return invoice unresolved.");
+        } else {
+          // A successful return is reconciled by the normal worker.
+          throw Error("Return not definitively failed. Resume observation.");
+        }
+      }
+      const s = await this.snapshot();
+      if (!this.restored(r, s))
+        throw Error("Original idle channel and exact balances required.");
+      verifiedInvoice(bill.invoice, hash, s.hubKey);
+      const phase = paid ? "returned" : "cancelled";
+      this.log(r, "operator resolved " + phase);
+      this.finish(r, phase);
+      this.db.exec("COMMIT");
+      return phase;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
     }
   }
   async close() {

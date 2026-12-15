@@ -42,6 +42,7 @@ def render(text, role):
     put(fiber, "listening_addr", listener)
     put(fiber, "announce_listening_addr", False)
     put(fiber, "auto_accept_channel_ckb_funding_amount", 0)
+    put(fiber, "open_channel_auto_accept_min_ckb_funding_amount", 10**18)
     put(api, "listening_addr", rpc)
     put(api, "cors_enabled", False)
     for entry in fields(ckb)["udt_whitelist"].value:
