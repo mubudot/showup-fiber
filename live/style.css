@@ -28,6 +28,19 @@
   color: #192316;
   cursor: pointer;
 }
+/* In the live variant reserve the lime action for starting a run. */
+#live-entry button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+.roles a.replay-link:not([aria-current]) {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px #76786c;
+}
+.roles a.replay-link:focus-visible {
+  outline-offset: -3px;
+}
 #live-run {
   width: min(92vw, 490px);
   max-height: 90dvh;
@@ -132,5 +145,11 @@
   padding: 0.5rem 0.85rem;
 }
 #live-run .live-proof code {
+  isolation: isolate;
+  background: #fff;
+  border-radius: 8px;
+  padding: 0.5rem 0.65rem;
+  line-height: 1.65;
+  text-decoration: none;
   user-select: all;
 }

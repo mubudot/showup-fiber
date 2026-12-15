@@ -4,6 +4,8 @@
 
 The existing CKB recording predates the tUSD simulation. [Source digests](release/recut.json) distinguish the recorded UI from the current build. The 720p version uses the same take and voice track.
 
+The hosted page predates the local update to replay styling and live payment hashes. Deployment is pending.
+
 ## Reproduce the offline recording
 
 Run `npm ci` before going offline. On Linux, install Node 24, Chrome, Xvfb with `xvfb-run` and `xauth`, Liberation Sans, FFmpeg and FFprobe. The tested FFmpeg 8 build includes x11grab, libx264, libass, perspective and libvpx-vp9.

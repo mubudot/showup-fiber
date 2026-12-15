@@ -98,7 +98,28 @@ try {
       await page.locator("#live-entry button").innerText(),
       "Live testnet run",
     );
-    await page.locator("#live-entry button").click();
+    const live = page.locator("#live-entry button");
+    const replay = page.locator('.roles a[href="#replay"]');
+    assert.equal(await replay.innerText(), "Testnet replay");
+    await page.keyboard.press("Tab");
+    for (const [control, background] of [
+      [live, "rgb(210, 250, 105)"],
+      [replay, "rgb(247, 246, 241)"],
+    ] as const) {
+      await control.focus();
+      const style = await control.evaluate((el) => {
+        const css = getComputedStyle(el);
+        return {
+          fill: css.backgroundColor,
+          ring:
+            el.matches(":focus-visible") &&
+            css.outlineStyle === "solid" &&
+            parseFloat(css.outlineWidth) >= 2,
+        };
+      });
+      assert.deepEqual(style, { fill: background, ring: true });
+    }
+    await live.click();
     const dialog = page.locator("#live-run");
     await dialog.locator('[data-act="start"]').click();
     await dialog
@@ -131,6 +152,39 @@ try {
     assert.equal(hashes[0], deposit);
     for (const [i, hash] of hashes.entries()) {
       assert.match(hash, /^0x[0-9a-f]{64}$/);
+      const proof = await dialog
+        .locator(".live-proof code")
+        .nth(i)
+        .evaluate((el) => {
+          const css = getComputedStyle(el);
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const lines = Array.from(range.getClientRects());
+          const box = el.getBoundingClientRect();
+          return {
+            background: css.backgroundColor,
+            decoration: css.textDecorationLine,
+            isolation: css.isolation,
+            spaced:
+              parseFloat(css.lineHeight) >= 1.6 * parseFloat(css.fontSize),
+            wrapped:
+              lines.length >= 2 &&
+              lines.every(
+                (line, j) =>
+                  line.left >= box.left &&
+                  line.right <= box.right &&
+                  line.top >= (j ? lines[j - 1].bottom : box.top) &&
+                  line.bottom <= box.bottom,
+              ),
+          };
+        });
+      assert.deepEqual(proof, {
+        background: "rgb(255, 255, 255)",
+        decoration: "none",
+        isolation: "isolate",
+        spaced: true,
+        wrapped: true,
+      });
       await dialog.locator(".live-proof button").nth(i).click();
       assert.equal(
         await page.locator("body").getAttribute("data-copied"),

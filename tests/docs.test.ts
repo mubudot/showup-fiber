@@ -435,9 +435,15 @@ test("release notes pin the candidate and hosted notices follow the last parity 
       published,
       "Refresh SHIP3 after deployment",
     );
+  // Track staging notices in release docs. The submitted copy links to production.
+  assert.ok(
+    read("docs/release/SUBMISSION.md").includes(
+      "https://showup-fiber.pages.dev/#verify",
+    ),
+  );
   for (const file of [
     "README.md",
-    "docs/release/SUBMISSION.md",
+    "docs/release/SHIP3.md",
     "docs/DEMO_VIDEO.md",
   ]) {
     const doc = read(file);
