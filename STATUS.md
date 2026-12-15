@@ -20,6 +20,6 @@ The [live CLI quorum run](docs/QUORUM_E2E.md) restored both direct and routed ba
 
 ## Walkthroughs
 
-- [Narrated demo](docs/showup-narrated-720p.mp4) · 2:40, local 720p MP4, upload pending.
+- [Narrated demo](https://youtu.be/jkd3JKXdEl0) · 2:40, unlisted on YouTube · [Offline 720p MP4](docs/showup-narrated-720p.mp4)
 - Added [13 CKBoost answers](docs/release/SUBMISSION.md) in short and long versions and a [2:40 demo script](docs/DEMO_VIDEO.md). The replay covers all seven archived Fiber payment hashes. Both walkthroughs passed offline in Chrome.
 - The mock story reproduces both public checkpoints. [SHIP1](docs/release/SHIP1.md) records the Pages releases and separate testnet anchors. Live UDT channels and guest presence receipts remain roadmap items.

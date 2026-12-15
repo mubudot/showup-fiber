@@ -10,7 +10,7 @@ Reserve a workshop seat with a Fiber deposit and get it back when you check in.
 ![Staff check in a guest and release the deposit at the door](docs/demo.gif)
 
 **[Try the hosted simulation](https://showup-fiber.pages.dev/)** · Follow **Go** through five steps.<br>
-[Watch the 2:40 narrated video](docs/showup-narrated-720p.mp4) · local, upload pending
+[Watch the 2:40 narrated video](https://youtu.be/jkd3JKXdEl0) · YouTube, unlisted
 
 > **CKB testnet** · [Anchor tx `0x0e139463…314a9cc3`](docs/release/SHIP1.md#b--ckb-testnet-anchor) · block **23,384,279**<br>
 > **Tests** · 114 passed<br>

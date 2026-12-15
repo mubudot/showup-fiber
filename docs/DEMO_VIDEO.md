@@ -1,6 +1,6 @@
 # ShowUp demo video · 2 minutes 40 seconds
 
-**[Watch the 2:40 narrated demo](showup-narrated-720p.mp4)** · Local MP4 · upload pending · [Silent WebM](demo.webm) · [Six-second check-in](demo.gif) · [Try the hosted guide](https://showup-fiber.pages.dev/)
+**[Watch the 2:40 narrated demo](https://youtu.be/jkd3JKXdEl0)** · [Offline MP4](showup-narrated-720p.mp4) · [Silent WebM](demo.webm) · [Six-second check-in](demo.gif) · [Try the hosted guide](https://showup-fiber.pages.dev/)
 
 The existing CKB recording predates the tUSD simulation. [Source digests](release/recut.json) distinguish the recorded UI from the current build. The 720p version uses the same take and voice track.
 
@@ -114,7 +114,7 @@ The closing URL opens the [hosted release](release/SHIP3.md) with the five-step 
 
 ## Narrated cut
 
-[docs/narration.json](narration.json) holds the spoken version of the script above, tightened to fit each chapter. Each line carries the shot it should land on. `node tests/pitch-voice.ts` takes one Northbeam Narrator clip per segment from `media/clips/` and splits each clip at its pauses. It places every line on its shot without retiming the video, then normalises the voice to -14 LUFS. It writes `media/showup-narrated.mp4` with the narration as subtitles in the caption band, a soft English track and an SRT copy. The full 1080p master stays untracked. The [local 720p copy](showup-narrated-720p.mp4) preserves the 32 subtitle cues. It is pending upload. See [file checks and VIDEO_URL](narrated.json).
+[docs/narration.json](narration.json) holds the spoken version of the script above, tightened to fit each chapter. Each line carries the shot it should land on. `node tests/pitch-voice.ts` takes one Northbeam Narrator clip per segment from `media/clips/` and splits each clip at its pauses. It places every line on its shot without retiming the video, then normalises the voice to -14 LUFS. It writes `media/showup-narrated.mp4` with the narration as subtitles in the caption band, a soft English track and an SRT copy. The full 1080p master stays untracked. The [local 720p copy](showup-narrated-720p.mp4) preserves the 32 subtitle cues. See [file checks and VIDEO_URL](narrated.json).
 
 ## Fallbacks
 

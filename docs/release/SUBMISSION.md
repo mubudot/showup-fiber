@@ -1,6 +1,6 @@
 # ShowUp · CKBoost submission
 
-**[Watch the 2:40 narrated demo](../showup-narrated-720p.mp4)** · Local MP4 · upload pending
+**[Watch the 2:40 narrated demo](https://youtu.be/jkd3JKXdEl0)** · [Offline MP4](../showup-narrated-720p.mp4)
 
 Choose one version per field. Short answers fit 300 characters.
 

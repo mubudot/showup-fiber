@@ -97,12 +97,13 @@ test("judge path opens with the door, three actions and four evidence rows", () 
   assert.deepEqual(links.slice(0, 4), [
     "docs/demo.gif",
     "https://showup-fiber.pages.dev/",
-    "docs/showup-narrated-720p.mp4",
+    "https://youtu.be/jkd3JKXdEl0",
     "docs/release/SHIP1.md#b--ckb-testnet-anchor",
   ]);
   assert.match(top, /cancel_invoice.*settle_invoice[\s\S]*!\[.*door\]/i);
-  assert.match(top, /2:40 narrated video.*local, upload pending/);
-  assert.equal(readme.match(/upload pending/g)?.length, 1);
+  assert.match(top, /2:40 narrated video/);
+  assert.equal(readme.split(links[2]).length, 2);
+  assert.doesNotMatch(readme, /upload pending|pending upload/i);
   const table = top.split("\n").filter((line) => line.startsWith("|"));
   assert.match(table[0], /Proven live on testnet.*Hosted simulation/);
   assert.equal(table.slice(2).length, 4);
@@ -343,16 +344,20 @@ test("release notes remain discoverable and the two-meetup pilot is a proposal",
     assert.ok(pitch.includes(phrase), phrase);
 });
 
-test("the narrated local copy leads the submission and the status counts registered cases", async () => {
+test("the submission links the narrated video and offline copy and counts registered cases", async () => {
   const { scanMedia } = await import("./pitch-proof.ts");
   const { recordings } = await import("../web/recordings.ts");
   const info = JSON.parse(readFileSync("docs/narrated.json", "utf8"));
   assert.equal(scanMedia(info.file), info.sha256);
   assert.equal(readFileSync(info.file).length, info.bytes);
   assert.ok(info.bytes <= 20000000);
+  assert.equal(info.VIDEO_URL, "https://youtu.be/jkd3JKXdEl0");
   for (const file of ["docs/DEMO_VIDEO.md", "docs/release/SUBMISSION.md"]) {
     const doc = readFileSync(file, "utf8");
-    assert.ok(doc.split("\n")[2].includes("showup-narrated-720p.mp4"));
+    const lead = doc.split("\n")[2];
+    assert.ok(lead.includes(info.VIDEO_URL));
+    assert.ok(lead.includes("showup-narrated-720p.mp4"));
+    assert.doesNotMatch(doc, /upload pending|pending upload/i);
   }
   const ai = readFileSync("docs/release/SUBMISSION.md", "utf8")
     .split("## AI tools disclosure")[1]
