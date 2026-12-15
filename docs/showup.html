@@ -48,6 +48,7 @@
         font-size: 12px;
         color: #605f57;
         margin-bottom: 10px;
+        flex-wrap: wrap;
       }
       .top b {
         font-size: 21px;
@@ -63,12 +64,34 @@
         padding: 0 7px;
         margin-right: 7px;
       }
-      .top span {
+      .top .badge {
         background: #ffd779;
         color: #543000;
         font-weight: 750;
         padding: 5px 8px;
         border-radius: 6px;
+      }
+      .lang-switch {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        border: 1px solid #cccdc3;
+        border-radius: 8px;
+        padding: 2px;
+        background: #fff;
+      }
+      .lang-switch button {
+        min-height: 28px;
+        padding: 2px 7px;
+        margin: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: #45463f;
+        font-size: 12px;
+      }
+      .lang-switch button[aria-pressed="true"] {
+        background: #191914;
+        color: #fff;
       }
       button,
       input {
@@ -127,6 +150,10 @@
         letter-spacing: -0.055em;
         line-height: 1.1;
         margin: 10px 0 14px;
+      }
+      :lang(zh) h1,
+      :lang(zh) h2 {
+        letter-spacing: -0.01em;
       }
       h1 {
         font-size: clamp(30px, 7vw, 46px);
@@ -214,7 +241,7 @@
         .top b {
           font-size: 18px;
         }
-        .top span {
+        .top .badge {
           padding: 4px;
         }
       }
@@ -223,7 +250,13 @@
   <body>
     <header>
       <div class="top">
-        <b>ShowUp</b><span>Simulated Fiber</span>Resets on reload
+        <b>ShowUp</b><span class="badge">Simulated Fiber</span><span class="reset-note">Resets on reload</span><span class="lang-switch" role="group" aria-label="Language"
+          ><button type="button" data-action="lang:en" aria-pressed="true">
+            EN</button
+          >/<button type="button" data-action="lang:zh" aria-pressed="false">
+            中文
+          </button></span
+        >
       </div>
       <nav aria-label="Demo roles"></nav>
     </header>
@@ -271,29 +304,29 @@
   function decode(value) {
     return Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
   }
-  async function sha256(bytes2) {
-    const digest = await crypto.subtle.digest("SHA-256", bytes2);
+  async function sha256(bytes) {
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
     return Array.from(
       new Uint8Array(digest),
       (v) => v.toString(16).padStart(2, "0")
     ).join("");
   }
-  async function receiptMatches(hash, proof2) {
-    if (typeof proof2 !== "string" || !/^0x[0-9a-f]{64}$/i.test(proof2))
+  async function receiptMatches(hash, proof) {
+    if (typeof proof !== "string" || !/^0x[0-9a-f]{64}$/i.test(proof))
       return false;
-    const bytes2 = Uint8Array.from(
-      proof2.slice(2).match(/../g),
+    const bytes = Uint8Array.from(
+      proof.slice(2).match(/../g),
       (part) => parseInt(part, 16)
     );
-    return "0x" + await sha256(bytes2) === hash;
+    return "0x" + await sha256(bytes) === hash;
   }
   function timestamp(value) {
     return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 864e13;
   }
-  async function verifyLedger(snapshot2, expected, pin) {
-    if (!snapshot2?.payload)
+  async function verifyLedger(snapshot, expected, pin) {
+    if (!snapshot?.payload)
       throw new LedgerError("Metadata", "Missing ledger payload.");
-    const { payload, publicKey, signature } = snapshot2;
+    const { payload, publicKey, signature } = snapshot;
     if (pin && pin !== publicKey)
       throw new LedgerError("Signer pin", "Unexpected signer.");
     if (payload.version !== 1 && payload.version !== 2 && payload.version !== 3 && payload.version !== 4 || typeof payload.event !== "string" || !/^[\w-]{32}$/.test(payload.event) || expected !== void 0 && expected !== payload.event || !Array.isArray(payload.rows))
@@ -365,8 +398,8 @@
     }
     if ((payload.version === 3 || payload.version === 4) && payload.payout !== null) {
       const p = payload.payout;
-      const minimum2 = payload.rows.filter((r) => r.status === "Forfeited").length * payload.deposit * scale(payload.version === 4 ? "tUSD" : "CKB");
-      if (!p || Object.keys(p).join(",") !== "payment_hash,amount,fee,payment_preimage,recorded_at" || payload.closed === null || !timestamp(p.recorded_at) || p.recorded_at < payload.closed || p.recorded_at > payload.generated_at || !Number.isSafeInteger(minimum2) || minimum2 <= 0 || !Number.isSafeInteger(p.amount) || p.amount < minimum2 || !Number.isSafeInteger(p.fee) || p.fee < 0 || payload.rows.some(
+      const minimum = payload.rows.filter((r) => r.status === "Forfeited").length * payload.deposit * scale(payload.version === 4 ? "tUSD" : "CKB");
+      if (!p || Object.keys(p).join(",") !== "payment_hash,amount,fee,payment_preimage,recorded_at" || payload.closed === null || !timestamp(p.recorded_at) || p.recorded_at < payload.closed || p.recorded_at > payload.generated_at || !Number.isSafeInteger(minimum) || minimum <= 0 || !Number.isSafeInteger(p.amount) || p.amount < minimum || !Number.isSafeInteger(p.fee) || p.fee < 0 || payload.rows.some(
         (r) => r.payment_hash === p.payment_hash || !["Forfeited", "Refunded", "Withdrawn", "Expired"].includes(r.status)
       ))
         throw new LedgerError("Arithmetic", "Invalid payout attestation.");
@@ -391,36 +424,36 @@
       new TextEncoder().encode(JSON.stringify({ payload, publicKey, signature }))
     );
   }
-  async function anchor(snapshot2) {
-    const { payload } = snapshot2;
+  async function anchor(snapshot) {
+    const { payload } = snapshot;
     if (payload.version !== 3 && payload.version !== 4)
       throw Error("A v3 or v4 checkpoint is required.");
-    const input = `showup:anchor:v1:${payload.event}:${payload.seq}:${await headHash(snapshot2)}`;
+    const input = `showup:anchor:v1:${payload.event}:${payload.seq}:${await headHash(snapshot)}`;
     return sha256(new TextEncoder().encode(input));
   }
-  async function verifyExtension(old, current2, load) {
+  async function verifyExtension(old, current, load) {
     await verifyLedger(old);
-    await verifyLedger(current2);
-    const start2 = old.payload, end = current2.payload;
-    if (start2.version !== 3 && start2.version !== 4 || end.version !== start2.version || old.publicKey !== current2.publicKey || start2.event !== end.event)
+    await verifyLedger(current);
+    const start = old.payload, end = current.payload;
+    if (start.version !== 3 && start.version !== 4 || end.version !== start.version || old.publicKey !== current.publicKey || start.event !== end.event)
       throw new ContinuityError("Event, version or signer changed.");
-    if (end.seq < start2.seq) throw new ContinuityError("Ledger rollback.");
-    if (end.seq === start2.seq) {
-      if (await headHash(old) !== await headHash(current2))
+    if (end.seq < start.seq) throw new ContinuityError("Ledger rollback.");
+    if (end.seq === start.seq) {
+      if (await headHash(old) !== await headHash(current))
         throw new ContinuityError("Conflicting heads.");
       return "Same verified head \xB7 seq " + end.seq;
     }
-    if (end.seq - start2.seq > 256)
+    if (end.seq - start.seq > 256)
       throw new HistoryGap(
         "More than 256 checkpoints behind. Download and compare consecutive snapshots with npm run verify."
       );
     let previous = old;
-    for (let seq = start2.seq + 1; seq <= end.seq; seq++) {
-      const next = seq === end.seq ? current2 : await load?.(seq);
+    for (let seq = start.seq + 1; seq <= end.seq; seq++) {
+      const next = seq === end.seq ? current : await load?.(seq);
       if (!next) throw new ContinuityError("Missing intermediate snapshot.");
-      if (next !== current2) await verifyLedger(next, start2.event, old.publicKey);
+      if (next !== current) await verifyLedger(next, start.event, old.publicKey);
       const a = previous.payload, b = next.payload;
-      if (a.version !== start2.version || b.version !== start2.version || b.seq !== seq || b.prev !== await headHash(previous))
+      if (a.version !== start.version || b.version !== start.version || b.seq !== seq || b.prev !== await headHash(previous))
         throw new ContinuityError("Broken ledger link.");
       if (b.generated_at < a.generated_at || a.deposit !== b.deposit || a.fund !== b.fund || a.simulated !== b.simulated || a.closed !== null && (b.closed !== a.closed || a.rows.length !== b.rows.length) || a.payout && JSON.stringify(a.payout) !== JSON.stringify(b.payout))
         throw new ContinuityError("Event terms or final payout changed.");
@@ -438,269 +471,518 @@
       }
       previous = next;
     }
-    return "Chain extended (seq " + start2.seq + " \u2192 " + end.seq + ")";
+    return "Chain extended (seq " + start.seq + " \u2192 " + end.seq + ")";
   }
 
   // web/tour.ts
-  var base64 = (v) => btoa(String.fromCharCode(...new Uint8Array(v)));
-  var hex = (v) => "0x" + Array.from(new Uint8Array(v), (b) => b.toString(16).padStart(2, "0")).join(
-    ""
-  );
-  var bytes = (n) => crypto.getRandomValues(new Uint8Array(n)).buffer;
-  var workshop = () => ({
-    id: base64(bytes(24)).replaceAll("/", "_").replaceAll("+", "-"),
-    seats: [],
-    ended: false,
-    closed: null,
-    payout: null
-  });
-  var standard = workshop();
-  var minimum = workshop();
-  var main = document.querySelector("main");
-  var nav = document.querySelector("nav");
-  var $ = (selector) => document.querySelector(selector);
-  var current = standard;
-  var role = "Dashboard";
-  var visitor = "";
-  var busy = false;
-  var signer;
-  async function proof() {
-    const data = bytes(32);
-    return {
-      payment_hash: hex(await crypto.subtle.digest("SHA-256", data)),
-      payment_preimage: hex(data)
-    };
+  var tourEn = {
+    title: "ShowUp \xB7 Guided simulation",
+    badge: "Simulated Fiber",
+    resetNote: "Resets on reload",
+    langAria: "Language",
+    rolesAria: "Demo roles",
+    footer: "Guided simulation \xB7 No funds move. Check-in uses aliases. This file never contacts a node.",
+    footerNoEd25519: "Use a browser with Web Crypto Ed25519 support to verify receipts.",
+    "role.Dashboard": "Dashboard",
+    "role.Door": "Door",
+    "role.RSVP": "RSVP",
+    "role.Minimum": "Minimum",
+    "role.My ticket": "My ticket",
+    "status.Locked": "Locked",
+    "status.Refunded": "Refunded",
+    "status.Forfeited": "Forfeited",
+    doorHeading: "Check in by alias",
+    doorIntro: "Tap a guest to cancel their hold. Leave Bob unscanned to try a no-show.",
+    doorEmpty: "No more locked seats.",
+    checkIn: "Check in",
+    rsvpEnded: "Registration ended",
+    rsvpLockedIntro: "Lock 1 CKB for a seat. Miss check-in and the hub collects your deposit.",
+    rsvpFreeTag: "{name} \xB7 free RSVP",
+    lockBtn: "Lock 1 CKB",
+    rsvpHeading: "Reserve a seat",
+    rsvpIntro: "Registration is free. Confirm by locking a refundable deposit.",
+    aliasLabel: "Door alias",
+    aliasPlaceholder: "Choose an alias",
+    rsvpSubmit: "RSVP for free",
+    viewMyTicket: "View my ticket",
+    ticketLocked: "1 CKB held. Check in at the door to release it.",
+    ticketRefunded: "1 CKB released \xB7 0 CKB payer fee. Failed is expected after cancellation.",
+    ticketForfeited: "1 CKB collected on hub \xB7 {fee} CKB payer fee",
+    openDoor: "Open door",
+    guideQuorumClosed: "Minimum missed. Both holds cancelled.",
+    guideQuorumOpen: "Two locked seats, three required. Advance to cancel both holds.",
+    guidePaid: "Payout recorded. Verify the signed ledger below.",
+    guideRecordPayout: "Record the simulated payment to the workshop fund.",
+    guideAllReleased: "All deposits released.",
+    guideReadyClose: "Close to settle unscanned deposits.",
+    guideStart: "Start at Door. Check Alice in, leave Bob unscanned, then come back here to close.",
+    headingQuorumMissed: "Quorum missed",
+    headingMinimumThree: "Minimum of three",
+    headingEventClosed: "Event closed",
+    headingReadyClose: "Ready to close",
+    headingGuestList: "Guest list",
+    refundedSmall: "cancel_invoice \xB7 0 CKB payer fee",
+    forfeitedSmall: "settle_invoice \xB7 {fee} CKB payer fee",
+    closeEvent: "Close event",
+    advanceEnd: "Advance to event end",
+    simulatedPayout: "Simulated payout \xB7 {amount} CKB \xB7 zero fee",
+    recordPayout: "Record payout",
+    tagPrefix: "GUIDED DEMO",
+    eventMinimum: "Minimum of three",
+    eventStandard: "Fiber Builders Night",
+    totalHeld: "Held",
+    totalReleased: "Released",
+    totalForfeited: "Forfeited",
+    ledgerHeading: "Public ledger",
+    ledgerIntro: "Real v3 signatures on simulated payments. This tab creates a new signer each time you reload.",
+    verifyBtn: "Verify ledger signature",
+    downloadBtn: "Download",
+    checkedNote: "{name} \xB7 1 CKB released by cancel_invoice",
+    aliasTaken: "Choose a different alias.",
+    verifySuccess: "Signature valid \xB7 seq {seq} \xB7 {count}{payout}",
+    receiptSingular: "{n} forfeiture receipt",
+    receiptPlural: "{n} forfeiture receipts",
+    payoutVerifiedSuffix: " \xB7 Payout preimage verified",
+    commitmentLabel: "Checkpoint commitment",
+    verifyUnavailable: "Verification unavailable. Use a browser with Web Crypto Ed25519 support."
+  };
+  var tourZh = {
+    title: "ShowUp \xB7 \u79BB\u7EBF\u4E92\u52A8\u5F15\u5BFC",
+    badge: "\u6A21\u62DF Fiber",
+    resetNote: "\u5237\u65B0\u53EF\u91CD\u7F6E",
+    langAria: "\u8BED\u8A00\u5207\u6362",
+    rolesAria: "\u6F14\u793A\u89D2\u8272",
+    footer: "\u79BB\u7EBF\u4E92\u52A8\u5F15\u5BFC \xB7 \u65E0\u771F\u5B9E\u8D44\u91D1\u6D41\u8F6C\uFF0C\u7B7E\u5230\u4EC5\u4F7F\u7528\u6635\u79F0\uFF0C\u672C\u6587\u4EF6\u4E0D\u4F1A\u8FDE\u63A5\u4EFB\u4F55\u5916\u90E8\u8282\u70B9\u3002",
+    footerNoEd25519: "\u8BF7\u4F7F\u7528\u652F\u6301 Web Crypto Ed25519 \u7684\u6D4F\u89C8\u5668\u9A8C\u8BC1\u6536\u636E\u3002",
+    "role.Dashboard": "\u63A7\u5236\u53F0",
+    "role.Door": "\u7B7E\u5230\u53F0",
+    "role.RSVP": "\u62A5\u540D\u9875",
+    "role.Minimum": "\u6700\u4F4E\u4EBA\u6570",
+    "role.My ticket": "\u6211\u7684\u95E8\u7968",
+    "status.Locked": "\u5DF2\u9501\u5B9A",
+    "status.Refunded": "\u5DF2\u9000\u56DE",
+    "status.Forfeited": "\u5DF2\u6CA1\u6536",
+    doorHeading: "\u6309\u6635\u79F0\u7B7E\u5230",
+    doorIntro: "\u70B9\u51FB\u5609\u5BBE\u5373\u53EF\u53D6\u6D88\u62BC\u91D1\u51BB\u7ED3\u3002\u4FDD\u7559 Bob \u4E0D\u7B7E\u5230\u4EE5\u4F53\u9A8C\u7F3A\u5E2D\u7ED3\u7B97\u3002",
+    doorEmpty: "\u6CA1\u6709\u5F85\u7B7E\u5230\u7684\u5DF2\u9501\u5B9A\u5E2D\u4F4D\u3002",
+    checkIn: "\u7B7E\u5230",
+    rsvpEnded: "\u62A5\u540D\u5DF2\u622A\u6B62",
+    rsvpLockedIntro: "\u9501\u5B9A 1 CKB \u786E\u8BA4\u5E2D\u4F4D\uFF1B\u82E5\u7F3A\u5E2D\u672A\u7B7E\u5230\uFF0C\u67A2\u7EBD\u5C06\u6CA1\u6536\u62BC\u91D1\u3002",
+    rsvpFreeTag: "{name} \xB7 \u514D\u8D39\u62A5\u540D",
+    lockBtn: "\u9501\u5B9A 1 CKB",
+    rsvpHeading: "\u9884\u7559\u5E2D\u4F4D",
+    rsvpIntro: "\u62A5\u540D\u514D\u8D39\uFF0C\u9501\u5B9A\u53EF\u9000\u62BC\u91D1\u5373\u53EF\u786E\u8BA4\u5E2D\u4F4D\u3002",
+    aliasLabel: "\u7B7E\u5230\u6635\u79F0",
+    aliasPlaceholder: "\u8F93\u5165\u4E00\u4E2A\u6635\u79F0",
+    rsvpSubmit: "\u514D\u8D39\u62A5\u540D",
+    viewMyTicket: "\u67E5\u770B\u6211\u7684\u95E8\u7968",
+    ticketLocked: "\u5DF2\u51BB\u7ED3 1 CKB\uFF0C\u73B0\u573A\u7B7E\u5230\u5373\u53EF\u9000\u56DE\u3002",
+    ticketRefunded: "\u5DF2\u9000\u56DE 1 CKB \xB7 \u4ED8\u6B3E\u65B9\u624B\u7EED\u8D39 0 CKB\u3002\u53D6\u6D88\u540E\u663E\u793A Failed \u5C5E\u4E8E\u6B63\u5E38\u73B0\u8C61\u3002",
+    ticketForfeited: "\u67A2\u7EBD\u5DF2\u6536\u53D6 1 CKB \xB7 \u4ED8\u6B3E\u65B9\u624B\u7EED\u8D39 {fee} CKB",
+    openDoor: "\u6253\u5F00\u7B7E\u5230\u53F0",
+    guideQuorumClosed: "\u672A\u8FBE\u6700\u4F4E\u6210\u56E2\u4EBA\u6570\uFF0C\u4E24\u7B14\u51BB\u7ED3\u5747\u5DF2\u53D6\u6D88\u3002",
+    guideQuorumOpen: "\u5F53\u524D\u4EC5 2 \u4EBA\u9501\u5B9A\uFF08\u9700 3 \u4EBA\uFF09\uFF0C\u5FEB\u8FDB\u7ED3\u675F\u5C06\u81EA\u52A8\u53D6\u6D88\u4E24\u7B14\u51BB\u7ED3\u3002",
+    guidePaid: "\u62E8\u4ED8\u5DF2\u767B\u8BB0\uFF0C\u53EF\u5728\u4E0B\u65B9\u9A8C\u8BC1\u7B7E\u540D\u8D26\u672C\u3002",
+    guideRecordPayout: "\u8BF7\u767B\u8BB0\u5411\u5DE5\u4F5C\u574A\u57FA\u91D1\u7684\u6A21\u62DF\u62E8\u4ED8\u3002",
+    guideAllReleased: "\u5168\u90E8\u62BC\u91D1\u5747\u5DF2\u9000\u56DE\u3002",
+    guideReadyClose: "\u5173\u95ED\u6D3B\u52A8\u4EE5\u7ED3\u7B97\u672A\u7B7E\u5230\u7684\u62BC\u91D1\u3002",
+    guideStart: "\u5148\u8FDB\u5165\u7B7E\u5230\u53F0\u4E3A Alice \u7B7E\u5230\u3001\u4FDD\u7559 Bob \u4E0D\u7B7E\u5230\uFF0C\u518D\u56DE\u5230\u6B64\u5904\u5173\u95ED\u6D3B\u52A8\u3002",
+    headingQuorumMissed: "\u672A\u8FBE\u6700\u4F4E\u4EBA\u6570",
+    headingMinimumThree: "\u6700\u4F4E 3 \u4EBA\u6210\u56E2",
+    headingEventClosed: "\u6D3B\u52A8\u5DF2\u5173\u95ED",
+    headingReadyClose: "\u53EF\u5173\u95ED\u6D3B\u52A8",
+    headingGuestList: "\u5609\u5BBE\u540D\u5355",
+    refundedSmall: "cancel_invoice \xB7 \u4ED8\u6B3E\u65B9\u624B\u7EED\u8D39 0 CKB",
+    forfeitedSmall: "settle_invoice \xB7 \u4ED8\u6B3E\u65B9\u624B\u7EED\u8D39 {fee} CKB",
+    closeEvent: "\u5173\u95ED\u6D3B\u52A8",
+    advanceEnd: "\u5FEB\u8FDB\u81F3\u6D3B\u52A8\u7ED3\u675F",
+    simulatedPayout: "\u6A21\u62DF\u62E8\u4ED8 \xB7 {amount} CKB \xB7 \u96F6\u624B\u7EED\u8D39",
+    recordPayout: "\u767B\u8BB0\u62E8\u4ED8",
+    tagPrefix: "\u79BB\u7EBF\u5F15\u5BFC\u6F14\u793A",
+    eventMinimum: "\u6700\u4F4E 3 \u4EBA\u6210\u56E2",
+    eventStandard: "Fiber \u5F00\u53D1\u8005\u4E4B\u591C",
+    totalHeld: "\u51BB\u7ED3\u4E2D",
+    totalReleased: "\u5DF2\u9000\u56DE",
+    totalForfeited: "\u5DF2\u6CA1\u6536",
+    ledgerHeading: "\u516C\u5F00\u8D26\u672C",
+    ledgerIntro: "\u5BF9\u6A21\u62DF\u652F\u4ED8\u751F\u6210\u771F\u5B9E\u7684 v3 \u7B7E\u540D\u3002\u6BCF\u6B21\u5237\u65B0\u9875\u9762\u90FD\u4F1A\u751F\u6210\u5168\u65B0\u7684\u7B7E\u540D\u5BC6\u94A5\u3002",
+    verifyBtn: "\u9A8C\u8BC1\u8D26\u672C\u7B7E\u540D",
+    downloadBtn: "\u4E0B\u8F7D\u5FEB\u7167",
+    checkedNote: "{name} \xB7 \u5DF2\u901A\u8FC7 cancel_invoice \u9000\u56DE 1 CKB",
+    aliasTaken: "\u8BF7\u6362\u4E00\u4E2A\u4E0D\u540C\u7684\u6635\u79F0\u3002",
+    verifySuccess: "\u7B7E\u540D\u6709\u6548 \xB7 \u5E8F\u53F7 {seq} \xB7 {count}{payout}",
+    receiptSingular: "{n} \u4EFD\u6CA1\u6536\u6536\u636E",
+    receiptPlural: "{n} \u4EFD\u6CA1\u6536\u6536\u636E",
+    payoutVerifiedSuffix: " \xB7 \u62E8\u4ED8\u539F\u50CF\u5DF2\u9A8C\u8BC1",
+    commitmentLabel: "\u68C0\u67E5\u70B9\u627F\u8BFA\u503C",
+    verifyUnavailable: "\u65E0\u6CD5\u5B8C\u6210\u9A8C\u8BC1\uFF0C\u8BF7\u4F7F\u7528\u652F\u6301 Web Crypto Ed25519 \u7684\u6D4F\u89C8\u5668\u3002"
+  };
+  function normalizeLang(value) {
+    if (!value) return null;
+    const lower = value.trim().toLowerCase();
+    if (lower === "zh" || lower.startsWith("zh-")) return "zh";
+    if (lower === "en" || lower.startsWith("en-")) return "en";
+    return null;
   }
-  async function lock(w, name, routed = false) {
-    const { payment_hash, payment_preimage } = await proof();
-    const steps = ["Invoice issued", "Received", "Locked"].map((outcome) => ({
-      at: Date.now(),
-      outcome
-    }));
-    w.seats.push({
-      name,
-      routed,
-      secret: payment_preimage,
-      row: {
-        status: "Locked",
-        payment_hash,
-        checked: false,
-        timeline: { steps, expiry: null, side: "Payer" }
-      }
-    });
-  }
-  function resolve(seat, checked, forfeit = false) {
-    const { row } = seat;
-    if (row.status !== "Locked") return;
-    row.checked = checked;
-    row.status = forfeit ? "Forfeited" : "Refunded";
-    if (forfeit) row.payment_preimage = seat.secret;
-    seat.secret = "";
-    const results = forfeit ? ["settle_invoice", "Paid", "Success"] : ["cancel_invoice", "Cancelled", "Failed"];
-    for (const outcome of results)
-      row.timeline.steps.push({ at: Date.now(), outcome });
-  }
-  async function snapshot(w) {
-    const rows = structuredClone(w.seats.map((s) => s.row)).sort(
-      (a, b) => a.payment_hash < b.payment_hash ? -1 : 1
-    );
-    const old = w.last;
-    if (old && old.payload.closed === w.closed && old.payload.payout === w.payout && JSON.stringify(old.payload.rows) === JSON.stringify(rows))
-      return old;
-    const payload = {
-      version: 3,
-      event: w.id,
-      seq: (old?.payload.seq ?? 0) + 1,
-      prev: old ? await headHash(old) : null,
-      generated_at: Math.max(
-        Date.now(),
-        w.closed ?? 0,
-        w.payout?.recorded_at ?? 0,
-        old?.payload.generated_at ?? 0
-      ),
-      closed: w.closed,
-      deposit: 1,
-      fund: "Workshop fund",
-      simulated: true,
-      payout: w.payout,
-      rows
-    };
-    const publicKey = base64(
-      await crypto.subtle.exportKey("spki", signer.publicKey)
-    );
-    const signature = base64(
-      await crypto.subtle.sign(
-        "Ed25519",
-        signer.privateKey,
-        new TextEncoder().encode(JSON.stringify(payload))
-      )
-    );
-    const head = { payload, publicKey, signature };
-    await verifyLedger(head, w.id);
-    if (old) await verifyExtension(old, head);
-    w.last = head;
-    return head;
-  }
-  function button(label, action, sub = false) {
-    return `<button class="${sub ? "sub" : ""}" data-action="${action}">${label}</button>`;
-  }
-  var byStatus = (status) => current.seats.filter((s) => s.row.status === status);
-  var escape = (name) => name.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  function render(note = "") {
-    const { seats, ended, closed, payout } = current;
-    const locked = byStatus("Locked").length, released = byStatus("Refunded").length;
-    const forfeits = byStatus("Forfeited"), amount = forfeits.length;
-    const quorum = current === minimum;
-    const roles = [
-      "Dashboard",
-      "Door",
-      "Alice",
-      "Bob",
-      "RSVP",
-      "Minimum",
-      ...visitor ? ["My ticket"] : []
-    ];
-    nav.innerHTML = roles.map(
-      (name) => `<button aria-pressed="${name === role}" data-action="go:${name}">${name}</button>`
-    ).join("");
-    const ticket = ["My ticket", "Alice", "Bob"].includes(role) ? seats.find((s) => s.name === (role === "My ticket" ? visitor : role)) : void 0;
-    let body = "";
-    if (role === "Door") {
-      body = `<h2>Check in by alias</h2><p>Tap a guest to cancel their hold. Leave Bob unscanned to try a no-show.</p>`;
-      if (!locked) body += "<p>No more locked seats.</p>";
-      seats.forEach(({ name, row }, i) => {
-        if (row.status === "Locked")
-          body += `<div class="row"><b>${escape(name)}</b>${button("Check in", "check:" + i)}</div>`;
-      });
-    } else if (role === "RSVP" || role === "My ticket" && !ticket) {
-      body = ended ? "<h2>Registration ended</h2>" : visitor ? `<h2>${escape(visitor)} \xB7 free RSVP</h2><p>Lock 1 CKB for a seat. Miss check-in and the hub collects your deposit.</p>${button("Lock 1 CKB", "lock")}` : `<h2>Reserve a seat</h2><p>Registration is free. Confirm by locking a refundable deposit.</p><form><label>Door alias<input required maxlength="32" name="alias" placeholder="Choose an alias"></label><button>RSVP for free</button></form>`;
-      if (role === "RSVP" && visitor && seats.some((s) => s.name === visitor))
-        body = button("View my ticket", "go:My ticket");
-    } else if (ticket) {
-      const { name, row, routed } = ticket;
-      body = `<h2>${escape(name)} \xB7 ${row.status}</h2><p>${row.status === "Locked" ? "1 CKB held. Check in at the door to release it." : row.status === "Refunded" ? "1 CKB released \xB7 0 CKB payer fee. Failed is expected after cancellation." : "1 CKB collected on hub \xB7 " + (routed ? "0.001" : "0") + " CKB payer fee"}</p>
-   <code>${row.payment_hash}</code><p>${row.timeline.steps.map((s) => s.outcome).join(" \u2192 ")}</p>${button("Open door", "go:Door", true)}`;
-    } else {
-      const guide = quorum ? closed ? "Minimum missed. Both holds cancelled." : "Two locked seats, three required. Advance to cancel both holds." : closed ? amount ? payout ? "Payout recorded. Verify the signed ledger below." : "Record the simulated payment to the workshop fund." : "All deposits released." : ended ? "Close to settle unscanned deposits." : "Start at Door. Check Alice in, leave Bob unscanned, then come back here to close.";
-      body = `<h2>${quorum ? closed ? "Quorum missed" : "Minimum of three" : closed ? "Event closed" : ended ? "Ready to close" : "Guest list"}</h2><p>${guide}</p>`;
-      for (const { name, row, routed } of seats) {
-        body += `<div class="row"><b>${escape(name)}</b><span>${row.status}</span></div>`;
-        if (row.status === "Refunded")
-          body += "<small>cancel_invoice \xB7 0 CKB payer fee</small>";
-        if (row.status === "Forfeited")
-          body += `<small>settle_invoice \xB7 ${routed ? "0.001" : "0"} CKB payer fee</small>`;
-      }
-      if (!closed) {
-        if (!quorum && !ended) body += button("Open door", "go:Door");
-        body += ended ? button("Close event", "close") : button("Advance to event end", "end", !quorum);
-      } else if (amount)
-        body += payout ? `<p>Simulated payout \xB7 ${amount} CKB \xB7 zero fee</p><code>${payout.payment_hash}</code>` : button("Record payout", "payout");
+  function resolveTourLang() {
+    if (typeof location !== "undefined") {
+      const fromUrl = normalizeLang(
+        new URLSearchParams(location.search).get("lang")
+      );
+      if (fromUrl) return fromUrl;
     }
-    main.innerHTML = `<div class="tag">GUIDED DEMO &nbsp; / &nbsp; ${role.toUpperCase()}</div><h1>${quorum ? "Minimum of three" : "Fiber Builders Night"}</h1>
- <div class="totals">${[
-      ["Held", locked],
-      ["Released", released],
-      ["Forfeited", amount]
-    ].map(
-      ([label, value]) => `<div>${label}<strong>${value} <small>CKB</small></strong></div>`
-    ).join("")}</div>
- ${note ? `<p class="success" role="status">${note}</p>` : ""}
- <section>${body}</section>
- <section><h2>Public ledger</h2><p>Real v3 signatures on simulated payments. This tab creates a new signer each time you reload.</p>
- ${button("Verify ledger signature", "verify", true)}${button("Download", "download", true)}<div id="result" role="status"></div></section>`;
+    if (typeof localStorage !== "undefined") {
+      try {
+        const stored = normalizeLang(localStorage.getItem("showup.lang"));
+        if (stored) return stored;
+      } catch {
+      }
+    }
+    if (typeof navigator !== "undefined") {
+      const list = navigator.languages?.length ? navigator.languages : navigator.language ? [navigator.language] : [];
+      for (const item of list) {
+        const matched = normalizeLang(item);
+        if (matched) return matched;
+      }
+    }
+    return "en";
   }
-  async function act(action) {
-    if (busy) return;
-    busy = true;
-    try {
-      const [cmd, arg] = action.split(":");
-      if (cmd === "go") {
-        role = arg;
-        current = role === "Minimum" ? minimum : standard;
-        window.scrollTo(0, 0);
-      } else if (cmd === "check") {
-        const seat = standard.seats[Number(arg)];
-        if (standard.closed || seat.row.status !== "Locked") return;
-        resolve(seat, true);
-        return render(escape(seat.name) + " \xB7 1 CKB released by cancel_invoice");
-      } else if (cmd === "register") {
-        const name = $("input");
-        if (!name.value.trim() || standard.seats.some(
-          (s) => s.name.toLowerCase() === name.value.trim().toLowerCase()
-        )) {
-          name.setCustomValidity("Choose a different alias.");
-          name.reportValidity();
-          name.oninput = () => name.setCustomValidity("");
-          return;
-        }
-        visitor = name.value.trim();
-        role = "My ticket";
-      } else if (cmd === "lock" && !standard.ended && visitor && !standard.seats.some((s) => s.name === visitor)) {
-        await lock(standard, visitor);
-        role = "My ticket";
-      } else if (cmd === "end") {
-        current.ended = true;
-        if (current === minimum) {
-          current.closed = Date.now();
-          current.seats.forEach((s) => resolve(s, false));
-        }
-      } else if (cmd === "close" && current.ended && !current.closed) {
-        current.closed = Date.now();
-        current.seats.forEach((s) => resolve(s, false, true));
-      } else if (cmd === "payout" && current.closed && !current.payout) {
-        const amount = byStatus("Forfeited").length * 1e8;
-        const { payment_hash, payment_preimage } = await proof();
-        current.payout = {
+  function runTour() {
+    const base64 = (v) => btoa(String.fromCharCode(...new Uint8Array(v)));
+    const hex = (v) => "0x" + Array.from(new Uint8Array(v), (b) => b.toString(16).padStart(2, "0")).join(
+      ""
+    );
+    const bytes = (n) => crypto.getRandomValues(new Uint8Array(n)).buffer;
+    const workshop = () => ({
+      id: base64(bytes(24)).replaceAll("/", "_").replaceAll("+", "-"),
+      seats: [],
+      ended: false,
+      closed: null,
+      payout: null
+    });
+    const standard = workshop(), minimum = workshop();
+    const main = document.querySelector("main"), nav = document.querySelector("nav");
+    const $ = (selector) => document.querySelector(selector);
+    let lang = resolveTourLang(), current = standard, role = "Dashboard", visitor = "", busy = false, lastNote = null, lastVerify = null, ed25519Failed = false;
+    let signer;
+    function t(key, params) {
+      const dict = lang === "zh" ? tourZh : tourEn;
+      let out = dict[key];
+      if (!params) return out;
+      return out.replace(
+        /\{(\w+)\}/g,
+        (_, k) => params[k] !== void 0 ? String(params[k]) : "{" + k + "}"
+      );
+    }
+    function roleText(name) {
+      const key = "role." + name;
+      return key in tourEn ? t(key) : name;
+    }
+    function statusText(status) {
+      const key = "status." + status;
+      return key in tourEn ? t(key) : status;
+    }
+    function applyChrome() {
+      document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+      document.title = t("title");
+      $(".top .badge").textContent = t("badge");
+      $(".top .reset-note").textContent = t("resetNote");
+      $(".lang-switch").setAttribute("aria-label", t("langAria"));
+      $('[data-action="lang:en"]').setAttribute(
+        "aria-pressed",
+        String(lang === "en")
+      );
+      $('[data-action="lang:zh"]').setAttribute(
+        "aria-pressed",
+        String(lang === "zh")
+      );
+      nav.setAttribute("aria-label", t("rolesAria"));
+      $("footer").textContent = t(ed25519Failed ? "footerNoEd25519" : "footer");
+    }
+    async function proof() {
+      const data = bytes(32);
+      return {
+        payment_hash: hex(await crypto.subtle.digest("SHA-256", data)),
+        payment_preimage: hex(data)
+      };
+    }
+    async function lock(w, name, routed = false) {
+      const { payment_hash, payment_preimage } = await proof();
+      const steps = ["Invoice issued", "Received", "Locked"].map((outcome) => ({
+        at: Date.now(),
+        outcome
+      }));
+      w.seats.push({
+        name,
+        routed,
+        secret: payment_preimage,
+        row: {
+          status: "Locked",
           payment_hash,
-          amount,
-          fee: 0,
-          payment_preimage,
-          recorded_at: Math.max(Date.now(), current.closed)
-        };
-      } else if (cmd === "verify" || cmd === "download") {
-        const head = await snapshot(current);
-        if (cmd === "download") {
-          const file = document.createElement("a");
-          file.download = "showup-tour.json";
-          file.href = "data:application/json," + encodeURIComponent(JSON.stringify(head));
-          file.click();
-          return;
+          checked: false,
+          timeline: { steps, expiry: null, side: "Payer" }
         }
-        const { receipts } = await verifyLedger(head, current.id);
-        $("#result").innerHTML = `<p class="success">Signature valid \xB7 seq ${head.payload.seq} \xB7 ${receipts} forfeiture receipt${receipts === 1 ? "" : "s"}${head.payload.payout ? " \xB7 Payout preimage verified" : ""}</p>Checkpoint commitment<code>${await anchor(head)}</code>`;
+      });
+    }
+    function resolveSeat(seat, checked, forfeit = false) {
+      const { row } = seat;
+      if (row.status !== "Locked") return;
+      row.checked = checked;
+      row.status = forfeit ? "Forfeited" : "Refunded";
+      if (forfeit) row.payment_preimage = seat.secret;
+      seat.secret = "";
+      const results = forfeit ? ["settle_invoice", "Paid", "Success"] : ["cancel_invoice", "Cancelled", "Failed"];
+      for (const outcome of results)
+        row.timeline.steps.push({ at: Date.now(), outcome });
+    }
+    async function snapshot(w) {
+      const rows = structuredClone(w.seats.map((s) => s.row)).sort(
+        (a, b) => a.payment_hash < b.payment_hash ? -1 : 1
+      );
+      const old = w.last;
+      if (old && old.payload.closed === w.closed && old.payload.payout === w.payout && JSON.stringify(old.payload.rows) === JSON.stringify(rows))
+        return old;
+      const payload = {
+        version: 3,
+        event: w.id,
+        seq: (old?.payload.seq ?? 0) + 1,
+        prev: old ? await headHash(old) : null,
+        generated_at: Math.max(
+          Date.now(),
+          w.closed ?? 0,
+          w.payout?.recorded_at ?? 0,
+          old?.payload.generated_at ?? 0
+        ),
+        closed: w.closed,
+        deposit: 1,
+        fund: "Workshop fund",
+        simulated: true,
+        payout: w.payout,
+        rows
+      };
+      const publicKey = base64(
+        await crypto.subtle.exportKey("spki", signer.publicKey)
+      );
+      const signature = base64(
+        await crypto.subtle.sign(
+          "Ed25519",
+          signer.privateKey,
+          new TextEncoder().encode(JSON.stringify(payload))
+        )
+      );
+      const head = { payload, publicKey, signature };
+      await verifyLedger(head, w.id);
+      if (old) await verifyExtension(old, head);
+      w.last = head;
+      return head;
+    }
+    function button(label, action, sub = false) {
+      return `<button class="${sub ? "sub" : ""}" data-action="${action}">${label}</button>`;
+    }
+    const byStatus = (status) => current.seats.filter((s) => s.row.status === status);
+    const escape = (name) => name.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    function renderVerify() {
+      const el = document.querySelector("#result");
+      if (!el || !lastVerify) return;
+      if (!lastVerify.ok) {
+        el.textContent = t("verifyUnavailable");
         return;
       }
-      render();
-    } catch {
-      $("#result").textContent = "Verification unavailable. Use a browser with Web Crypto Ed25519 support.";
-    } finally {
-      busy = false;
+      const count = t(
+        lastVerify.receipts === 1 ? "receiptSingular" : "receiptPlural",
+        { n: lastVerify.receipts }
+      );
+      el.innerHTML = `<p class="success">${t("verifySuccess", {
+        seq: lastVerify.seq,
+        count,
+        payout: lastVerify.payout ? t("payoutVerifiedSuffix") : ""
+      })}</p>${t("commitmentLabel")}<code>${lastVerify.commitment}</code>`;
     }
-  }
-  async function start() {
-    await lock(standard, "Comet");
-    resolve(standard.seats[0], true);
-    await lock(standard, "Alice");
-    await lock(standard, "Bob", true);
-    await lock(minimum, "Luna");
-    await lock(minimum, "Orbit", true);
-    render();
-    document.addEventListener("click", (event) => {
-      const target = event.target.closest("button");
-      if (target?.dataset.action) void act(target.dataset.action);
+    function render() {
+      applyChrome();
+      const { seats, ended, closed, payout } = current;
+      const locked = byStatus("Locked").length, released = byStatus("Refunded").length;
+      const forfeits = byStatus("Forfeited"), amount = forfeits.length;
+      const quorum = current === minimum;
+      const roles = [
+        "Dashboard",
+        "Door",
+        "Alice",
+        "Bob",
+        "RSVP",
+        "Minimum",
+        ...visitor ? ["My ticket"] : []
+      ];
+      nav.innerHTML = roles.map(
+        (name) => `<button aria-pressed="${name === role}" data-action="go:${name}">${roleText(name)}</button>`
+      ).join("");
+      const ticket = ["My ticket", "Alice", "Bob"].includes(role) ? seats.find((s) => s.name === (role === "My ticket" ? visitor : role)) : void 0;
+      let body = "";
+      if (role === "Door") {
+        body = `<h2>${t("doorHeading")}</h2><p>${t("doorIntro")}</p>`;
+        if (!locked) body += `<p>${t("doorEmpty")}</p>`;
+        seats.forEach(({ name, row }, i) => {
+          if (row.status === "Locked")
+            body += `<div class="row"><b>${escape(name)}</b>${button(t("checkIn"), "check:" + i)}</div>`;
+        });
+      } else if (role === "RSVP" || role === "My ticket" && !ticket) {
+        body = ended ? `<h2>${t("rsvpEnded")}</h2>` : visitor ? `<h2>${t("rsvpFreeTag", { name: escape(visitor) })}</h2><p>${t("rsvpLockedIntro")}</p>${button(t("lockBtn"), "lock")}` : `<h2>${t("rsvpHeading")}</h2><p>${t("rsvpIntro")}</p><form><label>${t("aliasLabel")}<input required maxlength="32" name="alias" placeholder="${t("aliasPlaceholder")}"></label><button>${t("rsvpSubmit")}</button></form>`;
+        if (role === "RSVP" && visitor && seats.some((s) => s.name === visitor))
+          body = button(t("viewMyTicket"), "go:My ticket");
+      } else if (ticket) {
+        const { name, row, routed } = ticket;
+        body = `<h2>${escape(name)} \xB7 ${statusText(row.status)}</h2><p>${row.status === "Locked" ? t("ticketLocked") : row.status === "Refunded" ? t("ticketRefunded") : t("ticketForfeited", { fee: routed ? "0.001" : "0" })}</p>
+   <code>${row.payment_hash}</code><p>${row.timeline.steps.map((s) => s.outcome).join(" \u2192 ")}</p>${button(t("openDoor"), "go:Door", true)}`;
+      } else {
+        const guide = quorum ? closed ? t("guideQuorumClosed") : t("guideQuorumOpen") : closed ? amount ? payout ? t("guidePaid") : t("guideRecordPayout") : t("guideAllReleased") : ended ? t("guideReadyClose") : t("guideStart");
+        body = `<h2>${quorum ? closed ? t("headingQuorumMissed") : t("headingMinimumThree") : closed ? t("headingEventClosed") : ended ? t("headingReadyClose") : t("headingGuestList")}</h2><p>${guide}</p>`;
+        for (const { name, row, routed } of seats) {
+          body += `<div class="row"><b>${escape(name)}</b><span>${statusText(row.status)}</span></div>`;
+          if (row.status === "Refunded")
+            body += `<small>${t("refundedSmall")}</small>`;
+          if (row.status === "Forfeited")
+            body += `<small>${t("forfeitedSmall", { fee: routed ? "0.001" : "0" })}</small>`;
+        }
+        if (!closed) {
+          if (!quorum && !ended) body += button(t("openDoor"), "go:Door");
+          body += ended ? button(t("closeEvent"), "close") : button(t("advanceEnd"), "end", !quorum);
+        } else if (amount)
+          body += payout ? `<p>${t("simulatedPayout", { amount })}</p><code>${payout.payment_hash}</code>` : button(t("recordPayout"), "payout");
+      }
+      const note = lastNote ? t("checkedNote", { name: escape(lastNote.name) }) : "";
+      main.innerHTML = `<div class="tag">${t("tagPrefix")} &nbsp; / &nbsp; ${roleText(role).toUpperCase()}</div><h1>${t(quorum ? "eventMinimum" : "eventStandard")}</h1>
+ <div class="totals">${[
+        [t("totalHeld"), locked],
+        [t("totalReleased"), released],
+        [t("totalForfeited"), amount]
+      ].map(
+        ([label, value]) => `<div>${label}<strong>${value} <small>CKB</small></strong></div>`
+      ).join("")}</div>
+ ${note ? `<p class="success" role="status">${note}</p>` : ""}
+ <section>${body}</section>
+ <section><h2>${t("ledgerHeading")}</h2><p>${t("ledgerIntro")}</p>
+ ${button(t("verifyBtn"), "verify", true)}${button(t("downloadBtn"), "download", true)}<div id="result" role="status"></div></section>`;
+      renderVerify();
+    }
+    async function act(action) {
+      if (busy) return;
+      busy = true;
+      try {
+        const [cmd, arg] = action.split(":");
+        if (cmd === "lang") {
+          const next = normalizeLang(arg);
+          if (next && next !== lang) {
+            lang = next;
+            try {
+              localStorage.setItem("showup.lang", next);
+            } catch {
+            }
+            render();
+          }
+          return;
+        }
+        lastNote = null;
+        if (cmd === "go") {
+          role = arg;
+          current = role === "Minimum" ? minimum : standard;
+          lastVerify = null;
+          window.scrollTo(0, 0);
+        } else if (cmd === "check") {
+          const seat = standard.seats[Number(arg)];
+          if (standard.closed || seat.row.status !== "Locked") return;
+          resolveSeat(seat, true);
+          lastNote = { name: seat.name };
+          render();
+          return;
+        } else if (cmd === "register") {
+          const name = $("input");
+          if (!name.value.trim() || standard.seats.some(
+            (s) => s.name.toLowerCase() === name.value.trim().toLowerCase()
+          )) {
+            name.setCustomValidity(t("aliasTaken"));
+            name.reportValidity();
+            name.oninput = () => name.setCustomValidity("");
+            return;
+          }
+          visitor = name.value.trim();
+          role = "My ticket";
+        } else if (cmd === "lock" && !standard.ended && visitor && !standard.seats.some((s) => s.name === visitor)) {
+          await lock(standard, visitor);
+          role = "My ticket";
+        } else if (cmd === "end") {
+          current.ended = true;
+          if (current === minimum) {
+            current.closed = Date.now();
+            current.seats.forEach((s) => resolveSeat(s, false));
+          }
+        } else if (cmd === "close" && current.ended && !current.closed) {
+          current.closed = Date.now();
+          current.seats.forEach((s) => resolveSeat(s, false, true));
+        } else if (cmd === "payout" && current.closed && !current.payout) {
+          const amount = byStatus("Forfeited").length * 1e8;
+          const { payment_hash, payment_preimage } = await proof();
+          current.payout = {
+            payment_hash,
+            amount,
+            fee: 0,
+            payment_preimage,
+            recorded_at: Math.max(Date.now(), current.closed)
+          };
+        } else if (cmd === "verify" || cmd === "download") {
+          const head = await snapshot(current);
+          if (cmd === "download") {
+            const file = document.createElement("a");
+            file.download = "showup-tour.json";
+            file.href = "data:application/json," + encodeURIComponent(JSON.stringify(head));
+            file.click();
+            return;
+          }
+          const { receipts } = await verifyLedger(head, current.id);
+          lastVerify = {
+            ok: true,
+            seq: head.payload.seq,
+            receipts,
+            payout: Boolean(head.payload.payout),
+            commitment: await anchor(head)
+          };
+          renderVerify();
+          return;
+        }
+        render();
+      } catch {
+        lastVerify = { ok: false };
+        renderVerify();
+      } finally {
+        busy = false;
+      }
+    }
+    async function start() {
+      await lock(standard, "Comet");
+      resolveSeat(standard.seats[0], true);
+      await lock(standard, "Alice");
+      await lock(standard, "Bob", true);
+      await lock(minimum, "Luna");
+      await lock(minimum, "Orbit", true);
+      render();
+      document.addEventListener("click", (event) => {
+        const target = event.target.closest("button");
+        if (target?.dataset.action) void act(target.dataset.action);
+      });
+      document.addEventListener("submit", (event) => {
+        event.preventDefault();
+        void act("register");
+      });
+      signer = await crypto.subtle.generateKey("Ed25519", false, [
+        "sign",
+        "verify"
+      ]);
+    }
+    void start().catch(() => {
+      ed25519Failed = true;
+      applyChrome();
     });
-    document.addEventListener("submit", (event) => {
-      event.preventDefault();
-      void act("register");
-    });
-    signer = await crypto.subtle.generateKey("Ed25519", false, [
-      "sign",
-      "verify"
-    ]);
   }
-  void start().catch(() => {
-    $("footer").textContent = "Use a browser with Web Crypto Ed25519 support to verify receipts.";
-  });
+  if (typeof document !== "undefined") runTour();
 })();
 
     </script>

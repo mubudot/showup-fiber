@@ -48,6 +48,7 @@
         font-size: 12px;
         color: #605f57;
         margin-bottom: 10px;
+        flex-wrap: wrap;
       }
       .top b {
         font-size: 21px;
@@ -63,12 +64,34 @@
         padding: 0 7px;
         margin-right: 7px;
       }
-      .top span {
+      .top .badge {
         background: #ffd779;
         color: #543000;
         font-weight: 750;
         padding: 5px 8px;
         border-radius: 6px;
+      }
+      .lang-switch {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        border: 1px solid #cccdc3;
+        border-radius: 8px;
+        padding: 2px;
+        background: #fff;
+      }
+      .lang-switch button {
+        min-height: 28px;
+        padding: 2px 7px;
+        margin: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: #45463f;
+        font-size: 12px;
+      }
+      .lang-switch button[aria-pressed="true"] {
+        background: #191914;
+        color: #fff;
       }
       button,
       input {
@@ -127,6 +150,10 @@
         letter-spacing: -0.055em;
         line-height: 1.1;
         margin: 10px 0 14px;
+      }
+      :lang(zh) h1,
+      :lang(zh) h2 {
+        letter-spacing: -0.01em;
       }
       h1 {
         font-size: clamp(30px, 7vw, 46px);
@@ -214,7 +241,7 @@
         .top b {
           font-size: 18px;
         }
-        .top span {
+        .top .badge {
           padding: 4px;
         }
       }
@@ -223,7 +250,13 @@
   <body>
     <header>
       <div class="top">
-        <b>ShowUp</b><span>Simulated Fiber</span>Resets on reload
+        <b>ShowUp</b><span class="badge">Simulated Fiber</span><span class="reset-note">Resets on reload</span><span class="lang-switch" role="group" aria-label="Language"
+          ><button type="button" data-action="lang:en" aria-pressed="true">
+            EN</button
+          >/<button type="button" data-action="lang:zh" aria-pressed="false">
+            中文
+          </button></span
+        >
       </div>
       <nav aria-label="Demo roles"></nav>
     </header>
