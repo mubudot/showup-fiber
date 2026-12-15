@@ -2,6 +2,7 @@
 
 ## Verified
 
+- The 940,571-byte [Pages release](https://showup-fiber.pages.dev/) matched the local file and all seven markers. [Browser and parity checks](docs/release/SHIP3.md) passed.
 - TypeScript, both builds and all 114 isolated tests passed. Regressions cover late payment, capacity races, immediate secret removal, settlement dispatch and margin, wallet retry, migration, ledger counts and privacy, scoped credentials, deadline handling, RPC verification and HTTP limits.
 - [Testnet replay](https://showup-fiber.pages.dev/#replay) presents seven archived payments across three runs in the full demo. [Earlier release evidence](docs/release/SHIP1.md) covers the original deployment, scan and replay checks.
 - Chrome ran both offline files at 390 and 1280 px with zero subrequests. Each demonstrated simulated payments with real signature verification.
