@@ -153,3 +153,7 @@
   text-decoration: none;
   user-select: all;
 }
+#live-run .live-proof code a[x-apple-data-detectors] {
+  color: inherit;
+  text-decoration: none;
+}

@@ -6,6 +6,8 @@ On a shared host, verify that unrelated services use separate unprivileged accou
 
 ## Prepare
 
+For an existing installation, check `ExecStart` with `systemctl cat showup-live.service`. The hosted upgrade uses `/opt/showup/node/bin/node` by default. Set `NODE` to the installed executable if it differs. For the fresh-install template below, use `export NODE=/opt/node/bin/node` when running the offline reconciliation steps.
+
 Use a privileged shell for installation. Provide these environment values privately on the server.
 
 - `BUNDLE` is the absolute path to the release archive. `FNN_BINARY` is the absolute path to the trusted executable. `MIGRATED` contains directories named seller, alice and bob.
@@ -59,7 +61,7 @@ curl --fail "$BACKEND_ORIGIN/api/health"
 3. Require all three node checks, a ready direct channel, sufficient reserve and no pause or active run. Run the following from the release directory with Node 24. It uses two runs, including one real 1 CKB settlement and one normal 1 CKB payment back. Inspect the two balances and payment hashes. Watch service RSS and restarts under traffic. The memory limits are initial budgets for a small host.
 
 ```sh
-SHOWUP_API_ORIGIN="$BACKEND_ORIGIN" /opt/node/bin/node tests/public-e2e.ts
+SHOWUP_API_ORIGIN="$BACKEND_ORIGIN" "${NODE:-/opt/node/bin/node}" tests/public-e2e.ts
 ```
 
 ## Pages and the public service
@@ -73,7 +75,7 @@ SHOWUP_API_ORIGIN=https://showup-fiber.duckdns.org npm run build:disk
 npm run scan:disk
 ```
 
-The output is `dist/showup.html`. The [deployed Pages build](../docs/release/SHIP3.md) uses this origin. Keep it exported when checking parity. For the backend bundle, unset `SHOWUP_API_ORIGIN` and build again. The server injects its origin into the default simulation at startup.
+The output is `dist/showup.html`. The deployed Pages build uses this origin. Keep it exported when checking parity. For the backend bundle, unset `SHOWUP_API_ORIGIN` and build again. The server injects its origin into the default simulation at startup.
 
 **Optional redirect.** Keep a valid certificate for the former name. In a separate TLS server block with `server_name old.example;`, use `return 308 https://primary.example$request_uri;`. Replace both placeholders. Configure the client to call the primary origin directly because API requests reject redirects.
 
@@ -81,7 +83,7 @@ The output is `dist/showup.html`. The [deployed Pages build](../docs/release/SHI
 
 These instructions cover **backend `cec1e10` and later** with the matching nginx template. Verify the installed `REVISION` before using this procedure. Pages can run independently of a backend upgrade.
 
-One direct run at a time. Each IPv4 /24 or IPv6 /64 shares three starts per rolling hour and six per rolling 24 hours. With the [daily cap update](../FIXES25.md#daily-live-run-cap), 200 starts or 20 settlement attempts across the site stop new runs until UTC midnight. Check the installed values in `/api/health`. Each action requires the run capability and permits one decision.
+One direct run at a time. Each IPv4 /24 or IPv6 /64 shares three starts per rolling hour and six per rolling 24 hours. After the backend upgrade, 200 starts or 20 settlement attempts across the site stop new runs until UTC midnight. Check the installed values in `/api/health`. Each action requires the run capability and permits one decision.
 
 | Independent app budget per fixed minute | Per client | Global |
 | --- | ---: | ---: |
@@ -104,9 +106,11 @@ Use one process per data directory. On first open, the service adds missing reco
 
 ```sh
 cd /opt/showup/app
+node=${NODE:-/opt/showup/node/bin/node}
+test -x "$node" || exit 1
 web_account=$(systemctl show showup-live.service --property=User --value)
 test -n "$web_account"
-runuser -u "$web_account" -- /opt/node/bin/node --input-type=module -e 'import {DatabaseSync} from "node:sqlite"; const db=new DatabaseSync("/var/lib/showup-live/live.sqlite",{readOnly:true}); console.table(db.prepare("SELECT phase,hash,returnHash,priorHash,cancelAt,cancelAttempts,sentAt,retireAt,seen,pause FROM runs WHERE done=0").all()); console.table(db.prepare("SELECT * FROM audit ORDER BY time DESC LIMIT 12").all())'
+runuser -u "$web_account" -- "$node" --input-type=module -e 'import {DatabaseSync} from "node:sqlite"; const db=new DatabaseSync("/var/lib/showup-live/live.sqlite",{readOnly:true}); console.table(db.prepare("SELECT phase,hash,returnHash,priorHash,cancelAt,cancelAttempts,sentAt,retireAt,seen,pause FROM runs WHERE done=0").all()); console.table(db.prepare("SELECT * FROM audit ORDER BY time DESC LIMIT 12").all())'
 ```
 
 2. For a terminal failure, stop only the web service. Keep the nodes running. Confirm the invoice and payment statuses privately by full hash. For a confirmed Failed return with an unpaid invoice, reconcile the exact shortfall on the same channel while the worker is stopped. For a missing session use the resolver first. If a payment may still complete, do not transfer anything. Restart observation and investigate.
@@ -115,7 +119,7 @@ runuser -u "$web_account" -- /opt/node/bin/node --input-type=module -e 'import {
 ```sh
 set -eu
 systemctl stop showup-live.service
-runuser -u "$web_account" -- env SHOWUP_DATA=/var/lib/showup-live /opt/node/bin/node live/resolve.ts "${DEPOSIT_HASH:?}"
+runuser -u "$web_account" -- env SHOWUP_DATA=/var/lib/showup-live "$node" live/resolve.ts "${DEPOSIT_HASH:?}"
 systemctl start showup-live.service
 curl --fail "$BACKEND_ORIGIN/api/health"
 ```
@@ -123,7 +127,7 @@ curl --fail "$BACKEND_ORIGIN/api/health"
 **One extra cancellation.** Only for a paused `settling` row with `cancelAttempts = 3`, use the following in place of the resolver line above, while the service is stopped. The same hold and balance checks apply. This spends a fourth and final claim even if the RPC fails. A repeat invocation cannot issue another cancel. If the outcome stays uncertain, keep observing and investigate the nodes. Never reset the counter.
 
 ```sh
-runuser -u "$web_account" -- env SHOWUP_DATA=/var/lib/showup-live /opt/node/bin/node live/resolve.ts "${DEPOSIT_HASH:?}" --recancel
+runuser -u "$web_account" -- env SHOWUP_DATA=/var/lib/showup-live "$node" live/resolve.ts "${DEPOSIT_HASH:?}" --recancel
 ```
 
 If the command prints `returnDue`, restart the worker as shown to verify and send the pending return. If a second unsent return has been retired, confirm both sessions are absent and invoices unpayable before manual reconciliation. A terminal result requires restored balances on the original idle channel and records `operator resolved returned` or `operator resolved cancelled` in the same transaction as the terminal state. On refusal the shell stops before restart. Review the reason and resume the service for observation when safe. Check health before allowing new runs.

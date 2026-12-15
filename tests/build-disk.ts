@@ -64,6 +64,7 @@ const payload = gzipSync(JSON.stringify({ js, css: asset(".css"), notices }), {
 const html = `<!doctype html>
 <html lang="en" data-simulated data-sandbox data-disk>
 <meta charset="utf-8">
+<meta name="format-detection" content="telephone=no">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; font-src data:; img-src data:; form-action 'none'; base-uri 'none'">
 <title>ShowUp · Simulated Fiber</title>

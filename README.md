@@ -38,7 +38,7 @@ Open http://localhost:4173. Set `PORT` if busy. [Fresh checkout results](docs/FR
 ## Hosted live testnet run
 On Pages, the **Live testnet run** button opens a panel connected to [the live service](https://showup-fiber.duckdns.org). Hold 1 test CKB from Alice. Check in for a refund or miss the event to settle after 15 seconds. The hub pays Alice back separately. After 120 seconds without a choice, the service starts cancelling the hold.
 
-One run at a time. Each IPv4 /24 or IPv6 /64 gets 3 starts per hour and 6 per rolling 24 hours. After upgrade, 200 starts or 20 settlement attempts stop runs until UTC midnight. Zero fee cap, 10 CKB reserve. Unconfirmed returns block new runs.
+One run at a time. Each IPv4 /24 or IPv6 /64 gets 3 starts per hour and 6 per rolling 24 hours. After the backend upgrade, 200 starts or 20 settlement attempts block new runs until UTC midnight. Zero fees, 10 CKB reserve. Pending returns block runs.
 
 ## Mocked / simulated
 

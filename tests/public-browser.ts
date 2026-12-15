@@ -30,7 +30,11 @@ const browser = await chromium.launch({ channel: "chrome" });
 try {
   for (const width of [390, 1280]) {
     const origin = width === 390 ? pageOrigin : backend;
-    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    const page = await browser.newPage({
+      viewport: { width, height: 844 },
+      deviceScaleFactor: width === 390 ? 3 : 1,
+      isMobile: width === 390,
+    });
     const unexpected: string[] = [];
     page.on("pageerror", () => unexpected.push("page error"));
     let apiCalls = 0;
@@ -95,6 +99,12 @@ try {
     await page.locator(".guide").waitFor();
     assert.equal(apiCalls, 0);
     assert.equal(
+      await page
+        .locator('meta[name="format-detection"]')
+        .getAttribute("content"),
+      "telephone=no",
+    );
+    assert.equal(
       await page.locator("#live-entry button").innerText(),
       "Live testnet run",
     );
@@ -151,6 +161,10 @@ try {
     );
     const hashes = await dialog.locator("code").allTextContents();
     assert.equal(hashes[0], deposit);
+    await page.addStyleTag({
+      content:
+        "a[x-apple-data-detectors] { color: blue; text-decoration: underline; }",
+    });
     for (const [i, hash] of hashes.entries()) {
       assert.match(hash, /^0x[0-9a-f]{64}$/);
       const proof = await dialog
@@ -186,6 +200,24 @@ try {
         spaced: true,
         wrapped: true,
       });
+      // Emulate a detector wrapping part of a hash in a link.
+      const detector = await dialog
+        .locator(".live-proof code")
+        .nth(i)
+        .evaluate((el) => {
+          const link = document.createElement("a");
+          link.href = "#";
+          link.setAttribute("x-apple-data-detectors", "true");
+          const text = el.textContent!;
+          link.textContent = text.slice(2, 12);
+          el.replaceChildren(text.slice(0, 2), link, text.slice(12));
+          const style = getComputedStyle(link);
+          return [
+            style.color === getComputedStyle(el).color,
+            style.textDecorationLine,
+          ];
+        });
+      assert.deepEqual(detector, [true, "none"]);
       await dialog.locator(".live-proof button").nth(i).click();
       assert.equal(
         await page.locator("body").getAttribute("data-copied"),

@@ -1,12 +1,14 @@
 # Round 25 · Live panel and replay styling
 
-**Pages candidate pending deployment.** [Manifest](docs/release/current.json) · 951,646 bytes · SHA-256 `bd292e55d3fab6f35db022483a363765d9e5de00cb94855d36d9c5878a79e7da`. The [release notes](docs/release/SHIP3.md) retain the previous production digest.
+**Pages candidate pending deployment.** [Manifest](docs/release/current.json) · 951,800 bytes · SHA-256 `db7163b2adf3663279a9cd2c2ba169591464926aabf60c822725b6f3b1ce9c79`. The [release notes](docs/release/SHIP3.md) retain the previous production digest.
 
 ## What changed
 
 - **Action hierarchy.** Both the inactive replay link and the live button used the same lime fill. The live variant now gives the inactive replay link a neutral surface, dark text and an inset outline. The live button keeps its lime fill. Keyboard focus stays visible on both controls. Labels, navigation, selected state and the offline simulation are unchanged.
 - **Payment hashes.** The reported horizontal line could not be reproduced in Chrome. Both widths showed two lines of text with a clear gap, no text decoration, border or generated content. The original code block was transparent inside an opaque modal. With the liquidity bar aligned behind the first line, hiding the bar produced byte-identical hash screenshots at 390 × 844, 390 × 720, 1280 × 800 and 1280 × 720. The cause remains unconfirmed.
-- **Preventive change.** Deposit and return hashes now have an isolated stacking context, opaque white background, padding, 1.65 line height and explicit decoration reset. Existing wrap-anywhere and selection behavior remain intact. The visual changes are confined to [live/style.css](live/style.css). The separate backend cap update is described below.
+- **Preventive change.** Deposit and return hashes now have an isolated stacking context, opaque white background, padding, 1.65 line height and explicit decoration reset. Existing wrap-anywhere and selection behavior remain intact. The panel rules are in [live/style.css](live/style.css). The separate backend cap update is described below.
+
+The [disk and Pages template](tests/build-disk.ts) now requests `telephone=no`. Hash links marked by Apple data detectors inherit the surrounding color and have no text decoration. The Chrome test injects a detector-style link to check both rules and copying at 390 px (DPR 3) and 1280 px. Playwright WebKit was unavailable, so there is no WebKit screenshot or confirmation on iOS. The original screenshots below document the first styling pass.
 
 ## Browser evidence
 
@@ -27,7 +29,7 @@ Playwright ran Chrome against the saved production build and the staged candidat
 
 ## Daily live-run cap
 
-The only backend change is `limits.perDay` in [live/run.ts](live/run.ts). The worker counts 200 starts per UTC day across the site. The panel reads `limits.perDay` from `/api/health` and displays the installed value. This takes effect on backend upgrade. The Pages artifact above is unchanged.
+The only backend change is `limits.perDay` in [live/run.ts](live/run.ts). The worker counts 200 starts per UTC day across the site. The panel reads `limits.perDay` from `/api/health` and displays the installed value. This takes effect on backend upgrade. Changing this quota requires no Pages rebuild.
 
 [Quota tests](tests/public.test.ts) complete 200 simulated check-ins, restart the worker and require HTTP status 429 on admission 201 with no additional payment. They verify the API limits and the separate 20-settlement stop. Network limits remain three starts per rolling hour and six per rolling 24 hours for each IPv4 /24 or IPv6 /64. API reads remain 900 per address and 6,000 globally per fixed minute. The isolated Chrome test checks the panel’s daily count. [Status](STATUS.md) and the [deployment guide](deploy/README.md) describe the upgrade.
 
@@ -42,10 +44,14 @@ These are code-based testnet bounds for a funded, ready direct channel. No live 
 
 ### Existing VPS upgrade
 
+The archive is named `showup-live-<short public revision>.tar.gz`. Read its SHA-256 from the matching sidecar. The default Node binary is `/opt/showup/node/bin/node`. Compare it with `ExecStart` in `systemctl cat showup-live.service` and set `NODE` if necessary. The fresh-install template uses a different path.
+
 Use the new archive and its matching `.sha256` sidecar in the same directory. Set `bundle` to the supplied archive filename and `BACKEND_ORIGIN` to the existing HTTPS origin. Run the following as the installation administrator after checking that no run is active. Preserve the entire state directory, environment, accounts, units, TLS and nginx configuration. No schema change, dependency install, node restart or nginx reload is required.
 
 ```sh
 set -eu
+node=${NODE:-/opt/showup/node/bin/node}
+test -x "$node"
 : "${bundle:?Set bundle to the supplied archive filename}"
 : "${BACKEND_ORIGIN:?}"
 sha256sum -c "$bundle.sha256"
@@ -60,7 +66,7 @@ chmod 755 "$next"
 test "$bundle" = "showup-live-$(cut -c1-7 "$next/REVISION").tar.gz"
 test -s "$next/dist/showup.html"
 grep -q 'perDay: 200,' "$next/live/run.ts"
-curl -fsS "$BACKEND_ORIGIN/api/health" | /opt/node/bin/node -e 'const h=JSON.parse(require("node:fs").readFileSync(0,"utf8")); if(h.active!==false) process.exit(1)'
+curl -fsS "$BACKEND_ORIGIN/api/health" | "$node" -e 'const h=JSON.parse(require("node:fs").readFileSync(0,"utf8")); if(h.active!==false) process.exit(1)'
 umask 077
 backup=$(mktemp -d "$base/backup.XXXXXXXX")
 echo "Rollback directory $backup"
@@ -74,7 +80,7 @@ if ! mv "$next" "$base/app"; then
 fi
 systemctl start showup-live.service
 systemctl is-active showup-live.service
-curl -fsS --retry 5 --retry-connrefused --retry-delay 2 "$BACKEND_ORIGIN/api/health" | /opt/node/bin/node -e 'const h=JSON.parse(require("node:fs").readFileSync(0,"utf8")); console.log(h); const l=h.limits; if(l.perDay!==200 || l.perHour!==3 || l.perClientDay!==6 || l.settledPerDay!==20) process.exit(1)'
+curl -fsS --retry 5 --retry-connrefused --retry-delay 2 "$BACKEND_ORIGIN/api/health" | "$node" -e 'const h=JSON.parse(require("node:fs").readFileSync(0,"utf8")); console.log(h); const l=h.limits; if(l.perDay!==200 || l.perHour!==3 || l.perClientDay!==6 || l.settledPerDay!==20) process.exit(1)'
 ```
 
 Check node readiness, balances, retained usage and pause reason. For rollback, stop `showup-live.service`, move the new app to `$backup/rejected`, move `$backup/app` back to `$base/app` and restart only that service. Keep the latest live state. The previous cap may block starts until midnight UTC if usage already exceeds it.
