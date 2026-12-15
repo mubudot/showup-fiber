@@ -105,29 +105,48 @@ Use one process per data directory. On first open, the service adds missing reco
 1. Restore connectivity and allow automatic confirmation first. Inspect the active deposit, return and recent audit entries locally. Never delete state, edit rows or repeat a payment with an uncertain outcome.
 
 ```sh
+set -eu
 cd /opt/showup/app
 node=${NODE:-/opt/showup/node/bin/node}
-test -x "$node" || exit 1
+test -x "$node"
 web_account=$(systemctl show showup-live.service --property=User --value)
 test -n "$web_account"
 runuser -u "$web_account" -- "$node" --input-type=module -e 'import {DatabaseSync} from "node:sqlite"; const db=new DatabaseSync("/var/lib/showup-live/live.sqlite",{readOnly:true}); console.table(db.prepare("SELECT phase,hash,returnHash,priorHash,cancelAt,cancelAttempts,sentAt,retireAt,seen,pause FROM runs WHERE done=0").all()); console.table(db.prepare("SELECT * FROM audit ORDER BY time DESC LIMIT 12").all())'
 ```
 
-2. For a terminal failure, stop only the web service. Keep the nodes running. Confirm the invoice and payment statuses privately by full hash. For a confirmed Failed return with an unpaid invoice, reconcile the exact shortfall on the same channel while the worker is stopped. For a missing session use the resolver first. If a payment may still complete, do not transfer anything. Restart observation and investigate.
-3. Set `DEPOSIT_HASH` to the full original deposit payment hash from the paused row. Run the resolver as the same service account, in the same shell. It requires the web service to be inactive. It may claim and cancel an overdue hold or retire an unpaid return invoice under the same guards as the worker. It never settles or sends payments. A refusal may leave a durable claim or observation. Never clear it manually.
+2. For a terminal failure, keep the nodes running. The recovery commands below stop only the web service. Confirm the invoice and payment statuses privately by full hash. For a confirmed Failed return with an unpaid invoice, reconcile the exact shortfall on the same channel while the worker is stopped. For a missing session use the resolver first. If a payment may still complete, do not transfer anything. Restart observation and investigate.
+3. Set `DEPOSIT_HASH` to the full original deposit payment hash from the paused row. Set `BACKEND_ORIGIN` to the installed HTTPS origin. Each block looks up the service account before stopping the service. The resolver requires the web service to be inactive. It may claim and cancel an overdue hold or retire an unpaid return invoice under the same guards as the worker. It never settles or sends payments. A refusal may leave a durable claim or observation. Never clear it manually.
 
 ```sh
 set -eu
+cd /opt/showup/app
+node=${NODE:-/opt/showup/node/bin/node}
+test -x "$node"
+web_account=$(systemctl show showup-live.service --property=User --value)
+test -n "$web_account"
+: "${DEPOSIT_HASH:?}" "${BACKEND_ORIGIN:?}"
+test -r live/resolve.ts
 systemctl stop showup-live.service
 runuser -u "$web_account" -- env SHOWUP_DATA=/var/lib/showup-live "$node" live/resolve.ts "${DEPOSIT_HASH:?}"
 systemctl start showup-live.service
 curl --fail "$BACKEND_ORIGIN/api/health"
 ```
 
-**One extra cancellation.** Only for a paused `settling` row with `cancelAttempts = 3`, use the following in place of the resolver line above, while the service is stopped. The same hold and balance checks apply. This spends a fourth and final claim even if the RPC fails. A repeat invocation cannot issue another cancel. If the outcome stays uncertain, keep observing and investigate the nodes. Never reset the counter.
+**One extra cancellation.** Only for a paused `settling` row with `cancelAttempts = 3`, use this block instead of the standard recovery block above. The same hold and balance checks apply. This spends a fourth and final claim even if the RPC fails. A repeat invocation cannot issue another cancel. If the outcome stays uncertain, keep observing and investigate the nodes. Never reset the counter.
 
 ```sh
+set -eu
+cd /opt/showup/app
+node=${NODE:-/opt/showup/node/bin/node}
+test -x "$node"
+web_account=$(systemctl show showup-live.service --property=User --value)
+test -n "$web_account"
+: "${DEPOSIT_HASH:?}" "${BACKEND_ORIGIN:?}"
+test -r live/resolve.ts
+systemctl stop showup-live.service
 runuser -u "$web_account" -- env SHOWUP_DATA=/var/lib/showup-live "$node" live/resolve.ts "${DEPOSIT_HASH:?}" --recancel
+systemctl start showup-live.service
+curl --fail "$BACKEND_ORIGIN/api/health"
 ```
 
 If the command prints `returnDue`, restart the worker as shown to verify and send the pending return. If a second unsent return has been retired, confirm both sessions are absent and invoices unpayable before manual reconciliation. A terminal result requires restored balances on the original idle channel and records `operator resolved returned` or `operator resolved cancelled` in the same transaction as the terminal state. On refusal the shell stops before restart. Review the reason and resume the service for observation when safe. Check health before allowing new runs.

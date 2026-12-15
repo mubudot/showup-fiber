@@ -680,7 +680,7 @@ test("offline resolution requires a paused matching deposit and verified manual 
       );
       return x.rpc(n, method, args);
     },
-    Date.now,
+    x.now,
     true,
   );
   try {
@@ -724,7 +724,7 @@ test("offline review leaves open holds alone and cannot clear an ambiguous settl
   const x = setup(t),
     key = await x.hold();
   const hash = x.runs.read(key).paymentHash;
-  const op = new PublicRuns(x.dir, x.rpc, Date.now, true);
+  const op = x.operator();
   try {
     await assert.rejects(op.resolve(hash), /No paused/);
     assert.equal(x.runs.read(key).phase, "held");
@@ -751,7 +751,7 @@ test("operator resolution records cancellation only after the held payment has f
   await x.tick();
   await x.runs.close();
   x.f.offline = false;
-  const op = new PublicRuns(x.dir, x.rpc, Date.now, true);
+  const op = x.operator();
   try {
     await assert.rejects(op.resolve(hash), /outcome unresolved/);
     await x.rpc("hub", "cancel_invoice", { payment_hash: hash });

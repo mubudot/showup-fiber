@@ -8,12 +8,13 @@ import { app } from "../server.ts";
 import { Engine, hour } from "../engine.ts";
 import { ckb, MissingInvoice, type Rpc } from "../fiber.ts";
 
+const fixed = Date.UTC(2026, 11, 15, 10);
 const input = {
   title: "Lab",
   venue: "Room",
   fund: "Events",
-  start: Date.now() + hour,
-  end: Date.now() + 2 * hour,
+  start: fixed + hour,
+  end: fixed + 2 * hour,
   capacity: 10,
   deposit: 5,
 };
@@ -36,7 +37,7 @@ function fixture(t: TestContext) {
       invoice_address: "invoice",
     };
   };
-  const open = () => new Engine(dir, rpc);
+  const open = () => new Engine(dir, rpc, () => fixed);
   const e = open();
   t.after(() => rmSync(dir, { recursive: true }));
   return { open, e, sends: () => sends };
@@ -78,8 +79,7 @@ for (const hosted of [false, true])
   test("HTTP origin, auth and abuse controls, hosted=" + hosted, async (t) => {
     const { e } = fixture(t);
     // Keep the multi-tab burst in a single rate-limit window.
-    const fixed = Date.now();
-    t.mock.method(Date, "now", () => fixed);
+    t.mock.method(Date, "now", e.now);
     const server = app(e, hosted ? origin : "").listen(0, "localhost");
     await once(server, "listening");
     t.after(async () => {

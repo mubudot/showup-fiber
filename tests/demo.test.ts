@@ -6,12 +6,13 @@ import { simulator } from "./simulator.ts";
 import { preflight, walkthrough } from "./walkthrough.ts";
 
 test("local demo checks both routes, refunds Alice, settles Bob and updates the panel", async () => {
-  const rpc = simulator(0);
-  const lines: string[] = [];
   let time = Date.now();
+  const now = () => time;
+  const rpc = simulator(0, now);
+  const lines: string[] = [];
   await walkthrough(rpc, {
     demo: true,
-    now: () => time,
+    now,
     wait: async (ms) => {
       time += ms;
     },

@@ -23,6 +23,9 @@ Playwright ran Chrome against the saved production build and the staged candidat
 
 ## Checks and release files
 
+- **Clock regression.** The original offline review test began failing when the machine clock passed the simulated settlement deadline. The operator and worker now share the fixture clock. Simulated TLC expiries, the demo walkthrough and HTTP quota tests also use their corresponding test clocks. Both repositories passed two consecutive full runs of 159/159 tests with no skips.
+- **Recovery commands.** Each [offline recovery block](deploy/README.md#offline-reconciliation) checks the Node executable, service account, working directory, resolver and required inputs before stopping the service. Use one block per recovery.
+
 - [Browser tests](tests/public-browser.ts) passed at both widths with isolated RPCs. They now check button fills and focus rings, opaque hash backgrounds, stacking, line spacing and non-overlapping wrapped text. The existing copy checks still pass.
 - [Documentation tests](tests/docs.test.ts) check the pending notice in [README](README.md), [video notes](docs/DEMO_VIDEO.md) and the Pages release notes. The submission retains its production verifier link and is checked independently. The initial notice exceeded the README size limit. Shortening it restored the existing limit check.
 - TypeScript and both builds passed. Full suite 159/159, docs 13/13 and privacy 3/3. Both disk variants and all eight screenshots passed the privacy scan. Manifest refresh and release staging produced only `dist/pages/index.html` in the Pages directory. No deployment was performed.

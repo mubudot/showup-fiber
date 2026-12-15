@@ -970,7 +970,7 @@ test("a missed event restores both simulated balances including the routed fee",
   const { simulator } = await import("./simulator.ts");
   const { panel } = await import("../fiber.ts");
   const { engine: e, input, advance } = setup(t);
-  e.rpc = simulator(0);
+  e.rpc = simulator(0, e.now);
   const { id, owner } = e.create({ ...input, capacity: 3, quorum: 3 });
   for (const wallet of ["alice", "bob"]) {
     const { ticket } = e.register(id, wallet);
@@ -1060,7 +1060,7 @@ test("hub inbound shares a cached read and excludes pending, non-ready and UDT b
 test("only matched terminal payer sessions supply fee and shared channel observations", async (t) => {
   const { simulator } = await import("./simulator.ts");
   const { engine: e, id, owner, advance, restart, input } = setup(t);
-  const rpc = simulator(0);
+  const rpc = simulator(0, e.now);
   e.rpc = rpc;
   for (const wallet of ["alice", "bob"]) {
     const { ticket } = e.register(id, wallet);
@@ -1212,7 +1212,7 @@ test("durable public timelines distinguish hub and payer without private argumen
   );
   assert.deepEqual(e.ledger(id)[0].timeline, refund);
   const other = e.register(id, "secret alias").ticket;
-  e.rpc = (await import("./simulator.ts")).simulator(0);
+  e.rpc = (await import("./simulator.ts")).simulator(0, e.now);
   await e.confirm(other);
   await e.pay(other, "bob");
   await e.sweep();
@@ -1367,7 +1367,7 @@ test("local payout requires final forfeits, a native invoice and a successful ma
 
 test("signed checkpoints persist, reuse identical views and append late receipts", async (t) => {
   const { engine: e, id, owner, ticket, advance, restart } = setup(t);
-  const rpc = (await import("./simulator.ts")).simulator(0);
+  const rpc = (await import("./simulator.ts")).simulator(0, e.now);
   e.rpc = rpc;
   const first = e.signedLedger(id);
   assert.equal(first.payload.seq, 1);
@@ -1409,7 +1409,7 @@ test("signed checkpoints persist, reuse identical views and append late receipts
 
 test("one beneficiary receipt cannot cover two different events", async (t) => {
   const { engine: e, id, owner, ticket, advance, input } = setup(t);
-  e.rpc = (await import("./simulator.ts")).simulator(0);
+  e.rpc = (await import("./simulator.ts")).simulator(0, e.now);
   const second = e.create(input);
   for (const key of [ticket, e.register(second.id, "guest").ticket]) {
     await e.confirm(key);
