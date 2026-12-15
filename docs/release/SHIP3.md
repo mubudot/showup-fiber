@@ -2,7 +2,7 @@
 
 [Production](https://showup-fiber.pages.dev/) · [Live testnet backend](https://showup-fiber.duckdns.org) · [Verify a ledger](https://showup-fiber.pages.dev/#verify)
 
-**Pending deployment.** The hosted page predates the local UI update. The [staged candidate](current.json) adds an English / Simplified Chinese (`EN / 中文`) frontend toggle across the simulation, Live testnet run panel, verifier, replay and offline tour while keeping English as the default and preserving the Round 25 replay/hash styling. It is 1,000,002 bytes, SHA-256 `9316b0bcdfcd37b8e8c6aee5c474f18e2275842d95b1a33b0fca035541c50dcd`.
+**Pending deployment.** The hosted page predates the local UI update. The [staged candidate](current.json) adds an English / Simplified Chinese (`EN / 中文`) frontend toggle across the simulation, Live testnet run panel, verifier, replay and offline tour, builds the live panel’s per-network quota text dynamically from `/api/health`, keeps English as the default and preserves the Round 25 replay/hash styling. It is 1,002,026 bytes, SHA-256 `203a3e0f875fca01730d2a2a386d85a8d1afa2ed721157381a5e8f07d40f40f0`.
 
 The [backend update](../../FIXES25.md#daily-live-run-cap) raises the daily site limit to 200 starts. The separate stop at 20 settlement attempts per UTC day remains. The panel reads the installed limit from `/api/health`. Staging Pages alone does not change it.
 
