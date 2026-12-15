@@ -126,15 +126,18 @@ export function tracked(call: Rpc): Rpc {
     }
   };
 }
-export const rpc = /* @__PURE__ */ tracked(async (node, method, params) => {
-  try {
-    const info = await verified(node);
-    return method === "node_info" ? info : await call(node, method, params);
-  } catch (err) {
-    if (!(err instanceof MissingInvoice)) cache.delete(node);
-    throw err;
-  }
-});
+export const rpc: Rpc = /* @__PURE__ */ Object.assign(
+  /* @__PURE__ */ tracked(async (node, method, params) => {
+    try {
+      const info = await verified(node);
+      return method === "node_info" ? info : await call(node, method, params);
+    } catch (err) {
+      if (!(err instanceof MissingInvoice)) cache.delete(node);
+      throw err;
+    }
+  }),
+  { verifiedTestnet: true },
+);
 export type Channel = {
   channel_id: string;
   pubkey: string;
@@ -150,24 +153,27 @@ export type Channel = {
   remote_balance: string;
   funding_udt_type_script: unknown;
 };
-export async function panel(rpc: Rpc) {
+export async function panel(transport: Rpc) {
+  const live =
+    "verifiedTestnet" in transport && transport.verifiedTestnet === true;
   const nodes = await Promise.all(
     (Object.keys(ports) as NodeName[]).map(async (node) => {
       try {
-        const info = await rpc(node, "node_info");
-        const { channels } = await rpc(node, "list_channels", {});
+        const info = await transport(node, "node_info");
+        const { channels } = await transport(node, "list_channels", {});
         return {
           node,
           version: info.version as string,
           peers: Number(info.peers_count),
           channels: (channels as Channel[]).flatMap((c) => {
             const asset = assets.find((a) =>
-              matches(a, c.funding_udt_type_script),
+              matches(a, c.funding_udt_type_script, live),
             );
             if (
               !asset ||
               (asset === "tUSD" &&
-                !("simulated" in rpc && rpc.simulated === true))
+                !live &&
+                !("simulated" in transport && transport.simulated === true))
             )
               return [];
             const value = (n: bigint) =>

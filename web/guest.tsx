@@ -49,7 +49,11 @@ function Terms({ e, t }: { e: Event; t?: Ticket }) {
         <LockKeyhole />
         <p>
           {e.asset === "tUSD" && (
-            <b>Simulated tUSD only. No live UDT or fiat value. </b>
+            <b>
+              {network === "Simulated Fiber"
+                ? "Simulated tUSD only. No live UDT or fiat value. "
+                : "Testnet xUDT. No fiat value. "}
+            </b>
           )}
           If you miss check-in, the hub collects your deposit for{" "}
           <b>{e.fund}</b> at close. Payout is manual.
@@ -202,7 +206,7 @@ function Payment({
   const [checked, setChecked] = useState("");
   const simulated = network === "Simulated Fiber";
   const [route, selectRoute] = useState<"direct" | "routed">("direct");
-  const command = paymentCommand(invoice, t.delta, route);
+  const command = paymentCommand(invoice, t.delta, route, t.event.asset);
   const now = Date.now();
   function budget(wallet: "alice" | "bob") {
     const until = now + expiryLimit(t.delta, wallet);
@@ -246,7 +250,9 @@ function Payment({
       </div>
       <div className="tabs">
         {(t.event.asset === "tUSD"
-          ? ["Demo wallet"]
+          ? simulated
+            ? ["Demo wallet"]
+            : ["Demo wallet", "Fiber node"]
           : ["Demo wallet", "Fiber node", "Browser (experimental)"]
         ).map((name) => (
           <button
@@ -283,9 +289,11 @@ function Payment({
               <button disabled={busy} onClick={() => pay("alice")}>
                 Alice · direct
               </button>
-              <button disabled={busy} onClick={() => pay("bob")}>
-                Bob · via Bottle
-              </button>
+              {(simulated || t.event.asset === "CKB") && (
+                <button disabled={busy} onClick={() => pay("bob")}>
+                  Bob · via Bottle
+                </button>
+              )}
             </div>
           )}
         </>
@@ -294,7 +302,9 @@ function Payment({
           <small>
             {simulated
               ? "Preview only. This invoice works only with the simulated demo wallets."
-              : "Choose one command for your route. Both cap fees at 0.01 CKB. Other routers may require a longer expiry."}
+              : "Choose one command for your route. Both cap fees at 0.01 " +
+                t.event.asset +
+                ". Other routers may require a longer expiry."}
           </small>
           <QRCodeSVG
             className="qr"

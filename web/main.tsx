@@ -142,12 +142,16 @@ function Create() {
             <legend>
               <span>02</span> Seat & deposit
             </legend>
-            {network === "Simulated Fiber" && !hosted && (
+            {!hosted && (
               <label>
                 Deposit asset
                 <select {...props("asset")}>
                   <option value="CKB">CKB</option>
-                  <option value="tUSD">tUSD · simulated only</option>
+                  <option value="tUSD">
+                    {network === "Simulated Fiber"
+                      ? "tUSD · simulated only"
+                      : "tUSD · testnet xUDT"}
+                  </option>
                 </select>
               </label>
             )}
@@ -169,7 +173,9 @@ function Create() {
             </div>
             <small>
               {event.asset === "tUSD"
-                ? "Whole tUSD · six decimals · simulated only, no live UDT or fiat value"
+                ? network !== "Simulated Fiber"
+                  ? "Whole testnet tUSD · six decimals · no fiat value"
+                  : "Whole tUSD · six decimals · simulated only, no live UDT or fiat value"
                 : Number.isSafeInteger(event.deposit) && event.deposit > 0
                   ? "Whole test CKB · no fiat value"
                   : "Enter a whole CKB amount"}

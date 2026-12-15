@@ -18,7 +18,7 @@ export function Replay() {
       <div>
         <div className="eyebrow">
           <i />
-          Fiber testnet · 14 Dec 2026 · fnn 0.10.1
+          Fiber testnet · {recordings[run].date ?? "14 Dec 2026"} · fnn 0.10.1
         </div>
         <h1>Testnet replay</h1>
         <p>Read-only archive · 4 seconds per step · No payments</p>
@@ -72,7 +72,7 @@ function Player({ run }: { run: (typeof recordings)[number] }) {
           <div className="balance">
             <div className="mono">
               {step.wallet} {step.wallet === "Hub" ? "local" : "spendable"} ·
-              test CKB
+              test {run.asset ?? "CKB"}
             </div>
             <div>
               <span>{step.before}</span>

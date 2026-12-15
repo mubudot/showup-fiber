@@ -11,12 +11,14 @@ export function paymentCommand(
   invoice: string,
   delta: number | null,
   route: "direct" | "routed" = "direct",
+  asset: "CKB" | "tUSD" = "CKB",
 ) {
   return (
     "fnn-cli payment send_payment --invoice " +
     invoice +
     " --tlc-expiry-limit " +
     expiryLimit(delta, route === "direct" ? "alice" : "bob") +
-    " --max-fee-amount 1000000"
+    " --max-fee-amount " +
+    (asset === "tUSD" ? 10000 : 1000000)
   );
 }

@@ -1,5 +1,5 @@
 import type { Engine, Payout } from "./engine.ts";
-import { tusdScript } from "./assets.ts";
+import { script } from "./assets.ts";
 type Row = ReturnType<Engine["ledger"]>[number];
 export function checkpoints(
   publicKey: string,
@@ -19,6 +19,7 @@ export function checkpoints(
         generated_at: number;
         closed: number | null;
         asset?: "tUSD";
+        liveUdt?: boolean;
         deposit: number;
         fund: string;
         simulated: boolean;
@@ -31,7 +32,7 @@ export function checkpoints(
               version: 4 as const,
               asset: "tUSD" as const,
               decimals: 6 as const,
-              udt_script: tusdScript,
+              udt_script: script("tUSD", meta.liveUdt)!,
             }
           : { version: 3 as const }),
         event,

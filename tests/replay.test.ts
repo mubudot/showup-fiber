@@ -6,7 +6,7 @@ import { recordings } from "../web/recordings.ts";
 for (const run of recordings)
   test("archived replay matches " + run.source, () => {
     const report = readFileSync(run.source, "utf8").split(
-      "## Reproducible simulation",
+      run.asset === "tUSD" ? "## Network setup" : "## Reproducible simulation",
     )[0];
     const hashes = report.match(/0x[a-f0-9]{64}/g)!;
     assert.deepEqual(new Set(run.steps.map((s) => s.hash)), new Set(hashes));
@@ -16,7 +16,7 @@ for (const run of recordings)
       .slice(2);
     for (const [i, step] of run.steps.entries()) {
       assert.ok(report.includes(step.observed.split(" ")[0]));
-      if (run.source === "docs/STORY.md") {
+      if (run.source === "docs/STORY.md" || run.asset === "tUSD") {
         const column = step.wallet === "Hub" ? 1 : 0;
         const balances = table.map((row) =>
           Number(row.match(/(\d+) \/ (\d+)/)![column + 1]),

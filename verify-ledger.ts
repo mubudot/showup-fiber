@@ -85,12 +85,11 @@ export async function verifyLedger(
       payload.version === 4 &&
       (payload.asset !== "tUSD" ||
         payload.decimals !== 6 ||
-        !matches("tUSD", payload.udt_script) ||
-        simulated !== true)
+        !matches("tUSD", payload.udt_script, simulated === false))
     )
       throw new LedgerError(
         "Metadata",
-        "Invalid simulated tUSD asset or decimals.",
+        "Invalid live or simulated tUSD asset or decimals.",
       );
     if (
       !Number.isSafeInteger(seq) ||

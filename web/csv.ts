@@ -27,6 +27,7 @@ export function releaseReason(
 export function rosterCsv(
   guests: ReturnType<Engine["roster"]>["guests"],
   event?: Pick<ReturnType<Engine["event"]>, "asset" | "deposit">,
+  simulated = true,
 ) {
   return (
     [
@@ -50,7 +51,11 @@ export function rosterCsv(
         releaseReason(g),
         ...(event
           ? [
-              event.asset === "tUSD" ? "tUSD (simulated)" : "CKB",
+              event.asset === "tUSD"
+                ? simulated
+                  ? "tUSD (simulated)"
+                  : "tUSD (testnet)"
+                : "CKB",
               String(event.deposit),
               String(units(event.deposit, event.asset)),
             ]

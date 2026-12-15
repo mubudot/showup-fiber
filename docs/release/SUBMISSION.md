@@ -104,11 +104,11 @@ The A4 report shows attendance, attendee refunds, forfeits and payout. The signa
 
 **Short**
 
-Live payments use testnet CKB. The operator controls preimages and pays the fund manually. Staff can refuse check-in. Queued scans must arrive before close. UDT deposits are simulated. We have no measured no-show reduction.
+Live payments use testnet CKB and direct tUSD. The operator controls preimages and pays the fund manually. Staff can refuse check-in. Queued scans must arrive before close. Hosted payments are simulated. We have no measured no-show reduction.
 
 **Long**
 
-- **Funds** · Testnet CKB only. Holds tie up liquidity. Guests risk the deposit plus routing fees. UDT deposits are simulated only. No live Fiber UDT integration or UDT tests on fnn 0.10.1.
+- **Funds** · Testnet only. Holds tie up liquidity. Guests risk the deposit plus routing fees. [Direct tUSD](../UDT_E2E.md) ran on fnn 0.10.1. It has no fiat value. Routed tUSD and tUSD fund payouts remain untested.
 - **Trust** · The operator controls preimages. Staff can refuse scans. Keep queued scans in the same tab and reconnect before close. Signatures cannot prove attendance, payout or beneficiary identity. [Trust model](../../THREAT_MODEL.md)
 - **Field testing** · Physical scanning, the custom browser wallet and offline-hub recovery remain untested. We have no measured reduction in no-shows.
 
@@ -122,7 +122,7 @@ Compare workshops with and without deposits. Track drop-off, attendance and staf
 
 Run the [two-meetup pilot](../PITCH.md). Include guests who drop out before locking a deposit. Compare attendance, withdrawals, refilled seats, payment failures and staff time.
 
-Test wallet fees and expiry displays, door scanning and recovery during outages. Future work includes guest-held check-in receipts, independent payout evidence and live Fiber UDT channels.
+Test wallet fees and expiry displays, door scanning and recovery during outages. Future work includes guest-held check-in receipts, independent payout evidence and routed testnet xUDT payments.
 
 ## Team
 

@@ -213,7 +213,7 @@ test("missing a tUSD minimum restores both balances and never creates a payout",
   await verifyLedger(e.signedLedger(id));
 });
 
-test("only the local simulator accepts a fixed tUSD asset", (t) => {
+test("unmarked transports and hosted mode reject the simulated tUSD asset", (t) => {
   const { engine: e, terms } = fixture(t);
   for (const bad of [
     { asset: "USD" },

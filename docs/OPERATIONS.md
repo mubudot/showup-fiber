@@ -25,7 +25,7 @@ Open the printed organiser, door, RSVP, ticket and node links. Watch Alice check
 
 ### Try a simulated stable deposit
 
-Open the [hosted simulation](https://showup-fiber.pages.dev/), use the full disk build or run `npm run demo:sandbox`. The lite tour covers CKB only. **tUSD** represents a six-decimal asset in the simulator. It has no fiat value, live Fiber UDT channel or external payment option.
+Open the [hosted simulation](https://showup-fiber.pages.dev/), use the full disk build or run `npm run demo:sandbox`. The lite tour covers CKB only. **tUSD** represents a six-decimal asset in the simulator. This simulation uses no live channel or external payment option. For direct testnet tUSD see the [xUDT run](UDT_E2E.md). Neither asset has fiat value.
 
 1. Choose **tUSD demo**. Alice and Bob each have 5 tUSD locked. To add a seat, use **tUSD RSVP**, register an alias, request the invoice and choose **Alice · direct**. The alias shares Alice’s demo wallet.
 2. Under **tUSD Door**, check Alice and any added guest in. Each gets 5 tUSD back. Leave Bob unscanned. Return to **tUSD demo**, advance and close. Bob forfeits 5 tUSD and pays a separate 0.001 tUSD routing fee.
@@ -129,7 +129,7 @@ Open http://localhost:4173. Save the private dashboard link. Share the RSVP link
 | Path | What it does |
 | --- | --- |
 | Demo wallet | Shared custodial test CKB with a 0.01 CKB fee limit per send. Alice pays directly and Bob routes through Bottle. A failed attempt can be retried once the payer reports Failed or no session and the hub still shows Open. |
-| Fiber node | Copy the invoice, scan it with a compatible wallet or run the ticket's fnn-cli command on your funded node. Use the correct RPC URL. Choose the direct or single-router budget below. |
+| Fiber node | Copy the invoice, scan it with a compatible wallet or run the ticket's fnn-cli command on your funded node. Use the correct RPC URL. Choose the direct or single-router budget below. For live tUSD the UI offers Alice or a Fiber node and caps fees at 10,000 base units. Only the direct channel was tested. |
 | Browser (experimental) | Requires a custom injected `window.fiber.sendPayment` adapter. No wallet is bundled. |
 | Public ledger | `GET /api/events/{id}/ledger` lists hashes in hash order, status and a check-in flag. Public timelines expose approximate activity times without aliases. Search by hash to expand a timeline. |
 
@@ -154,7 +154,7 @@ These are upper bounds for direct and Bottle-like routes. They do not select a p
 
 The [live event report](STORY.md) traces one payment back to a controlled node acting as beneficiary.
 
-After closing, wait for every invoice to resolve. The local dashboard offers **Record payout** for a positive forfeited total. In the sandbox this creates a synthetic receipt only. On testnet ask the fund for a signed fixed-amount SHA-256 CKB invoice covering the total or more. Pay it separately from the hub. Confirm receipt independently, then paste the original paid invoice and confirm publication. ShowUp reads the invoice and successful hub session and never sends this payment. The payout hash, preimage, amount and fee become public. The amount comes from the invoice because the observed session has no amount field. See [trust limits](../THREAT_MODEL.md).
+After closing, wait for every invoice to resolve. The local dashboard offers **Record payout** for a positive forfeited total. In the sandbox this creates a synthetic receipt only. On testnet ask the fund for a signed fixed-amount SHA-256 invoice in the event asset covering the total or more. Pay it separately from the hub. Confirm receipt independently, then paste the original paid invoice and confirm publication. ShowUp reads the invoice and successful hub session and never sends this payment. The payout hash, preimage, amount and fee become public. The amount comes from the invoice because the observed session has no amount field. See [trust limits](../THREAT_MODEL.md).
 
 ## Check a receipt
 
@@ -208,7 +208,7 @@ An output must contain exactly `0x` followed by the 64 hex digits of the verifie
 
 ## Verify files in the full app
 
-Open [Verify a ledger](https://showup-fiber.pages.dev/#verify) or choose it in the full disk build. Supply a trusted public key before selecting one or more v3 CKB or simulated v4 tUSD snapshots of the same event. Both versions display a checkpoint commitment. The v4 hash belongs to the simulation. The archived CKB anchors are v3, and the CLI requires v3 for `--anchor`, `--anchor-record`, `--ckb-tx` and `--ckb-tx-file`. Files stay in the browser. The verifier orders them by sequence, checks consecutive links and compares the last commitment with the bundled public mock record. A dash means a check was skipped. A single file gives no history comparison. Try **Load public mock example**, then **Try changing the deposit +1**. The explorer link is optional and leaves the app.
+Open [Verify a ledger](https://showup-fiber.pages.dev/#verify) or choose it in the full disk build. Supply a trusted public key before selecting one or more v3 CKB or simulated v4 tUSD snapshots of the same event. Both versions display a checkpoint commitment. For testnet v4 tUSD use the current local build or CLI. The hosted verifier accepts only the simulated v4 script. The archived CKB anchors are v3, and the CLI requires v3 for `--anchor`, `--anchor-record`, `--ckb-tx` and `--ckb-tx-file`. Files stay in the browser. The verifier orders them by sequence, checks consecutive links and compares the last commitment with the bundled public mock record. A dash means a check was skipped. A single file gives no history comparison. Try **Load public mock example**, then **Try changing the deposit +1**. The explorer link is optional and leaves the app.
 
 ## Check any v3 commitment online
 

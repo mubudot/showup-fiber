@@ -13,7 +13,7 @@ const patterns = {
   credential:
     /PRIVATE\s+KEY-----|\b(?:gh[pousr]_|github_pat_|sk-|AKIA|xox[baprs]-)[\w-]{12,}|(?:password|api[_-]?key|secret|private[_-]?key)["']?\s*[:=]\s*["'][\w+/=-]{12,}|Bearer [\w.-]{16,}/i,
   transport:
-    /FIBER_\w+_URL|https?:\/\/localhost|(?:fib[tdm]|ck[bt])1[a-z0-9]{40,}|#(?:manage|door|ticket)\/[\w-]{16,}/i,
+    /FIBER_\w+_URL|https?:\/\/localhost|(?:fib[tdm][0-9]*|ck[bt])1[a-z0-9]{40,}|#(?:manage|door|ticket)\/[\w-]{16,}/i,
 };
 // Only public payment hashes from the dated reports may enter the player.
 const payments = new Set(
@@ -27,8 +27,14 @@ const payments = new Set(
   ),
 );
 assert.equal(payments.size, 7);
+const xudtCodeHash =
+  "25c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb";
 const published = new Set([
   ...payments,
+  // Public xUDT code hash and two ShowUp payment hashes in docs/UDT_E2E.md.
+  xudtCodeHash,
+  "ab47f5f5c209453e7ea4e67ff1696c0ca4e5ffe1d7cec9ee5b6df6dc64c5506d",
+  "b57103980b6b7b39930cc032bc62451891cc7c3ea84ce2ffa43b66477358ae9f",
   archive.tx.slice(2),
   archive.mock.tx.slice(2),
   archive.mock.commitment.slice(2),
@@ -65,7 +71,11 @@ export function inspect(label: string, text: string) {
     )
       throw Error(label + " contains possible address");
   for (const [value] of text.matchAll(/(?<![\da-f])[\da-f]{64}(?![\da-f])/gi))
-    if (!curve.has(value) && !(label === "js" && published.has(value)))
+    if (
+      !curve.has(value) &&
+      !(label === "tour" && value === xudtCodeHash) &&
+      !(label === "js" && published.has(value))
+    )
       throw Error(label + " contains unreviewed 32-byte value");
 }
 

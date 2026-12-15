@@ -1,0 +1,122 @@
+{
+  "channel": {
+    "funding_udt_type_script": {
+      "code_hash": "0x25c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb",
+      "hash_type": "type",
+      "args": "0x5cd22409f3aaca969eec8ddcc5c6e4f4e21d5d253c878bb6aef677241467eec000000000"
+    },
+    "local_balance": "0x2625a00",
+    "remote_balance": "0x989680",
+    "offered_tlc_balance": "0x0",
+    "received_tlc_balance": "0x0",
+    "state": {
+      "state_name": "ChannelReady"
+    }
+  },
+  "observations": [
+    {
+      "status": "Cancelled",
+      "invoice": {
+        "currency": "Fibt",
+        "amount": "0x4c4b40",
+        "data": {
+          "payment_hash": "0xab47f5f5c209453e7ea4e67ff1696c0ca4e5ffe1d7cec9ee5b6df6dc64c5506d",
+          "attrs": [
+            {
+              "expiry_time": "0x2580"
+            },
+            {
+              "final_htlc_minimum_expiry_delta": "0x927c00"
+            },
+            {
+              "udt_script": "0x5900000010000000300000003100000025c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb01240000005cd22409f3aaca969eec8ddcc5c6e4f4e21d5d253c878bb6aef677241467eec000000000"
+            },
+            {
+              "hash_algorithm": "sha256"
+            }
+          ]
+        }
+      },
+      "payment": {
+        "payment_hash": "0xab47f5f5c209453e7ea4e67ff1696c0ca4e5ffe1d7cec9ee5b6df6dc64c5506d",
+        "status": "Failed",
+        "fee": "0x0"
+      },
+      "balances": [
+        {
+          "at": "2026-12-15T02:31:25.085Z",
+          "alice": 45000000,
+          "hub": 5000000,
+          "offered": 0,
+          "incoming": 0
+        },
+        {
+          "at": "2026-12-15T02:31:25.345Z",
+          "alice": 40000000,
+          "hub": 5000000,
+          "offered": 5000000,
+          "incoming": 5000000
+        },
+        {
+          "at": "2026-12-15T02:31:25.573Z",
+          "alice": 45000000,
+          "hub": 5000000,
+          "offered": 0,
+          "incoming": 0
+        }
+      ]
+    },
+    {
+      "status": "Paid",
+      "invoice": {
+        "currency": "Fibt",
+        "amount": "0x4c4b40",
+        "data": {
+          "payment_hash": "0xb57103980b6b7b39930cc032bc62451891cc7c3ea84ce2ffa43b66477358ae9f",
+          "attrs": [
+            {
+              "expiry_time": "0x2580"
+            },
+            {
+              "final_htlc_minimum_expiry_delta": "0x927c00"
+            },
+            {
+              "udt_script": "0x5900000010000000300000003100000025c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb01240000005cd22409f3aaca969eec8ddcc5c6e4f4e21d5d253c878bb6aef677241467eec000000000"
+            },
+            {
+              "hash_algorithm": "sha256"
+            }
+          ]
+        }
+      },
+      "payment": {
+        "payment_hash": "0xb57103980b6b7b39930cc032bc62451891cc7c3ea84ce2ffa43b66477358ae9f",
+        "status": "Success",
+        "fee": "0x0"
+      },
+      "balances": [
+        {
+          "at": "2026-12-15T02:31:25.577Z",
+          "alice": 45000000,
+          "hub": 5000000,
+          "offered": 0,
+          "incoming": 0
+        },
+        {
+          "at": "2026-12-15T02:31:25.821Z",
+          "alice": 40000000,
+          "hub": 5000000,
+          "offered": 5000000,
+          "incoming": 5000000
+        },
+        {
+          "at": "2026-12-15T02:32:00.214Z",
+          "alice": 40000000,
+          "hub": 10000000,
+          "offered": 0,
+          "incoming": 0
+        }
+      ]
+    }
+  ]
+}

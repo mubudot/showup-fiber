@@ -6,6 +6,10 @@ The production parity check returned 940,571 bytes, SHA-256 `48c483ae7adb4adbbfc
 
 The [previous deployment](https://4f019cb5.showup-fiber.pages.dev/) remains available for rollback. Its 940,367-byte build had SHA-256 `960d36672c41e0d7acc46e1b9c61dc61433adc1f570421481fe21eaa1c03f2b1`.
 
+## Local changes since deployment
+
+The manifest describes the deployed file. A subsequent read-only GET matched its bytes, hash and seven markers. The current local build adds direct testnet tUSD replay and v4 verification. It has not been deployed. Expect a digest difference if comparing the new build to this deployment.
+
 ## Reproduce the release
 
 Use Node 24 with the locked dependencies and installed Chrome. From the repository root run the following.

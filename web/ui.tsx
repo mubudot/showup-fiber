@@ -269,11 +269,12 @@ export function Limitations() {
         {network === "Simulated Fiber" ? (
           <p>
             Payments and payouts are simulated. No funds move. tUSD has no fiat
-            value or live Fiber UDT channel.
+            value. This demo uses no live UDT channel.
           </p>
         ) : (
           <p>
-            Testnet CKB only. A no-show can cost the deposit plus routing fees.
+            Testnet CKB and tUSD only. tUSD has no fiat value. A no-show can
+            cost the deposit plus routing fees.
           </p>
         )}
         <p>

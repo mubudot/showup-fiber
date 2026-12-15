@@ -4,6 +4,8 @@ import {
   scale,
   script,
   matches,
+  invoiceAsset,
+  paymentAsset,
   units,
 } from "./assets.ts";
 import type { Head } from "./ledger.ts";
@@ -176,10 +178,10 @@ function timeline(r: Stamps) {
     side: r.payer_expiry ? "Payer" : "Hub",
   };
 }
-function spendable(c: Channel, asset: Asset) {
+function spendable(c: Channel, asset: Asset, live: boolean) {
   const value = Number(c.local_balance) - Number(c.offered_tlc_balance);
   return c.state?.state_name === "ChannelReady" &&
-    matches(asset, c.funding_udt_type_script) &&
+    matches(asset, c.funding_udt_type_script, live) &&
     Number.isSafeInteger(value) &&
     value >= 0
     ? value
@@ -318,16 +320,41 @@ export class Engine {
       .all())
       this.reveal(row as Row);
   }
-  private get simulatedAssets() {
+  private get live() {
+    return this.rpc === defaultRpc;
+  }
+  private checkUdt(
+    event: Pick<EventData, "asset" | "deposit">,
+    hash: string | null,
+    response: any,
+    address?: string | null,
+  ) {
+    if (!this.live || event.asset !== "tUSD") return;
+    const i = response?.invoice;
+    requireThat(
+      i?.currency === "Fibt" &&
+        i.signature &&
+        i.data?.payment_hash === hash &&
+        typeof response.invoice_address === "string" &&
+        response.invoice_address.startsWith("fibt") &&
+        (!address || address === response.invoice_address) &&
+        baseAmount(i.amount) === Number(units(event.deposit, event.asset)) &&
+        invoiceAsset(event.asset, i, true) &&
+        i.data.attrs.some((a: any) => a.hash_algorithm === "sha256"),
+      "Unexpected testnet tUSD invoice.",
+    );
+  }
+  private get supportsTusd() {
     return (
-      !this.hosted && "simulated" in this.rpc && this.rpc.simulated === true
+      !this.hosted &&
+      (this.live || ("simulated" in this.rpc && this.rpc.simulated === true))
     );
   }
   create(input: Record<string, unknown>) {
     const { asset = "CKB" } = input;
     requireThat(
-      asset === "CKB" || (asset === "tUSD" && this.simulatedAssets),
-      "tUSD is available only in the simulator.",
+      asset === "CKB" || (asset === "tUSD" && this.supportsTusd),
+      "tUSD is available only with local testnet nodes or the simulator.",
       400,
     );
     requireThat(
@@ -443,7 +470,7 @@ export class Engine {
         timeZone,
         asset,
         decimals(asset),
-        asset === "CKB" ? null : JSON.stringify(script(asset)),
+        asset === "CKB" ? null : JSON.stringify(script(asset, this.live)),
       );
     return { id, owner, door: this.doorToken(id) };
   }
@@ -476,10 +503,12 @@ export class Engine {
       (EventData & { owner: string; door_epoch: number }) | undefined;
     requireThat(e, "Event not found.", 404);
     requireThat(
-      (e.asset === "CKB" || (e.asset === "tUSD" && this.simulatedAssets)) &&
+      (e.asset === "CKB" || (e.asset === "tUSD" && this.supportsTusd)) &&
         e.asset_decimals === decimals(e.asset) &&
         e.udt_script ===
-          (e.asset === "CKB" ? null : JSON.stringify(script(e.asset))),
+          (e.asset === "CKB"
+            ? null
+            : JSON.stringify(script(e.asset, this.live))),
       "Unsupported event asset.",
     );
     const { owner: hash, door_epoch, ...data } = e;
@@ -550,19 +579,10 @@ export class Engine {
     requireThat(
       parsed?.currency === "Fibt" &&
         parsed.signature &&
-        matches(event.asset, parsed.udt_type_script) &&
-        !("udt_script" in parsed) &&
+        invoiceAsset(event.asset, parsed, this.live) &&
         typeof payment_hash === "string" &&
         /^0x[0-9a-f]{64}$/.test(payment_hash) &&
-        Array.isArray(attrs) &&
-        attrs.some((a) => a?.hash_algorithm === "sha256") &&
-        attrs.every(
-          (a) =>
-            a &&
-            typeof a === "object" &&
-            !("udt_script" in a) &&
-            !("udt_type_script" in a),
-        ),
+        attrs.some((a: any) => a?.hash_algorithm === "sha256"),
       "Use a signed SHA-256 " + event.asset + " invoice.",
       400,
     );
@@ -585,8 +605,7 @@ export class Engine {
         result.status === "Success" &&
         fee !== null &&
         (result.amount === undefined || baseAmount(result.amount) === amount) &&
-        matches(event.asset, result.udt_type_script) &&
-        !("udt_script" in result),
+        paymentAsset(event.asset, result, this.live),
       "No matching successful hub payment.",
     );
     requireThat(
@@ -637,7 +656,9 @@ export class Engine {
         deposit,
         fund,
         simulated: "simulated" in this.rpc,
-        ...(asset === "tUSD" ? { asset } : {}),
+        ...(asset === "tUSD"
+          ? { asset, ...(this.live ? { liveUdt: true } : {}) }
+          : {}),
         payout,
       };
       const state = digest(JSON.stringify({ ...view, rows }));
@@ -728,7 +749,7 @@ export class Engine {
         const { asset } = this.event(r.event);
         if (
           result?.payment_hash !== payment_hash ||
-          !matches(asset, result.udt_type_script) ||
+          !paymentAsset(asset, result, this.live) ||
           result.status !== (refund ? "Failed" : "Success")
         )
           return;
@@ -765,7 +786,7 @@ export class Engine {
             )
           )
             return;
-          const balance = spendable(c, asset);
+          const balance = spendable(c, asset, this.live);
           if (balance !== null)
             this.db
               .prepare(
@@ -864,7 +885,7 @@ export class Engine {
   >();
   inbound(asset: Asset = "CKB") {
     requireThat(
-      asset === "CKB" || (asset === "tUSD" && this.simulatedAssets),
+      asset === "CKB" || (asset === "tUSD" && this.supportsTusd),
       "Unknown liquidity asset.",
       400,
     );
@@ -877,7 +898,7 @@ export class Engine {
         for (const c of channels) {
           if (
             c.state.state_name !== "ChannelReady" ||
-            !matches(asset, c.funding_udt_type_script)
+            !matches(asset, c.funding_udt_type_script, this.live)
           )
             continue;
           total += Math.max(
@@ -1053,6 +1074,7 @@ export class Engine {
         payment_hash: before.payment_hash,
       },
     );
+    this.checkUdt(before.event, before.payment_hash, hub, before.invoice);
     // A competing payment or withdrawal may have won during the lookup.
     const t = this.ticket(ticket);
     requireThat(
@@ -1103,6 +1125,7 @@ export class Engine {
           event.count < event.capacity,
         "Invoice or seat unavailable.",
       );
+      this.checkUdt(event, row.payment_hash, hub, row.invoice);
       if (this.hosted) this.reserveDemo(wallet, event);
       // Persist before send. Never auto-replay a possibly accepted payment.
       this.db
@@ -1344,14 +1367,14 @@ export class Engine {
       for (const channel of channels ?? [])
         for (const tlc of channel.pending_tlcs ?? []) {
           if (
-            matches(asset, channel.funding_udt_type_script) &&
+            matches(asset, channel.funding_udt_type_script, this.live) &&
             tlc.payment_hash === r.payment_hash &&
             tlc.status?.[direction] &&
             tlc.status[direction] !== "RemoveAckConfirmed"
           ) {
             latest = Math.max(latest, Number(tlc.expiry));
             if (direction === "Outbound" && channel.channel_id) {
-              const balance = spendable(channel, asset);
+              const balance = spendable(channel, asset, this.live);
               if (balance !== null) {
                 held = balance;
                 channelHash = digest(channel.channel_id);
@@ -1400,12 +1423,15 @@ export class Engine {
         ...params,
         ...timing,
         amount: hex(units(e.deposit, e.asset)),
-        ...(e.asset === "tUSD" ? { udt_type_script: script(e.asset) } : {}),
+        ...(e.asset === "tUSD"
+          ? { udt_type_script: script(e.asset, this.live) }
+          : {}),
         currency: "Fibt",
         hash_algorithm: "sha256",
       });
       invoice.status = "Open";
     }
+    this.checkUdt(e, r.payment_hash, invoice, r.invoice);
     // A scan, withdrawal, quorum decision or close can commit during the RPC.
     if (e.quorum) e = this.decideQuorum(this.event(r.event), this.now());
     r = this.row(id);
@@ -1484,6 +1510,7 @@ export class Engine {
       return;
     }
     const final = await this.ticketRpc(r, "hub", "get_invoice", params);
+    this.checkUdt(e, r.payment_hash, final, r.invoice);
     this.finalStatus(this.row(id), final.status);
   }
 }

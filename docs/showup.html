@@ -245,9 +245,20 @@
   });
   var decimals = (asset) => asset === "tUSD" ? 6 : 8;
   var scale = (asset) => 10 ** decimals(asset);
-  function matches(asset, value) {
-    return asset === "CKB" ? value == null : JSON.stringify(value) === JSON.stringify(tusdScript);
+  var testnetTusdScript = Object.freeze({
+    code_hash: "0x25c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb",
+    hash_type: "type",
+    args: "0x5cd22409f3aaca969eec8ddcc5c6e4f4e21d5d253c878bb6aef677241467eec000000000"
+  });
+  var script = (asset, live = false) => asset === "tUSD" ? live ? testnetTusdScript : tusdScript : null;
+  function matches(asset, value, live = false) {
+    const expected = script(asset, live);
+    if (!expected) return value == null;
+    return !!value && typeof value === "object" && Object.keys(value).length === 3 && Object.entries(expected).every(
+      ([key, v]) => Object.hasOwn(value, key) && value[key] === v
+    );
   }
+  var packed = "0x59000000100000003000000031000000" + testnetTusdScript.code_hash.slice(2) + "0124000000" + testnetTusdScript.args.slice(2);
 
   // verify-ledger.ts
   var LedgerError = class extends Error {
@@ -291,10 +302,10 @@
       throw new LedgerError("Metadata", "Invalid snapshot metadata.");
     if (payload.version === 3 || payload.version === 4) {
       const { seq, prev, deposit, fund, simulated } = payload;
-      if (payload.version === 4 && (payload.asset !== "tUSD" || payload.decimals !== 6 || !matches("tUSD", payload.udt_script) || simulated !== true))
+      if (payload.version === 4 && (payload.asset !== "tUSD" || payload.decimals !== 6 || !matches("tUSD", payload.udt_script, simulated === false)))
         throw new LedgerError(
           "Metadata",
-          "Invalid simulated tUSD asset or decimals."
+          "Invalid live or simulated tUSD asset or decimals."
         );
       if (!Number.isSafeInteger(seq) || seq < 1 || (seq === 1 ? prev !== null : typeof prev !== "string" || !/^[0-9a-f]{64}$/.test(prev)) || !Number.isSafeInteger(
         deposit * scale(payload.version === 4 ? "tUSD" : "CKB")

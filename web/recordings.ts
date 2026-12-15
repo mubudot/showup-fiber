@@ -26,6 +26,8 @@ type Step = {
 
 export const recordings: {
   name: string;
+  date?: string;
+  asset?: "tUSD";
   source: string;
   context: string;
   steps: Step[];
@@ -85,6 +87,56 @@ export const recordings: {
         before: 498,
         after: 499,
         hash: payout,
+      },
+    ],
+  },
+  {
+    name: "Direct tUSD",
+    source: "docs/UDT_E2E.md",
+    date: "15 Dec 2026",
+    asset: "tUSD",
+    context:
+      "ShowUp engine · Direct testnet xUDT channel · Both tickets used Alice’s wallet.",
+    steps: [
+      {
+        title: "Door deposit held",
+        observed: "02:31:25.345 UTC",
+        detail:
+          "The hub saw Received. Alice had 5 tUSD pending on the direct channel.",
+        wallet: "Alice",
+        before: 45,
+        after: 40,
+        hash: "0xab47f5f5c209453e7ea4e67ff1696c0ca4e5ffe1d7cec9ee5b6df6dc64c5506d",
+      },
+      {
+        title: "Check-in cancelled the invoice",
+        observed: "02:31:25.573 UTC",
+        detail:
+          "Alice’s payment ended Failed. All 5 tUSD became spendable again.",
+        wallet: "Alice",
+        before: 40,
+        after: 45,
+        hash: "0xab47f5f5c209453e7ea4e67ff1696c0ca4e5ffe1d7cec9ee5b6df6dc64c5506d",
+      },
+      {
+        title: "Second deposit held",
+        observed: "02:31:25.821 UTC",
+        detail:
+          "A new invoice held 5 tUSD. The hub’s local balance was still 5 tUSD.",
+        wallet: "Alice",
+        before: 45,
+        after: 40,
+        hash: "0xb57103980b6b7b39930cc032bc62451891cc7c3ea84ce2ffa43b66477358ae9f",
+      },
+      {
+        title: "No-show paid at close",
+        observed: "02:32:00.214 UTC",
+        detail:
+          "The hub saw Paid and Alice saw Success. The direct payment cost zero routing fees.",
+        wallet: "Hub",
+        before: 5,
+        after: 10,
+        hash: "0xb57103980b6b7b39930cc032bc62451891cc7c3ea84ce2ffa43b66477358ae9f",
       },
     ],
   },

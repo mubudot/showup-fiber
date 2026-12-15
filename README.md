@@ -1,79 +1,43 @@
 # ShowUp · Refundable RSVPs on Fiber
 
-Reserve a workshop seat with a Fiber deposit and get it back when you check in.
+ShowUp lets a workshop host reserve seats with refundable deposits. A guest gets the full deposit back at check-in. If they miss the event, the host collects it for the named fund.
 
-**At the door in 60 seconds**
-- Find Alice by alias and check her in. Leave Bob unchecked.
-- Alice gets 1 CKB back at the door (`cancel_invoice`). At close, Bob forfeits 1 CKB (`settle_invoice`).
-- Record the fund payout and verify the signed ledger to trace both deposits.
+[Try the hosted simulation](https://showup-fiber.pages.dev/) · [Watch the 2:40 walkthrough](https://youtu.be/jkd3JKXdEl0) · [Three-minute test](TESTING.md)
 
-![Staff check in a guest and release the deposit at the door](docs/demo.gif)
+## How it uses Fiber
 
-**[Try the hosted simulation](https://showup-fiber.pages.dev/)** · Follow **Go** through five steps.<br>
-[Watch the 2:40 narrated video](https://youtu.be/jkd3JKXdEl0) · YouTube, unlisted
+The hub creates a hold invoice with a payment hash and keeps the preimage private. A seat is reserved when Fiber reports **Received**. Checking in or withdrawing before start calls `cancel_invoice` to release the hold. At close, `settle_invoice` reveals the preimage for each eligible no-show. Missing the minimum attendance releases all holds.
 
-> **CKB testnet** · [Anchor tx `0x0e139463…314a9cc3`](docs/release/SHIP1.md#b--ckb-testnet-anchor) · block **23,384,279**<br>
-> **Tests** · 114 passed<br>
-> **Verify both anchors** · `npm run verify:anchor` with Node 24 after `npm ci`
+We tested [direct and routed CKB](FIBER.md) and [direct tUSD on a testnet xUDT channel](docs/UDT_E2E.md). The [signed ledger](https://showup-fiber.pages.dev/#verify) lets you check receipts and changes between snapshots.
 
-<details><summary>Which steps ran on testnet?</summary>
+## Run locally
 
-| Step | Proven live on testnet | Hosted simulation |
-| --- | --- | --- |
-| Reserve | Direct and routed CKB holds | Two reserved seats |
-| Check in | CKB released with a simulated camera | Find Alice by alias |
-| Close | Direct and routed no-shows, missed minimum | Leave Bob unchecked or miss the minimum |
-| Verify | CKB testnet commitment to a private ledger | Signed public mock with its own testnet commitment |
+Use Node.js 24, npm and Chrome. From the project root in a POSIX shell, leave `SHOWUP_ORIGIN` unset. No wallet or Fiber node is needed.
 
-</details>
+```sh
+npm ci
+npm run build
+npm test
+npm run build:disk
+npm run verify -- docs/story/opening.json docs/story/anchored.json
+npm run verify:anchor
+npm run demo:mock
+```
 
-## Follow the money
+Open `dist/showup.html` in Chrome and follow **Go**. The first verifier works offline. The second checks [two commitments](docs/release/SHIP1.md) using public CKB testnet RPCs. The final command starts a two-minute simulation, prints local links and exits.
 
-After check-in, open **Alice** to see the release. On **Dashboard**, choose **Advance to event end**, **Close event**, then **Record payout**. Select **Verify ledger signature** and open the [event report](docs/screenshots/report.png) to download the signed snapshot.
+**Live mode needs your own testnet nodes.** Fund fnn 0.10.1 nodes with faucet CKB. Connect Alice directly to the hub and Bob through Bottle. For tUSD, follow the [whitelist and channel setup](docs/UDT_E2E.md#repeat-with-your-own-testnet-nodes). Example local configuration with the simulator off and default payer ports, after [node setup](docs/OPERATIONS.md#run-locally) — `FIBER_HUB_URL=http://localhost:18227 npm start`. Open http://localhost:4173.
 
-[<img src="docs/screenshots/pass.png" height="145" alt="Guest pass"> <img src="docs/screenshots/door.png" height="145" alt="Door check-in"> <img src="docs/screenshots/dashboard.png" height="145" alt="Dashboard">](docs/OPERATIONS.md#from-rsvp-to-close)
+## Mocked / simulated
 
-**Try changing one number.** Open [Verify a ledger](https://showup-fiber.pages.dev/#verify), load the public mock and add one to the deposit. The signature check fails.
+- Hosted and disk demos simulate all payments, balances, fees, payouts and time jumps for CKB and tUSD. Replay shows archived observations. The public example contains signed simulated receipts.
+- The browser check feeds a QR image to the camera. You can check in by alias. A physical camera was not tested.
+- On testnet the operator pays the fund manually. ShowUp records the receipt. The CKB trial used a controlled wallet as the beneficiary.
 
-<details><summary>Guest costs and Fiber RPCs</summary>
+## Known limitations
 
-### Guest cost per 1 CKB deposit
+Testnet only. tUSD has no fiat value. Only direct tUSD deposits were tested. Staff can refuse a scan, the operator controls preimages, and guests risk the deposit plus fees. Signatures and anchors cannot prove attendance or beneficiary identity. [Trust model](THREAT_MODEL.md) · [Submission](docs/release/SUBMISSION.md)
 
-| Outcome | Net deposit / fee | Evidence on fnn 0.10.1 |
-| --- | --- | --- |
-| Door scan | 0 / 0 | [Door UI](docs/LIVE.md), 3 ms cancel RPC, 11 ms to [hub confirmation](docs/STORY.md) |
-| Withdrawal before start | 0 / 0 expected | [Cancellation tested](docs/SPIKE_RESULTS.md), withdrawal UI simulated |
-| Missed minimum | 0 / 0 | [Direct and Bottle CLI payments](docs/QUORUM_E2E.md) |
-| Direct no-show | 1 / 0 | [Direct UI settlement](docs/STORY.md) |
-| No-show via Bottle | 1 / 0.001 | [Routed HTTP settlement](E2E.md) |
-| Engine stopped | 0 / 0 in one test | [Early ExpiryTooSoon](docs/FAILSAFE.md), 499 CKB restored while hub still read Received |
+## Availability
 
-The hub paid Alice 1 CKB as the stand-in fund at zero fee.
-
-### Fiber RPC map
-
-| Node | RPC and purpose |
-| --- | --- |
-| Hub | [new_invoice](engine.ts#L1399) with hash only · [get_invoice](engine.ts#L1387) observes admission and outcome |
-| Hub | [cancel_invoice](engine.ts#L1442) releases a hold · [settle_invoice](engine.ts#L1451) collects a no-show |
-| Demo payer | [send_payment](engine.ts#L1114) locks the deposit · [get_payment](engine.ts#L724) checks fee and receipt |
-| Hub | [parse_invoice](engine.ts#L545) and [get_payment](engine.ts#L580) check a separately paid beneficiary invoice |
-| Both | [list_channels](engine.ts#L1342) checks TLCs and expiry, plus [hub liquidity](engine.ts#L874) |
-| All | [node_info](fiber.ts#L43) verifies chain and version · [list_peers](tests/walkthrough.ts#L37) checks connectivity |
-
-</details>
-
-**Run locally.** With Node 24, run `npm ci && npm run build:disk` and open `dist/showup.html` in Chrome. For the local server, unset `SHOWUP_ORIGIN` and run `npm ci && npm run demo:sandbox`. Or [download the lite tour](docs/showup.html).
-
-[Door recording](docs/live.webm) · [Door GIF](docs/live.gif) · [Silent walkthrough](docs/demo.webm) · [Verifier instructions](docs/OPERATIONS.md#verify-files-in-the-full-app) · [Testnet evidence](docs/release/SHIP1.md)
-
-## Limitations & honesty
-
-The demo verifies real signatures on simulated receipts. Each testnet anchor binds one checkpoint. It cannot prove attendance or identify the beneficiary. The [proposed pilot](docs/PITCH.md) would measure attendance.
-
-### Limits
-
-- **Testnet only.** The operator controls the preimages and pays the fund manually. Staff can refuse scans. Guests risk the deposit plus fees. [Trust and recovery](THREAT_MODEL.md)
-- **tUSD** has no fiat value. UDT deposits are simulated only. No live Fiber UDT integration or UDT tests on fnn 0.10.1.
-
-[Operations](docs/OPERATIONS.md) · [Hosting](DEPLOY.md) · [Submission](docs/release/SUBMISSION.md)
+Through 15 January 2027, judges need only the static Pages file. It runs locally after loading, including replay and [ledger verification](docs/OPERATIONS.md#verify-files-in-the-full-app). The hosted release has three CKB replays. The local build adds the tUSD replay. Neither needs our nodes.

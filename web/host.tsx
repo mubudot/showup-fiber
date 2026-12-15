@@ -87,7 +87,9 @@ function GuestList({ guests, event }: Pick<Roster, "event" | "guests">) {
           download="showup-roster.csv"
           href={
             "data:text/csv;charset=utf-8," +
-            encodeURIComponent(rosterCsv(filtered, event))
+            encodeURIComponent(
+              rosterCsv(filtered, event, network === "Simulated Fiber"),
+            )
           }
         >
           Export CSV
@@ -171,7 +173,10 @@ export function Dashboard({
         <p>
           {when(e.start)} {Intl.DateTimeFormat().resolvedOptions().timeZone} ·{" "}
           {e.venue} · {e.capacity} seats
-          {e.asset === "tUSD" && " · Simulated tUSD · 6 decimals"}
+          {e.asset === "tUSD" &&
+            (simulated
+              ? " · Simulated tUSD · 6 decimals"
+              : " · Testnet xUDT · 6 decimals")}
         </p>
       </Heading>
       <Quorum e={e} />
@@ -944,7 +949,7 @@ export function Nodes() {
         <p>
           {network === "Simulated Fiber"
             ? "Simulated CKB and tUSD"
-            : "Live CKB"}{" "}
+            : "Testnet CKB and tUSD"}{" "}
           channels · Spendable balance excludes outgoing holds.
         </p>
       </Heading>

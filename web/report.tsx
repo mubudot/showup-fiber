@@ -132,7 +132,9 @@ export function EventReport(
         <b>ShowUp / Event report</b>
         <b>
           {asset === "tUSD"
-            ? "Simulated tUSD · 6 decimals"
+            ? simulated
+              ? "Simulated tUSD · 6 decimals"
+              : "Testnet tUSD · 6 decimals"
             : simulated
               ? "Simulated Fiber"
               : "Fiber testnet"}

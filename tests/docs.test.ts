@@ -86,58 +86,62 @@ test("guest timeout guidance reflects the last direct observation", () => {
   );
 });
 
-test("judge path opens with the door, three actions and four evidence rows", () => {
+test("judge path names setup, real evidence, simulation and limitations", () => {
   const readme = readFileSync("README.md", "utf8");
   assert.ok(
-    Buffer.byteLength(readme) <= 6000 && readme.trim().split("\n").length <= 80,
+    Buffer.byteLength(readme) <= 4000 && readme.trim().split("\n").length <= 55,
   );
   const [top] = readme.split(/^## /m);
-  const links = [...top.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1]);
-  assert.ok(links.length <= 6);
-  assert.deepEqual(links.slice(0, 4), [
-    "docs/demo.gif",
-    "https://showup-fiber.pages.dev/",
-    "https://youtu.be/jkd3JKXdEl0",
-    "docs/release/SHIP1.md#b--ckb-testnet-anchor",
-  ]);
-  assert.match(top, /cancel_invoice.*settle_invoice[\s\S]*!\[.*door\]/i);
-  assert.match(top, /2:40 narrated video/);
-  assert.equal(readme.split(links[2]).length, 2);
-  assert.doesNotMatch(readme, /upload pending|pending upload/i);
-  const table = top.split("\n").filter((line) => line.startsWith("|"));
-  assert.match(table[0], /Proven live on testnet.*Hosted simulation/);
-  assert.equal(table.slice(2).length, 4);
-  assert.match(table.at(-1)!, /commitment to a private ledger.*public mock/);
-  const limits = readme.split("## Limits\n")[1].split("\n## ")[0];
-  assert.match(
-    limits,
-    /Testnet only.*operator controls the preimages.*THREAT_MODEL.md/,
+  assert.deepEqual(
+    [...top.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1]),
+    [
+      "https://showup-fiber.pages.dev/",
+      "https://youtu.be/jkd3JKXdEl0",
+      "TESTING.md",
+    ],
   );
-  assert.match(limits, /UDT deposits are simulated only/);
-  for (const value of [
-    "docs/STORY.md",
-    "docs/LIVE.md",
-    "docs/showup.html",
+  assert.match(top, /2:40/);
+  assert.equal(readme.split("https://youtu.be/jkd3JKXdEl0").length, 2);
+  assert.doesNotMatch(readme, /upload pending|pending upload/i);
+  assert.match(readme, /cancel_invoice.*settle_invoice/);
+  for (const text of [
+    "## Run locally",
+    "Node.js 24",
+    "npm ci",
     "npm run build:disk",
     "dist/showup.html",
-    "npm ci && npm run demo:sandbox",
+    "npm test",
+    "npm run demo:mock",
+    "npm run verify:anchor",
+    "FIBER_HUB_URL",
+    "needs your own testnet nodes",
+    "## Mocked / simulated",
+    "## Known limitations",
+    "## Availability",
+    "docs/UDT_E2E.md",
+    "THREAT_MODEL.md",
   ])
-    assert.ok(readme.includes(value), value);
+    assert.ok(readme.includes(text), text);
+  assert.match(readme, /operator controls preimages/);
+  assert.match(readme, /camera.*physical camera/i);
+  assert.match(readme, /fund manually/);
+  const evidence = readFileSync("FIBER.md", "utf8");
   assert.ok(
-    readme.indexOf("### Guest cost") < readme.indexOf("### Fiber RPC map"),
+    evidence.indexOf("### Guest cost") < evidence.indexOf("### Fiber RPC map"),
   );
-  assert.ok(!readme.includes("fnn-cli payment send_payment"));
   for (const name of ["live", "demo"])
     for (const ext of ["gif", "webm"]) {
       const path = "docs/" + name + "." + ext;
-      assert.ok(readme.includes(path));
-      assert.ok(readFileSync(path).length > 0);
+      assert.ok(evidence.includes(path) && readFileSync(path).length > 0);
     }
-  assert.match(top, /CKB released with a simulated camera/);
+  const kit = readFileSync("TESTING.md", "utf8");
+  assert.equal(kit, readFileSync("docs/TESTER_KIT.md", "utf8"));
+  assert.match(kit, /## Responses\s*$/);
+  assert.equal(kit.split("## Feedback")[1].match(/^\d+\. /gm)?.length, 6);
 });
 
 test("RPC map links point at calls and every outcome links to evidence", () => {
-  const doc = readFileSync("README.md", "utf8");
+  const doc = readFileSync("FIBER.md", "utf8");
   for (const method of [
     "new_invoice",
     "get_invoice",
@@ -267,10 +271,11 @@ test("release copy distinguishes the hosted guide, private run and public testne
   );
   assert.match(status, /seven archived Fiber payment hashes/);
   for (const doc of [read("README.md"), status, submission]) {
-    assert.match(doc, /UDT deposits are simulated only/);
-    assert.match(
+    assert.ok(doc.includes("UDT_E2E.md"));
+    assert.match(doc, /direct tUSD/i);
+    assert.doesNotMatch(
       doc,
-      /No live Fiber UDT integration or UDT tests on fnn 0\.10\.1/,
+      /UDT deposits are simulated only|No live Fiber UDT integration/,
     );
   }
   assert.match(

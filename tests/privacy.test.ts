@@ -12,7 +12,7 @@ test("reject contact, host, credential and private role data without echoing it"
     ["", "home", "example"].join("/"),
     "sk-" + "a".repeat(30),
     "0x" + "1".repeat(64),
-    ...["fibm1", "fibt1", "fibd1", "ckt1", "ckb1"].map(
+    ...["fibt50000001", "fibm1", "fibt1", "fibd1", "ckt1", "ckb1"].map(
       (p) => p + "q".repeat(70),
     ),
     "#ticket/" + "a".repeat(32),
