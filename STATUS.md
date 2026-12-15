@@ -2,6 +2,7 @@
 
 ## Verified
 
+- Pending Pages deployment · [Round 26](FIXES26.md) adds a dependency-free English / Simplified Chinese (`EN / 中文`) frontend layer across the React app, Live testnet run panel and offline tour, with English kept as the default. No backend, engine, payment, ledger, route or rate-limit logic changed.
 - Pending backend upgrade · 200 live starts per UTC day across the site. The separate 20-settlement limit, network quotas and read limits are unchanged. [Upgrade and liquidity](FIXES25.md#daily-live-run-cap)
 - [Pages](https://showup-fiber.pages.dev/) is deployed with the optional **Live testnet run** panel connected to [the public backend](https://showup-fiber.duckdns.org). The [production check](docs/release/SHIP3.md) matched all 951,156 bytes and seven release markers.
 - The operator reported a paused check-in on backend `ba1aac3`. The local fix passed isolated restart tests with retained `RemoveAckConfirmed` records. Live recovery still needs verification after upgrade.
@@ -12,7 +13,7 @@
 - 15 December · [Direct tUSD on testnet](docs/UDT_E2E.md) passed on fnn 0.10.1. Check-in returned 5 tUSD and close settled another 5. The current player includes nine recorded payments in four runs. [Tester script](TESTING.md) · [Fresh checkout](docs/FRESH_CHECKOUT.md)
 
 - The previous 940,571-byte [Pages release](https://showup-fiber.pages.dev/) matched the deployment manifest and all seven markers. [Browser and parity checks](docs/release/SHIP3.md) passed.
-- TypeScript, both builds and all 159 isolated tests passed. Regressions cover late payment, capacity races, immediate secret removal, settlement dispatch and margin, wallet retry, migration, ledger counts and privacy, scoped credentials, deadline handling, RPC verification and HTTP limits.
+- TypeScript, both builds and all 164 isolated tests passed. Regressions cover late payment, capacity races, immediate secret removal, settlement dispatch and margin, wallet retry, migration, ledger counts and privacy, scoped credentials, deadline handling, RPC verification, HTTP limits and bilingual i18n parity/hardcoded-English checks.
 - [Testnet replay](https://showup-fiber.pages.dev/#replay) includes seven archived CKB payments across three runs. [Earlier release evidence](docs/release/SHIP1.md) covers the original deployment, scan and replay checks.
 - Chrome ran both offline files at 390 and 1280 px with zero subrequests. Each demonstrated simulated payments with real signature verification.
 - Chrome at 390 px completed the simulated mobile flow, including QR enlargement, a scan and duplicate, shared and external payer receipts, revocation, minimum-seat cancellation and signer pinning. The [live browser refund](docs/LIVE.md) used a simulated camera and real testnet nodes. The [same event](docs/STORY.md) also exercised a live direct no-show, external hub payout to Alice as the fund and manual recording.
