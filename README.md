@@ -51,5 +51,5 @@ One run at a time. Each IPv4 /24 or IPv6 /64 gets 3 starts per hour and 6 per ro
 Testnet only. tUSD has no fiat value. Only direct tUSD deposits were tested. Staff can refuse a scan, the operator controls preimages and settlement, and guests risk the deposit plus fees. Signatures and anchors cannot prove attendance or beneficiary identity. [Trust model](THREAT_MODEL.md) · [Submission](docs/release/SUBMISSION.md)
 
 ## Availability
-The hosted page predates the local UI fixes.
+Pages now offers an **EN / 中文** switch.
 For judging through 15 January 2027, Pages offers the simulation and an optional live testnet run. Only the live panel needs our backend and nodes. Replay and [ledger verification](docs/OPERATIONS.md#verify-files-in-the-full-app) work offline after loading. Pages tUSD deposits are simulated.

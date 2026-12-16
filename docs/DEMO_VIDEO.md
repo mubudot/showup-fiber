@@ -4,7 +4,7 @@
 
 The existing CKB recording predates the tUSD simulation. [Source digests](release/recut.json) distinguish the recorded UI from the current build. The 720p version uses the same take and voice track.
 
-The hosted page predates the local update to replay styling and live payment hashes. Deployment is pending.
+The [hosted demo](release/SHIP3.md) now includes the EN / 中文 switch, updated replay styling and the live panel’s payment hash display.
 
 ## Reproduce the offline recording
 

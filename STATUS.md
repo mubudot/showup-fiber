@@ -2,8 +2,8 @@
 
 ## Verified
 
-- [Round 27](FIXES27.md) adjusts Chinese typography and localizes the seeded workshop labels. The Pages candidate is pending deployment.
-- Pending Pages deployment · [Round 26](FIXES26.md) adds a dependency-free English / Simplified Chinese (`EN / 中文`) frontend layer across the React app, Live testnet run panel and offline tour, with English kept as the default. No backend, engine, payment, ledger, route or rate-limit logic changed.
+- [Round 27](FIXES27.md) · [Deployed to Pages on 16 December](docs/release/SHIP3.md) with Chinese typography, line breaks and localized workshop labels. The 1,006,988-byte build replaces the 951,156-byte release retained for rollback.
+- [Round 26](FIXES26.md) · The [deployed demo](docs/release/SHIP3.md) offers an EN / 中文 switch in the simulation, live panel, verifier and replay. English remains the default. The offline tour also supports both languages.
 - Pending backend upgrade · 200 live starts per UTC day across the site. The separate 20-settlement limit, network quotas and read limits are unchanged. [Upgrade and liquidity](FIXES25.md#daily-live-run-cap)
 - [Pages](https://showup-fiber.pages.dev/) is deployed with the optional **Live testnet run** panel connected to [the public backend](https://showup-fiber.duckdns.org). The [production check](docs/release/SHIP3.md) matched all 951,156 bytes and seven release markers.
 - The operator reported a paused check-in on backend `ba1aac3`. The local fix passed isolated restart tests with retained `RemoveAckConfirmed` records. Live recovery still needs verification after upgrade.
