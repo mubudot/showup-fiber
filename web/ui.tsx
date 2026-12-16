@@ -14,6 +14,7 @@ import {
   t,
   translateBackendMessage,
   useI18n,
+  useLang,
   type DictKey,
   type Lang,
 } from "./i18n.ts";
@@ -24,7 +25,7 @@ import {
   anchor,
   ContinuityError,
 } from "../verify-ledger.ts";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Children, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUpRight,
   CalendarDays,
@@ -60,16 +61,50 @@ export const time = (ts: number, lang: Lang = getLang()) =>
     hour: "numeric",
     minute: "2-digit",
   });
-// Group only short units in translated prose, keeping the original text
-// intact for copying. Longer clauses still wrap at normal CJK boundaries.
+// ICU sometimes splits 在线, 额度 and 手续费. Protect these compounds,
+// dates and quantities before segmenting the remaining prose. No joining
+// characters enter copied text or the underlying data.
+const zhWords =
+  typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter("zh", { granularity: "word" })
+    : null;
+const units =
+  /(?:\d+月\d+日周[一二三四五六日] · \d+:\d+|\+?\d+(?:\.\d+)? (?:测试网 CKB|CKB|tUSD|个名额|分钟|小时|人|位|天|秒)|(?:签到|退出|其他|未成团)退回 \d+|在线|手续费|额度|工作坊基金|直连钱包|Alice 钱包)/;
+const fallback =
+  /检查点文件|标签页|按序号|核验|签名者|签名|实际到场情况|主动退出|同样|全额退回|扣除|归入|随后手动拨付|结算|使用|恢复|另一次|观测区间值|支付成功|锁定时已预扣|两笔冻结|均被取消|活动|支付手续费|押金|账单|仍为|枢纽|自动|确认/;
+const groups = new RegExp(
+  "(" + units.source + (zhWords ? "" : "|" + fallback.source) + ")",
+);
+
 export function prose(text: string, lang: Lang) {
   if (lang !== "zh") return text;
-  const units =
-    /(\d+月\d+日周[一二三四五六日] · \d+:\d+|\+?\d+(?:\.\d+)? (?:测试网 CKB|CKB|tUSD|个名额|人|位|天|秒)|检查点文件|标签页|按序号|核验|签名者|签名|实际到场情况|主动退出|同样|全额退回|扣除|归入|工作坊基金|随后手动拨付|结算|直连钱包|Alice 钱包|使用|恢复|另一次|观测区间值|支付成功|锁定时已预扣|两笔冻结|均被取消|活动|支付手续费|押金|账单|仍为)/g;
-  return text.split(units).map((part, i) =>
-    i % 2 ? (
-      <span className="phrase" key={i}>{part}</span>
-    ) : part,
+  const phrase = (word: string, key: number) => (
+    <span className="phrase" key={key}>
+      {word}
+    </span>
+  );
+  return text.split(groups).map((part, i) => {
+    if (i % 2) return phrase(part, i);
+    if (!zhWords) return part;
+    return Array.from(
+      zhWords.segment(part),
+      ({ segment, index, isWordLike }) =>
+        isWordLike && /\p{Script=Han}{2}/u.test(segment)
+          ? phrase(segment, index)
+          : segment,
+    );
+  });
+}
+
+export function Note({ children }: { children: ReactNode }) {
+  const lang = useLang();
+  if (lang !== "zh") return <small>{children}</small>;
+  return (
+    <small>
+      {Children.map(children, (child) =>
+        typeof child === "string" ? prose(child, lang) : child,
+      )}
+    </small>
   );
 }
 
@@ -381,7 +416,7 @@ export function Heading({
   );
 }
 export function Quorum({ e }: { e: Event }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   if (!e.quorum) return null;
   const seats = e.quorum_count ?? e.count;
   return (
@@ -400,9 +435,9 @@ export function Quorum({ e }: { e: Event }) {
       />
       <span>{t("quorum.progressText", { seats, quorum: e.quorum })}</span>
       {e.quorum_missed ? (
-        <p>{t("quorum.missedBody")}</p>
+        <p>{prose(t("quorum.missedBody"), lang)}</p>
       ) : (
-        e.quorum_count === null && <p>{t("quorum.pendingBody")}</p>
+        e.quorum_count === null && <p>{prose(t("quorum.pendingBody"), lang)}</p>
       )}
     </div>
   );
@@ -527,7 +562,7 @@ export function Timeline({
     value.side === "Hub" ? t("timeline.sideHub") : t("timeline.sidePayer");
   return (
     <div className="timeline">
-      <b>{t("timeline.title")}</b> <small>{t("timeline.observed")}</small>
+      <b>{t("timeline.title")}</b> <Note>{t("timeline.observed")}</Note>
       <ol>
         {value.steps.map(({ at, outcome }) => (
           <li key={outcome}>
@@ -551,13 +586,13 @@ export function Timeline({
         ))}
       </ol>
       {value.expiry && (
-        <small>
+        <Note>
           {t("timeline.expiry", {
             side: sideLabel,
             when: when(value.expiry, lang),
           })}
           {!compact && t("timeline.notRefundDeadline")}
-        </small>
+        </Note>
       )}
     </div>
   );
@@ -980,9 +1015,9 @@ export function Liquidity({
                   ? t("liquidity.unavailable")
                   : t("liquidity.inbound", { inbound, asset })}
               </b>
-              <small>
+              <Note>
                 {t("liquidity.needed", { seats, deposit, asset, need })}
-              </small>
+              </Note>
             </div>
             {inbound !== null && need > 0 && (
               <progress
@@ -992,7 +1027,7 @@ export function Liquidity({
               />
             )}
             {low && <b role="status">{t("liquidity.low")}</b>}
-            <small>{t("liquidity.hint", { asset })}</small>
+            <Note>{t("liquidity.hint", { asset })}</Note>
           </div>
         );
       }}

@@ -46,3 +46,14 @@ I ran the tour separately in a fresh Chrome process for each build, waited 400ms
 - Tour — `web/tour.ts`, `web/tour.html`, generated `docs/showup.html`.
 - Checks — `tests/i18n-browser.ts`, `tests/i18n.test.ts`.
 - Release — `docs/release/SHIP3.md`, `docs/release/current.json`, `docs/release/recut.json` (candidate source only), this report and the two screenshots above.
+
+## Follow-up · word segmentation
+
+Review of the first 27b commits found new splits in the Chinese ticket and RSVP terms (在|线, 手|续费, 枢|纽) and older splits in dashboard, quorum and RSVP notes (可用额|度, 周|五, 840|分钟, 0|tUSD).
+
+- `prose()` (`web/ui.tsx`) and `keepUnits` (`live/client.js`) now segment Chinese with `Intl.Segmenter('zh', { granularity: 'word' })` and keep each multi-character Han word on one line. Compounds ICU splits (在线, 手续费, 额度), dates and number + unit pairs are protected first. Browsers without `Intl.Segmenter` fall back to the previous phrase list. Copied text and underlying data are unchanged.
+- A `Note` wrapper applies the same treatment to Chinese `<small>` notes on the dashboard, liquidity, timeline, RSVP and verifier, and the quorum paragraphs use `prose()`.
+- Stray Latin spaces were removed from the Chinese copy (归入工作坊基金, sentence joins in the hold details).
+- `tests/i18n-browser.ts` asserts at 390 and 1280 that no Chinese line break falls inside a segmented word in the dashboard, live dialog, Alice and Nova tickets with hold details open, RSVP and tUSD dashboard.
+- English: 8,492 computed-style records matched `c7807cf`. Both repositories passed `npm run check`, `npm run build`, `npm run build:tour`, `npm test` (166/166), `node --test tests/docs.test.ts` (13/13), `node tests/i18n-browser.ts`, `node tests/tour.ts`, and `build:disk` + `scan:disk` with the live API origin.
+- [Pending Pages candidate](docs/release/current.json) · 1,006,953 bytes · SHA-256 `05aa2e581593d249dcc30f812fff092f17b196b13a755c0217dad719077201a3`.

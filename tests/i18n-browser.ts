@@ -25,6 +25,49 @@ async function fits(page: Page, label: string) {
   assert.ok(ok, "Horizontal overflow on " + label);
 }
 
+async function chineseLines(page: Page, view: string) {
+  const splits = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const words = new Intl.Segmenter("zh", { granularity: "word" });
+    const errors: string[] = [];
+    const selector =
+      ".heading p, .verify p, .terms p, .replay p, .quorum p, small, #live-run p, .live-progress";
+    for (const el of document.querySelectorAll(selector)) {
+      if (!el.getClientRects().length) continue;
+      // Segment the whole paragraph independently of any presentation spans.
+      const text = el.textContent ?? "";
+      if (!/\p{Script=Han}/u.test(text)) continue;
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      const rows: number[] = [];
+      while (walker.nextNode()) {
+        const node = walker.currentNode as Text;
+        for (let i = 0; i < node.length; i++) {
+          range.setStart(node, i);
+          range.setEnd(node, i + 1);
+          const box = range.getBoundingClientRect();
+          rows.push(box.top + box.height / 2);
+        }
+      }
+      function check(index: number, word: string) {
+        if (Math.abs(rows[index] - rows[index + word.length - 1]) > 5)
+          errors.push(word + " in " + text);
+      }
+      for (const { segment, index, isWordLike } of words.segment(text)) {
+        if (isWordLike && /\p{Script=Han}/u.test(segment)) check(index, segment);
+      }
+      // Some ICU dictionaries split 在线 and 手续费 into smaller words.
+      for (const m of text.matchAll(
+        /在线|手续费|枢纽|额度|自动|确认|周[一二三四五六日]|IP 网段|退出退回 \d+|\d+(?:\.\d+)? (?:分钟|小时|秒|次|CKB|tUSD)/g,
+      )) check(m.index, m[0]);
+      if (el.closest(".terms") && /。 |归入 工作坊基金/.test(text))
+        errors.push("Unexpected space in " + text);
+    }
+    return errors;
+  });
+  assert.deepEqual(splits, [], view);
+}
+
 // Baseline measured in the English build before Chinese typography changes.
 // Include inherited fonts and tracking, which can change even when boxes fit.
 async function englishType(page: Page, expected: Record<string, string>) {
@@ -180,6 +223,8 @@ try {
     await page.locator("#live-entry button").getByText("实时测试网运行").waitFor();
     await page.locator(".guide").getByText("为 Alice 签到").waitFor();
     await fits(page, "home-zh-" + width);
+    await page.locator(".liquidity small").first().waitFor();
+    await chineseLines(page, "dashboard-" + width);
     await page.getByRole("heading", { name: "工作坊基金" }).waitFor();
     const titleLines = await page.locator(".heading h1").evaluate((el) =>
       Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)),
@@ -220,6 +265,8 @@ try {
       true,
     );
 
+    await chineseLines(page, "live-" + width);
+    const originalIntro = await dialog.locator(".live-intro").textContent();
     const fill = await dialog.locator(".live-intro").evaluate((el) => {
       const range = document.createRange();
       range.selectNodeContents(el);
@@ -300,12 +347,28 @@ try {
       "已开具账单", "Received", "Locked",
     ]);
 
+    await chineseLines(page, "Alice-" + width);
+    for (const name of ["Bob", "Nova", "报名页"]) {
+      await page.locator(".roles a").getByText(name, { exact: true }).click();
+      await page.locator(".terms summary").click();
+      await page.locator(".terms details[open] p").first().waitFor();
+      await chineseLines(page, name + "-" + width);
+    }
+    for (const name of ["成团控制台", "tUSD 演示"]) {
+      await page.locator(".roles a").getByText(name, { exact: true }).click();
+      if (name === "成团控制台") await page.locator(".quorum p").waitFor();
+      else await page.locator(".stats strong").first().getByText("tUSD").waitFor();
+      await page.locator(".liquidity small").first().waitFor();
+      await chineseLines(page, name + "-" + width);
+    }
+
     // Verify a ledger in zh, then switch back to en while results stay rendered
     await page.locator('.roles a[href="#verify"]').click();
     await page.locator(".verify h1").getByText("验证账本").waitFor();
     await page.locator(".verify button.primary").click();
     await page.locator(".verify").getByText(/与 CKB 测试网交易/).waitFor();
     await fits(page, "verify-zh-" + width);
+    await chineseLines(page, "verified-" + width);
 
     // Switch back to EN while on #verify -> results re-render in English without reloading
     await page.locator(".lang-switch").getByRole("button", { name: "EN" }).click();
@@ -326,6 +389,13 @@ try {
     await page.locator(".replay h1").getByText("测试网回放").waitFor();
     await page.locator(".playback h2").first().getByText("锁定第 1 个席位").waitFor();
     await fits(page, "replay-zh-" + width);
+    for (const run of await page.locator(".runs button").all()) {
+      await run.click();
+      for (const step of await page.locator(".playback li button").all()) {
+        await step.click();
+        await chineseLines(page, "replay-" + width);
+      }
+    }
 
     // Clicking EN/中文 updates an existing ?lang= query via history.replaceState (keeping hash), so reload keeps the choice
     await page.goto(pageOrigin + "/?lang=zh#verify");
@@ -336,6 +406,16 @@ try {
     await page.reload();
     await page.locator(".verify h1").getByText("Verify a ledger").waitFor();
     assert.equal(await page.locator("html").getAttribute("lang"), "en");
+
+    // Older engines still preserve compounds and the exact text for copying.
+    await page.addInitScript(() => {
+      Object.defineProperty(Intl, "Segmenter", { value: undefined });
+    });
+    await page.goto(pageOrigin + "/?lang=zh");
+    await page.locator(".liquidity").getByText("额度", { exact: true }).waitFor();
+    await page.locator("#live-entry button").click();
+    await dialog.getByText("本次运行", { exact: true }).waitFor();
+    assert.equal(await dialog.locator(".live-intro").textContent(), originalIntro);
 
     assert.deepEqual(errors, []);
     await context.close();

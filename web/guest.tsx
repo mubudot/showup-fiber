@@ -17,6 +17,7 @@ import {
   network,
   go,
   Heading,
+  Note,
   hour,
   link,
   Live,
@@ -57,7 +58,8 @@ function Terms({ e, t: ticket }: { e: Event; t?: Ticket }) {
               deposit: e.deposit,
               asset: e.asset,
             })}
-          </b>{" "}
+          </b>
+          {lang === "zh" ? "" : " "}
           {t("terms.withdrawBefore", { when: when(e.start, lang) })}
         </p>
       </div>
@@ -146,7 +148,7 @@ export function RSVP({
                     left: e.capacity - e.count,
                     capacity: e.capacity,
                   })}{" "}
-              · {when(e.start, lang)}
+              · {prose(when(e.start, lang), lang)}
             </p>
           </Heading>
           <p>
@@ -179,7 +181,7 @@ export function RSVP({
                   placeholder={t("rsvp.aliasPlaceholder")}
                 />
               </label>
-              <small>
+              <Note>
                 {e.count >= e.capacity
                   ? t("rsvp.waitlist")
                   : t("rsvp.interestOnly")}
@@ -187,7 +189,7 @@ export function RSVP({
                 {Date.now() < open
                   ? t("rsvp.comeBack", { when: when(open, lang) })
                   : t("rsvp.lockBeforeStart")}
-              </small>
+              </Note>
               {error}
               <button disabled={busy}>
                 {t("rsvp.submit")} <ArrowRight />

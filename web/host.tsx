@@ -26,6 +26,7 @@ import {
   Confirm,
   CopyButton,
   Heading,
+  Note,
   prose,
   network,
   networkLabel,
@@ -155,7 +156,7 @@ function GuestList({ guests, event }: Pick<Roster, "event" | "guests">) {
                 " · " + releaseLabel(releaseReason(g), lang)}
             </span>
           </div>
-          <small>
+          <Note>
             {[
               g.locked && t("guests.lockedAt", { when: when(g.locked, lang) }),
               g.checked &&
@@ -165,7 +166,7 @@ function GuestList({ guests, event }: Pick<Roster, "event" | "guests">) {
             ]
               .filter(Boolean)
               .join(" · ")}
-          </small>
+          </Note>
         </div>
       ))}
     </section>
@@ -206,7 +207,10 @@ export function Dashboard({
             lang,
           )}
           {e.asset === "tUSD" &&
-            t(simulated ? "dash.metaTusdSim" : "dash.metaTusdLive")}
+            prose(
+              t(simulated ? "dash.metaTusdSim" : "dash.metaTusdLive"),
+              lang,
+            )}
         </p>
       </Heading>
       <Quorum e={e} />
@@ -218,7 +222,7 @@ export function Dashboard({
               {value} <span>{e.asset}</span>
             </strong>
             {name === "Released" && (
-              <small>
+              <Note>
                 {t("dash.releasedBreakdown", {
                   door: stats["Door refunds"] * e.deposit,
                   withdrawal: stats["Withdrawal refunds"] * e.deposit,
@@ -231,7 +235,7 @@ export function Dashboard({
                   t("dash.releasedOther", {
                     other: stats["Other refunds"] * e.deposit,
                   })}
-              </small>
+              </Note>
             )}
           </div>
         ))}
@@ -244,13 +248,13 @@ export function Dashboard({
               capacity: e.capacity,
             })}
           </h2>
-          <small>
+          <Note>
             {t("dash.seatsSummary", {
               tickets: stats.Tickets,
               interested: stats.Interested,
               locked: stats.Locked,
             })}
-          </small>
+          </Note>
         </div>
         <div>
           <h2>
@@ -259,7 +263,7 @@ export function Dashboard({
               count: e.count,
             })}
           </h2>
-          <small>
+          <Note>
             {t("dash.releasesSummary", {
               door: stats["Door refunds"],
               withdrawal: stats["Withdrawal refunds"],
@@ -267,18 +271,18 @@ export function Dashboard({
             })}
             {!!e.quorum &&
               t("dash.quorumReleases", { quorum: stats["Quorum releases"] })}
-          </small>
+          </Note>
         </div>
         <div>
           <h2>{t("dash.outcomes")}</h2>
-          <small>
+          <Note>
             {t("dash.outcomesSummary", {
               forfeited: stats.Forfeited,
               withdrawn: stats.Withdrawn,
               expired: stats.Expired,
               pending: stats.Pending,
             })}
-          </small>
+          </Note>
         </div>
       </div>
       <section className="card diagnostics">
@@ -293,7 +297,7 @@ export function Dashboard({
         )}
         <details open>
           <summary>{t("dash.fiberActivity")}</summary>
-          <small>{t("dash.activityHint")}</small>
+          <Note>{t("dash.activityHint")}</Note>
           <div className="calls">
             {!activity?.length && <p>{t("dash.activityEmpty")}</p>}
             {activity?.slice(0, all ? undefined : 5).map((a) => (
@@ -416,7 +420,7 @@ export function Dashboard({
                   })
                 : t("dash.nothingOwed")}
           </p>
-          <small>
+          <Note>
             {t("dash.forfeitBreakdown", {
               noShows,
               deposit: e.deposit,
@@ -426,13 +430,13 @@ export function Dashboard({
                   ? t("dash.feesUnknown")
                   : formatAsset(payerFees, e.asset),
             })}
-          </small>
+          </Note>
           {e.payout ? (
             <PayoutRecord event={e} />
           ) : (
             <>
               {!simulated && money.Forfeited > 0 && (
-                <small>{t("dash.payManually")}</small>
+                <Note>{t("dash.payManually")}</Note>
               )}
               {(disk || location.protocol === "http:") &&
                 e.closed &&
@@ -455,12 +459,12 @@ export function Dashboard({
                             autoComplete="off"
                           />
                         </label>
-                        <small>
+                        <Note>
                           {t("dash.beneficiaryHint", {
                             amount: money.Forfeited,
                             asset: e.asset,
                           })}
-                        </small>
+                        </Note>
                       </>
                     )}
                     <Confirm
@@ -494,7 +498,7 @@ export function Dashboard({
             </>
           )}
           {!e.closed && (
-            <small>
+            <Note>
               {t("dash.closeInfo", {
                 end: when(e.end, lang),
                 policy: e.auto_close
@@ -506,7 +510,7 @@ export function Dashboard({
                   e.auto_close ? "dash.untilAutoClose" : "dash.untilCutoff",
                 ),
               })}
-            </small>
+            </Note>
           )}
         </div>
         {document.documentElement.hasAttribute("data-sandbox") &&

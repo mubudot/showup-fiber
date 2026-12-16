@@ -337,20 +337,29 @@
     proof.append(name, code);
   }
 
-  // Preserve text for copying and accessibility. Only short Chinese phrases
-  // and number / unit pairs need to stay together at a line boundary.
+  // Keep domain terms and quantities intact even where ICU treats them
+  // as several words. This panel also runs standalone, outside React.
+  const zhWords = typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter("zh", { granularity: "word" })
+    : null;
+  const units = /本次运行|IP 网段|每小时|测试网|模拟控制台|\d+ (?:分钟|小时|秒|次|CKB)/;
+  const fallback = /连接钱包|收到资金|自动取消|选择缺席|主办方|一笔付款|退还给|关闭此面板/;
+  const groups = new RegExp("(" + units.source + (zhWords ? "" : "|" + fallback.source) + ")");
+
   function keepUnits(el) {
     if (lang !== "zh") return;
-    const parts = el.textContent.split(
-      /(本次运行|IP 网段|每小时|测试网|连接钱包|收到资金|模拟控制台|自动取消|选择缺席|主办方|一笔付款|退还给|关闭此面板|\d+ (?:分钟|小时|秒|次|CKB))/g,
-    );
-    if (parts.length === 1) return;
-    el.replaceChildren(...parts.map((part, i) => {
-      if (i % 2 === 0) return part;
+    function phrase(text) {
       const span = document.createElement("span");
       span.className = "live-unit";
-      span.textContent = part;
+      span.textContent = text;
       return span;
+    }
+    el.replaceChildren(...el.textContent.split(groups).flatMap((part, i) => {
+      if (i % 2) return phrase(part);
+      if (!zhWords) return part;
+      return Array.from(zhWords.segment(part), ({ segment, isWordLike }) =>
+        isWordLike && /\p{Script=Han}{2}/u.test(segment) ? phrase(segment) : segment,
+      );
     }));
   }
 

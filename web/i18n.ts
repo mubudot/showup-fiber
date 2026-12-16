@@ -1072,7 +1072,7 @@ export const zh: Record<DictKey, string> = {
   "terms.withdrawBefore": "在 {when} 前主动退出同样全额退回。",
   "terms.tusdSimulated": "仅模拟 tUSD，无实时 UDT 或法币价值。",
   "terms.tusdTestnet": "测试网 xUDT，无法币价值。",
-  "terms.missCheckinBefore": "若缺席未签到，活动关闭时枢纽将扣除押金并归入 ",
+  "terms.missCheckinBefore": "若缺席未签到，活动关闭时枢纽将扣除押金并归入",
   "terms.missCheckinAfter": "，随后手动拨付。",
   "terms.channelExpiry": "你的通道显示到期时间为 {when}。",
   "terms.keepOnline":
@@ -1085,8 +1085,8 @@ export const zh: Record<DictKey, string> = {
   "terms.otherWallets":
     "其他钱包最长可能锁定资金 14 天，请在发起通道中查看实际到期时间。",
   "terms.finalDelta": "支付要求的最终时间差（final delta）为 {seconds} 秒。",
-  "terms.hubTlcExpires": " 枢纽 TLC 到期于 {when}。",
-  "terms.payerTlcExpires": " 付款方 TLC 到期于 {when}。",
+  "terms.hubTlcExpires": "枢纽 TLC 到期于 {when}。",
+  "terms.payerTlcExpires": "付款方 TLC 到期于 {when}。",
   "rsvp.tag": "免费报名",
   "rsvp.ended": "报名已截止",
   "rsvp.seatsLeft": "剩余 {left} / {capacity} 个名额",

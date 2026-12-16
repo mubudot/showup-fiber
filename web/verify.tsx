@@ -11,7 +11,7 @@ import {
 import opening from "../docs/story/opening.json";
 import closing from "../docs/story/anchored.json";
 import { mock } from "./anchor.tsx";
-import { prose } from "./ui.tsx";
+import { Note, prose } from "./ui.tsx";
 import { useI18n, type DictKey } from "./i18n.ts";
 
 type Row = Check | "History link" | "Commitment";
@@ -196,7 +196,7 @@ export function Verify() {
           {t("verify.tamperDeposit")}
         </button>
       </div>
-      <small>{t("verify.exampleHint")}</small>
+      <Note>{t("verify.exampleHint")}</Note>
       <div className="pair">
         <label>
           {t("verify.signerPinLabel")}
@@ -255,7 +255,7 @@ export function Verify() {
             )}
             {result.match && (
               <p>
-                {t("verify.matchesOutputBefore")}
+                {prose(t("verify.matchesOutputBefore"), lang)}
                 <a
                   target="_blank"
                   rel="noreferrer"
@@ -265,9 +265,12 @@ export function Verify() {
                 >
                   tx {mock.tx.slice(0, 12)}… ↗
                 </a>
-                {t("verify.matchesOutputAfter", {
-                  block: mock.block.toLocaleString("en-US"),
-                })}
+                {prose(
+                  t("verify.matchesOutputAfter", {
+                    block: mock.block.toLocaleString("en-US"),
+                  }),
+                  lang,
+                )}
               </p>
             )}
           </div>
