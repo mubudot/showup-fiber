@@ -11,6 +11,7 @@ import {
 import opening from "../docs/story/opening.json";
 import closing from "../docs/story/anchored.json";
 import { mock } from "./anchor.tsx";
+import { prose } from "./ui.tsx";
 import { useI18n, type DictKey } from "./i18n.ts";
 
 type Row = Check | "History link" | "Commitment";
@@ -126,7 +127,7 @@ async function inspect(docs: Head[], pin: string): Promise<Result> {
 }
 
 export function Verify() {
-  const { t, tBackend } = useI18n();
+  const { t, tBackend, lang } = useI18n();
   const [result, show] = useState<Result>();
   const [busy, setBusy] = useState(false);
   const [pin, setPin] = useState("");
@@ -186,7 +187,7 @@ export function Verify() {
   return (
     <section className="verify stack">
       <h1>{t("verify.title")}</h1>
-      <p>{t("verify.intro")}</p>
+      <p>{prose(t("verify.intro"), lang)}</p>
       <div className="buttons">
         <button className="primary" disabled={busy} onClick={() => run()}>
           {t("verify.loadMock")}

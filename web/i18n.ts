@@ -222,6 +222,7 @@ export const en = {
   "receipt.hint":
     "Revealed preimage. A match confirms the hash only. Check your wallet for settlement.",
   "timeline.title": "Fiber timeline",
+  "timeline.issued": "Invoice issued",
   "timeline.observed": "· Operator-observed",
   "timeline.payerPrefix": "Payer · ",
   "timeline.hubPrefix": "Hub · ",
@@ -909,7 +910,7 @@ export const zh: Record<DictKey, string> = {
   "create.myEvents": "当前标签页的我的活动",
   "create.sectionDetails": "活动信息",
   "create.eventName": "活动名称",
-  "create.eventNamePlaceholder": "Fiber 开发者之夜",
+  "create.eventNamePlaceholder": "Fiber Builders Night",
   "create.venue": "活动地点",
   "create.venuePlaceholder": "台北 Studio 3",
   "create.starts": "开始时间",
@@ -987,6 +988,7 @@ export const zh: Record<DictKey, string> = {
   "receipt.unavailable": "无法校验 SHA-256",
   "receipt.hint": "已披露的支付原像。匹配仅证明哈希一致，实际结算请以钱包为准。",
   "timeline.title": "Fiber 支付时间线",
+  "timeline.issued": "已开具账单",
   "timeline.observed": "· 运营方观测记录",
   "timeline.payerPrefix": "付款方 · ",
   "timeline.hubPrefix": "枢纽 · ",
@@ -1361,7 +1363,7 @@ export const zh: Record<DictKey, string> = {
   // 验证账本页
   "verify.title": "验证账本",
   "verify.intro":
-    "选择 v3 CKB 或 v4 tUSD 账本快照，或连续多个检查点文件。所有文件仅在本地标签页校验，按序号依次核验。签名本身无法证明签名者身份或实际到场情况。",
+    "选择 v3 CKB 或 v4 tUSD 账本快照，或一组连续的检查点文件。文件仅在当前标签页按序号核验。签名无法证明签名者身份或实际到场情况。",
   "verify.loadMock": "加载公开模拟示例",
   "verify.tamperDeposit": "尝试将押金 +1（篡改测试）",
   "verify.exampleHint":

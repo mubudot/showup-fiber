@@ -70,6 +70,7 @@ export const tourEn = {
   tagPrefix: "GUIDED DEMO",
   eventMinimum: "Minimum of three",
   eventStandard: "Fiber Builders Night",
+  invoiceIssued: "Invoice issued",
   totalHeld: "Held",
   totalReleased: "Released",
   totalForfeited: "Forfeited",
@@ -147,13 +148,14 @@ export const tourZh: Record<TourKey, string> = {
   recordPayout: "登记拨付",
   tagPrefix: "离线引导演示",
   eventMinimum: "最低 3 人成团",
-  eventStandard: "Fiber 开发者之夜",
+  eventStandard: "Fiber Builders Night",
+  invoiceIssued: "已开具账单",
   totalHeld: "冻结中",
   totalReleased: "已退回",
   totalForfeited: "已扣除",
   ledgerHeading: "公开账本",
   ledgerIntro:
-    "对模拟支付生成真实的 v3 签名。每次刷新页面都会生成全新的签名密钥。",
+    "对模拟支付生成真实的 v3 签名。刷新页面将生成新的签名密钥。",
   verifyBtn: "验证账本签名",
   downloadBtn: "下载快照",
   checkedNote: "{name} · 已通过 cancel_invoice 退回 1 CKB",
@@ -450,7 +452,7 @@ function runTour() {
             ? t("ticketRefunded")
             : t("ticketForfeited", { fee: routed ? "0.001" : "0" })
       }</p>
-   <code>${row.payment_hash}</code><p>${row.timeline.steps.map((s) => s.outcome).join(" → ")}</p>${button(t("openDoor"), "go:Door", true)}`;
+   <code>${row.payment_hash}</code><p>${row.timeline.steps.map(({ outcome }) => outcome === tourEn.invoiceIssued ? t("invoiceIssued") : outcome).join(" → ")}</p>${button(t("openDoor"), "go:Door", true)}`;
     } else {
       const guide = quorum
         ? closed

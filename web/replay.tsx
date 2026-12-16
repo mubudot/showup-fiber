@@ -10,6 +10,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { recordingDate, recordings, type Recording } from "./recordings.ts";
+import { prose } from "./ui.tsx";
 import { useI18n } from "./i18n.ts";
 
 export function Replay() {
@@ -45,7 +46,7 @@ export function Replay() {
 }
 
 function Player({ run }: { run: Recording }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const step = run.steps[index];
@@ -91,7 +92,7 @@ function Player({ run }: { run: Recording }) {
               <strong>{step.after}</strong>
             </div>
           </div>
-          <p>{t(step.detailKey)}</p>
+          <p>{prose(t(step.detailKey), lang)}</p>
         </div>
         <div className="transport">
           <button
@@ -143,7 +144,7 @@ function Player({ run }: { run: Recording }) {
       <aside className="stack">
         <div>
           <h2>{t(run.nameKey)}</h2>
-          <p>{t(run.contextKey)}</p>
+          <p>{prose(t(run.contextKey), lang)}</p>
         </div>
         <ol aria-label={t("replay.stepsLabel")}>
           {run.steps.map((s, i) => (

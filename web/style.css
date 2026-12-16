@@ -1631,8 +1631,19 @@ html:lang(zh) body {
 html:lang(zh) p {
   line-height: 1.65;
 }
-html:lang(zh) :is(.heading > p, .verify > p, .terms p) {
-  text-wrap: balance;
+html:lang(zh) :is(.heading, .verify, .terms, .replay) p,
+html:lang(zh) .guide b {
+  text-wrap: pretty;
+  line-break: strict;
+}
+html:lang(zh) .phrase {
+  white-space: nowrap;
+}
+html:lang(zh) .call {
+  line-height: 1.45;
+}
+html:lang(zh) .call b {
+  font-family: DM, sans-serif;
 }
 :where(html:lang(zh)) :is(h1, h2, legend) {
   font-family: Space, var(--cjk);

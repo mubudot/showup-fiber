@@ -337,6 +337,23 @@
     proof.append(name, code);
   }
 
+  // Preserve text for copying and accessibility. Only short Chinese phrases
+  // and number / unit pairs need to stay together at a line boundary.
+  function keepUnits(el) {
+    if (lang !== "zh") return;
+    const parts = el.textContent.split(
+      /(本次运行|IP 网段|每小时|测试网|连接钱包|收到资金|模拟控制台|自动取消|选择缺席|主办方|一笔付款|退还给|关闭此面板|\d+ (?:分钟|小时|秒|次|CKB))/g,
+    );
+    if (parts.length === 1) return;
+    el.replaceChildren(...parts.map((part, i) => {
+      if (i % 2 === 0) return part;
+      const span = document.createElement("span");
+      span.className = "live-unit";
+      span.textContent = part;
+      return span;
+    }));
+  }
+
   function renderStatic() {
     entryNote.textContent = t("entryNote");
     entryButton.textContent = t("entryButton");
@@ -354,6 +371,8 @@
     find('[data-act="refresh"]').textContent = t("actRefresh");
     find('[data-act="done"]').textContent = t("actDone");
     footEl.textContent = t("footnote");
+    keepUnits(introEl);
+    keepUnits(footEl);
   }
 
   function renderDynamic() {
@@ -389,6 +408,8 @@
     else if (lastError.kind === "unavailable")
       problem.textContent = t("unavailable");
     else problem.textContent = t("unreachable");
+    keepUnits(message);
+    keepUnits(problem);
   }
 
   renderStatic();

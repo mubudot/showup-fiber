@@ -22,6 +22,7 @@ import {
   Live,
   LocalizedError,
   Poster,
+  prose,
   Quorum,
   useAction,
   when,
@@ -43,7 +44,9 @@ import {
 
 // Guest timeout guidance ("One direct test hold returned early") is stored in i18n.ts under terms.keepOnline.
 function Terms({ e, t: ticket }: { e: Event; t?: Ticket }) {
-  const { t, lang } = useI18n();
+  const { t: translate, lang } = useI18n();
+  const t = (...args: Parameters<typeof translate>) =>
+    prose(translate(...args), lang);
   return (
     <div className="terms">
       <div>
@@ -71,7 +74,7 @@ function Terms({ e, t: ticket }: { e: Event; t?: Ticket }) {
             </b>
           )}
           {t("terms.missCheckinBefore")}
-          <b>{demoLabel(e.id, e.fund, lang)}</b>
+          <b>{prose(demoLabel(e.id, e.fund, lang), lang)}</b>
           {t("terms.missCheckinAfter")}
         </p>
       </div>

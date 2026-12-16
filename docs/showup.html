@@ -258,7 +258,8 @@
       }
       html:lang(zh) p {
         line-height: 1.65;
-        text-wrap: balance;
+        text-wrap: pretty;
+        line-break: strict;
       }
       html:lang(zh) section small {
         font-size: 13px;
@@ -557,6 +558,7 @@
     tagPrefix: "GUIDED DEMO",
     eventMinimum: "Minimum of three",
     eventStandard: "Fiber Builders Night",
+    invoiceIssued: "Invoice issued",
     totalHeld: "Held",
     totalReleased: "Released",
     totalForfeited: "Forfeited",
@@ -627,12 +629,13 @@
     recordPayout: "\u767B\u8BB0\u62E8\u4ED8",
     tagPrefix: "\u79BB\u7EBF\u5F15\u5BFC\u6F14\u793A",
     eventMinimum: "\u6700\u4F4E 3 \u4EBA\u6210\u56E2",
-    eventStandard: "Fiber \u5F00\u53D1\u8005\u4E4B\u591C",
+    eventStandard: "Fiber Builders Night",
+    invoiceIssued: "\u5DF2\u5F00\u5177\u8D26\u5355",
     totalHeld: "\u51BB\u7ED3\u4E2D",
     totalReleased: "\u5DF2\u9000\u56DE",
     totalForfeited: "\u5DF2\u6263\u9664",
     ledgerHeading: "\u516C\u5F00\u8D26\u672C",
-    ledgerIntro: "\u5BF9\u6A21\u62DF\u652F\u4ED8\u751F\u6210\u771F\u5B9E\u7684 v3 \u7B7E\u540D\u3002\u6BCF\u6B21\u5237\u65B0\u9875\u9762\u90FD\u4F1A\u751F\u6210\u5168\u65B0\u7684\u7B7E\u540D\u5BC6\u94A5\u3002",
+    ledgerIntro: "\u5BF9\u6A21\u62DF\u652F\u4ED8\u751F\u6210\u771F\u5B9E\u7684 v3 \u7B7E\u540D\u3002\u5237\u65B0\u9875\u9762\u5C06\u751F\u6210\u65B0\u7684\u7B7E\u540D\u5BC6\u94A5\u3002",
     verifyBtn: "\u9A8C\u8BC1\u8D26\u672C\u7B7E\u540D",
     downloadBtn: "\u4E0B\u8F7D\u5FEB\u7167",
     checkedNote: "{name} \xB7 \u5DF2\u901A\u8FC7 cancel_invoice \u9000\u56DE 1 CKB",
@@ -864,7 +867,7 @@
       } else if (ticket) {
         const { name, row, routed } = ticket;
         body = `<h2>${escape(name)} \xB7 ${statusText(row.status)}</h2><p>${row.status === "Locked" ? t("ticketLocked") : row.status === "Refunded" ? t("ticketRefunded") : t("ticketForfeited", { fee: routed ? "0.001" : "0" })}</p>
-   <code>${row.payment_hash}</code><p>${row.timeline.steps.map((s) => s.outcome).join(" \u2192 ")}</p>${button(t("openDoor"), "go:Door", true)}`;
+   <code>${row.payment_hash}</code><p>${row.timeline.steps.map(({ outcome }) => outcome === tourEn.invoiceIssued ? t("invoiceIssued") : outcome).join(" \u2192 ")}</p>${button(t("openDoor"), "go:Door", true)}`;
       } else {
         const guide = quorum ? closed ? t("guideQuorumClosed") : t("guideQuorumOpen") : closed ? amount ? payout ? t("guidePaid") : t("guideRecordPayout") : t("guideAllReleased") : ended ? t("guideReadyClose") : t("guideStart");
         body = `<h2>${quorum ? closed ? t("headingQuorumMissed") : t("headingMinimumThree") : closed ? t("headingEventClosed") : ended ? t("headingReadyClose") : t("headingGuestList")}</h2><p>${guide}</p>`;

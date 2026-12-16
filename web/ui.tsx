@@ -8,6 +8,7 @@ import {
 import {
   getLang,
   demoLabel,
+  en,
   localeTag,
   statusLabel,
   t,
@@ -59,6 +60,19 @@ export const time = (ts: number, lang: Lang = getLang()) =>
     hour: "numeric",
     minute: "2-digit",
   });
+// Group only short units in translated prose, keeping the original text
+// intact for copying. Longer clauses still wrap at normal CJK boundaries.
+export function prose(text: string, lang: Lang) {
+  if (lang !== "zh") return text;
+  const units =
+    /(\d+月\d+日周[一二三四五六日] · \d+:\d+|\+?\d+(?:\.\d+)? (?:测试网 CKB|CKB|tUSD|个名额|人|位|天|秒)|检查点文件|标签页|按序号|核验|签名者|签名|实际到场情况|主动退出|同样|全额退回|扣除|归入|工作坊基金|随后手动拨付|结算|直连钱包|Alice 钱包|使用|恢复|另一次|观测区间值|支付成功|锁定时已预扣|两笔冻结|均被取消|活动|支付手续费|押金|账单|仍为)/g;
+  return text.split(units).map((part, i) =>
+    i % 2 ? (
+      <span className="phrase" key={i}>{part}</span>
+    ) : part,
+  );
+}
+
 export const when = (ts: number, lang: Lang = getLang()) =>
   Number.isFinite(ts)
     ? date(ts, lang) + " · " + time(ts, lang)
@@ -531,7 +545,7 @@ export function Timeline({
                   : outcome.endsWith("_invoice")
                     ? t("timeline.attemptPrefix")
                     : ""}
-              {outcome}
+              {outcome === en["timeline.issued"] ? t("timeline.issued") : outcome}
             </span>
           </li>
         ))}

@@ -220,6 +220,20 @@ try {
       true,
     );
 
+    const fill = await dialog.locator(".live-intro").evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const rects = Array.from(range.getClientRects());
+      const first = rects.filter((r) => Math.abs(r.top - rects[0].top) < 3);
+      const box = el.getBoundingClientRect();
+      return (Math.max(...first.map((r) => r.right)) - box.left) / box.width;
+    });
+    assert.ok(fill > 0.85, "Chinese intro should use the available width");
+    for (const phrase of ["本次运行", "IP 网段", "24 小时"]) {
+      const unit = dialog.getByText(phrase, { exact: true });
+      assert.equal(await unit.evaluate((el) => el.getClientRects().length), 1);
+    }
+
     // Check 120 / 200 per-network limits in zh, and verify EN renders "120 per hour and 200 in 24 hours"
     healthLimits = { ...healthLimits, perHour: 120, perClientDay: 200 };
     await dialog.locator(".live-top button").click();
@@ -279,6 +293,13 @@ try {
     await dialog.locator(".live-top button").click();
     await dialog.waitFor({ state: "hidden" });
 
+    await page.locator(".roles a").getByText("Alice", { exact: true }).click();
+    await page.locator(".terms summary").click();
+    const timeline = page.locator(".timeline li span");
+    assert.deepEqual((await timeline.allTextContents()).slice(0, 3), [
+      "已开具账单", "Received", "Locked",
+    ]);
+
     // Verify a ledger in zh, then switch back to en while results stay rendered
     await page.locator('.roles a[href="#verify"]').click();
     await page.locator(".verify h1").getByText("验证账本").waitFor();
@@ -336,6 +357,11 @@ try {
     await page.goto(pathToFileURL(file).href);
     await page.waitForFunction(() => document.documentElement.lang === "zh-CN");
     await fits(page, label + "-zh-390");
+    if (label === "tour") {
+      await page.getByText("Fiber Builders Night", { exact: true }).first().waitFor();
+      await page.locator('[data-action="go:Alice"]').click();
+      await page.getByText("已开具账单 → Received → Locked").waitFor();
+    }
     await page.locator(".lang-switch").getByRole("button", { name: "EN" }).click();
     await page.waitForFunction(() => document.documentElement.lang === "en");
     await fits(page, label + "-en-390");

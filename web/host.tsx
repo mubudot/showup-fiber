@@ -26,6 +26,7 @@ import {
   Confirm,
   CopyButton,
   Heading,
+  prose,
   network,
   networkLabel,
   Ledger,
@@ -195,12 +196,15 @@ export function Dashboard({
         title={demoLabel(e.id, e.title, lang)}
       >
         <p>
-          {t("dash.meta", {
-            when: when(e.start, lang),
-            tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-            venue: demoLabel(e.id, e.venue, lang),
-            capacity: e.capacity,
-          })}
+          {prose(
+            t("dash.meta", {
+              when: when(e.start, lang),
+              tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              venue: demoLabel(e.id, e.venue, lang),
+              capacity: e.capacity,
+            }),
+            lang,
+          )}
           {e.asset === "tUSD" &&
             t(simulated ? "dash.metaTusdSim" : "dash.metaTusdLive")}
         </p>

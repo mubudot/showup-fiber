@@ -79,6 +79,10 @@ test("only seeded workshops translate their labels, including the fund", (ctx) =
 test("en and zh dictionaries have identical keys, placeholders and non-empty values", () => {
   assertParity("web/i18n.ts", en, zh);
   assertParity("web/tour.ts", tourEn, tourZh);
+  assert.equal(tourZh.eventStandard, "Fiber Builders Night");
+  assert.equal(zh["create.eventNamePlaceholder"], tourEn.eventStandard);
+  assert.equal(tourZh.invoiceIssued, "已开具账单");
+  assert.equal(zh["timeline.issued"], tourZh.invoiceIssued);
   const { dict, liveBackendZh } = loadLiveDictionaries();
   assertParity("live/client.js", dict.en, dict.zh);
   for (const [key, value] of Object.entries(backendZh)) {
