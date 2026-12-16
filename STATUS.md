@@ -2,6 +2,7 @@
 
 ## Verified
 
+- [Round 27](FIXES27.md) adjusts Chinese typography and localizes the seeded workshop labels. The Pages candidate is pending deployment.
 - Pending Pages deployment · [Round 26](FIXES26.md) adds a dependency-free English / Simplified Chinese (`EN / 中文`) frontend layer across the React app, Live testnet run panel and offline tour, with English kept as the default. No backend, engine, payment, ledger, route or rate-limit logic changed.
 - Pending backend upgrade · 200 live starts per UTC day across the site. The separate 20-settlement limit, network quotas and read limits are unchanged. [Upgrade and liquidity](FIXES25.md#daily-live-run-cap)
 - [Pages](https://showup-fiber.pages.dev/) is deployed with the optional **Live testnet run** panel connected to [the public backend](https://showup-fiber.duckdns.org). The [production check](docs/release/SHIP3.md) matched all 951,156 bytes and seven release markers.
