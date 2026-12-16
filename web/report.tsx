@@ -13,7 +13,7 @@ import {
   useAction,
   type Roster,
 } from "./ui.tsx";
-import { localeTag, useI18n } from "./i18n.ts";
+import { demoLabel, localeTag, useI18n } from "./i18n.ts";
 
 // Freeze a single verified response for the sheet, download and command.
 // Never merge a stale organiser fee with a newer set of forfeitures.
@@ -143,7 +143,7 @@ export function EventReport(
             : t(simulated ? "nav.simulatedFiber" : "nav.fiberTestnet")}
         </b>
       </div>
-      <h1>{sheet.title}</h1>
+      <h1>{demoLabel(event, sheet.title, lang)}</h1>
       <p>
         {t("report.closedPrefix")}
         <time dateTime={closeDate.toISOString()}>
@@ -172,7 +172,7 @@ export function EventReport(
         })}
       </p>
       {pending > 0 && <b>{t("report.interim")}</b>}
-      <h2>{t("report.settlementHeading", { fund })}</h2>
+      <h2>{t("report.settlementHeading", { fund: demoLabel(event, fund, lang) })}</h2>
       <dl>
         {[
           [t("report.rowDeposit"), amount(unit)],

@@ -34,6 +34,7 @@ import {
   type Roster,
 } from "./ui.tsx";
 import {
+  demoLabel,
   localeTag,
   statusLabel,
   useI18n,
@@ -70,7 +71,7 @@ function Terms({ e, t: ticket }: { e: Event; t?: Ticket }) {
             </b>
           )}
           {t("terms.missCheckinBefore")}
-          <b>{e.fund}</b>
+          <b>{demoLabel(e.id, e.fund, lang)}</b>
           {t("terms.missCheckinAfter")}
         </p>
       </div>
@@ -134,7 +135,7 @@ export function RSVP({
     <>
       <div className="layout">
         <section>
-          <Heading title={e.title} tag={t("rsvp.tag")}>
+          <Heading title={demoLabel(e.id, e.title, lang)} tag={t("rsvp.tag")}>
             <p>
               {ended
                 ? t("rsvp.ended")
@@ -496,7 +497,7 @@ export function Pass({
       case "Refunded":
         return t("pass.noteRefunded");
       case "Forfeited":
-        return t("pass.noteForfeited", { fund: e.fund });
+        return t("pass.noteForfeited", { fund: demoLabel(e.id, e.fund, lang) });
       case "Expired":
         return t("pass.noteExpired");
       case "Withdrawn":
@@ -506,7 +507,7 @@ export function Pass({
   return (
     <div className={ticket.qr ? "layout locked" : "layout"}>
       <section className="stack">
-        <Heading tag={t("pass.tag", { name: ticket.name })} title={e.title} />
+        <Heading tag={t("pass.tag", { name: ticket.name })} title={demoLabel(e.id, e.title, lang)} />
         <div className="line">
           <b className="pill">{pillText}</b>
           {ticket.status === "Locked" && (

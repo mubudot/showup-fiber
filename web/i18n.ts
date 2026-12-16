@@ -53,6 +53,10 @@ export const en = {
   "nav.nodePanel": "Node panel",
   "nav.reloadToReset": "Reload to reset",
   "nav.demoRoles": "Demo roles",
+  "demo.fund": "Workshop fund",
+  "demo.minimum": "Minimum of three",
+  "demo.stableMinimum": "Stable minimum (simulated)",
+  "demo.stableDeposit": "Stable deposit (simulated)",
   "nav.testnetReplay": "Testnet replay",
   "nav.verifyLedger": "Verify a ledger",
   "nav.language": "Language",
@@ -816,6 +820,10 @@ export const zh: Record<DictKey, string> = {
   "nav.nodePanel": "节点面板",
   "nav.reloadToReset": "刷新可重置",
   "nav.demoRoles": "演示角色",
+  "demo.fund": "工作坊基金",
+  "demo.minimum": "最低 3 人成团",
+  "demo.stableMinimum": "稳定币成团（模拟）",
+  "demo.stableDeposit": "稳定币押金（模拟）",
   "nav.testnetReplay": "测试网回放",
   "nav.verifyLedger": "验证账本",
   "nav.language": "语言切换",
@@ -1875,6 +1883,36 @@ export function translateBackendMessage(
   m = message.match(/^Generated ([^ ]+) · Event closed ([^ ]+)$/);
   if (m) return `生成于 ${m[1]} · 活动关闭于 ${m[2]}`;
   return message;
+}
+
+// Capture only the original workshop IDs. Later "My event" routes and signed
+// ledger fields must keep the organiser's exact text, even for matching names.
+const workshops = new Set<string>();
+export function setDemoWorkshops(roles?: Record<string, string>) {
+  workshops.clear();
+  for (const name of [
+    "Dashboard",
+    "Minimum dashboard",
+    "tUSD demo",
+    "tUSD minimum",
+  ]) {
+    const id = roles?.[name]?.split("/")[1];
+    if (id) workshops.add(id);
+  }
+}
+
+const workshopLabels = new Map<string, string>([
+  [en["demo.fund"], zh["demo.fund"]],
+  [en["demo.minimum"], zh["demo.minimum"]],
+  [en["demo.stableMinimum"], zh["demo.stableMinimum"]],
+  [en["demo.stableDeposit"], zh["demo.stableDeposit"]],
+  [en["create.venuePlaceholder"], zh["create.venuePlaceholder"]],
+]);
+
+export function demoLabel(id: string | undefined, value: string, lang: Lang) {
+  return lang === "zh" && id && workshops.has(id)
+    ? workshopLabels.get(value) ?? value
+    : value;
 }
 
 export function roleLabel(name: string, lang: Lang = currentLang): string {

@@ -25,6 +25,29 @@ async function fits(page: Page, label: string) {
   assert.ok(ok, "Horizontal overflow on " + label);
 }
 
+// Baseline measured in the English build before Chinese typography changes.
+// Include inherited fonts and tracking, which can change even when boxes fit.
+async function englishType(page: Page, expected: Record<string, string>) {
+  assert.equal(await page.locator("html").getAttribute("lang"), "en");
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  for (const [selector, value] of Object.entries(expected)) {
+    const actual = await page
+      .locator(selector)
+      .first()
+      .evaluate((el) => {
+        const s = getComputedStyle(el);
+        return [
+          s.fontFamily,
+          s.fontSize,
+          s.fontWeight,
+          s.lineHeight,
+          s.letterSpacing,
+        ].join(" ");
+      });
+    assert.equal(actual, value, selector);
+  }
+}
+
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   // 1. Default locale en-US vs zh-CN, URL override, localStorage persistence, in-place switching
@@ -124,6 +147,23 @@ try {
       "Live testnet run",
     );
     await fits(page, "home-en-" + width);
+    const phone = width === 390;
+    await englishType(page, {
+      ".heading h1": phone
+        ? "Space, sans-serif 38px 700 41.04px -1.9px"
+        : "Space, sans-serif 57px 700 61.56px -2.85px",
+      ".heading p": "DM, sans-serif 16px 400 24.8px normal",
+      ".stats .mono": "ui-monospace, monospace 11px 600 15.95px 1.2px",
+      ".stats strong": "Space, sans-serif 38px 700 41.04px -1.9px",
+      ".metrics h2": "Space, sans-serif 20px 700 21.6px -0.7px",
+      ".ledger h2": "Space, sans-serif 22px 700 23.76px -0.77px",
+      ".guide b": phone
+        ? "DM, sans-serif 14px 700 16.1px normal"
+        : "DM, sans-serif 16px 700 23.2px normal",
+      ".roles a": phone
+        ? "DM, sans-serif 13px 700 18.85px normal"
+        : "DM, sans-serif 14px 700 20.3px normal",
+    });
 
     // Record current hash route and advance simulation state before switching language
     const initialHash = await page.evaluate(() => location.hash);
@@ -140,6 +180,15 @@ try {
     await page.locator("#live-entry button").getByText("实时测试网运行").waitFor();
     await page.locator(".guide").getByText("为 Alice 签到").waitFor();
     await fits(page, "home-zh-" + width);
+    await page.getByRole("heading", { name: "工作坊基金" }).waitFor();
+    const titleLines = await page.locator(".heading h1").evaluate((el) =>
+      Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)),
+    );
+    const navRows = await page.locator(".roles a").evaluateAll((links) =>
+      new Set(links.map((a) => a.getBoundingClientRect().top)).size,
+    );
+    assert.equal(titleLines, 1);
+    assert.equal(navRows, phone ? 2 : 1);
 
     // Reload preserves localStorage choice (zh)
     await page.reload();
@@ -181,6 +230,13 @@ try {
     await dialog.locator(".live-top button").click();
     await page.locator(".lang-switch").getByRole("button", { name: "EN" }).click();
     await page.locator("#live-entry button").click();
+    await englishType(page, {
+      "#live-run h2": "Space, sans-serif 28.8px 700 normal -1.008px",
+      ".live-intro": "DM, sans-serif 16px 400 24.8px normal",
+      ".live-progress": "DM, sans-serif 16px 650 23.2px normal",
+      ".live-foot": "DM, sans-serif 13px 400 18.85px normal",
+      ".live-actions button": "DM, sans-serif 15.68px 650 normal normal",
+    });
     await dialog
       .getByText("Ready · 4 of 200 daily runs used. Per network, up to 120 per hour and 200 in 24 hours.")
       .waitFor();
@@ -236,10 +292,15 @@ try {
     await page.locator(".verify h1").getByText("Verify a ledger").waitFor();
     await page.locator(".verify").getByText(/Matches CKB testnet output 0/).waitFor();
     await fits(page, "verify-en-" + width);
+    const sectionTitle = phone
+      ? "Space, sans-serif 32px 700 34.56px -1.6px"
+      : "Space, sans-serif 46px 700 49.68px -2.3px";
+    await englishType(page, { ".verify h1": sectionTitle });
 
     // Testnet replay in zh and en
     await page.locator('.roles a[href="#replay"]').click();
     await page.locator(".replay h1").getByText("Testnet replay").waitFor();
+    await englishType(page, { ".replay h1": sectionTitle });
     await page.locator(".lang-switch").getByRole("button", { name: "中文" }).click();
     await page.locator(".replay h1").getByText("测试网回放").waitFor();
     await page.locator(".playback h2").first().getByText("锁定第 1 个席位").waitFor();

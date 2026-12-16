@@ -39,6 +39,7 @@ import {
   type Roster,
 } from "./ui.tsx";
 import {
+  demoLabel,
   localeTag,
   moneyLabel,
   releaseLabel,
@@ -191,13 +192,13 @@ export function Dashboard({
     <>
       <Heading
         tag={t(e.closed ? "dash.tagClosed" : "dash.tagOpen")}
-        title={e.title}
+        title={demoLabel(e.id, e.title, lang)}
       >
         <p>
           {t("dash.meta", {
             when: when(e.start, lang),
             tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-            venue: e.venue,
+            venue: demoLabel(e.id, e.venue, lang),
             capacity: e.capacity,
           })}
           {e.asset === "tUSD" &&
@@ -393,7 +394,7 @@ export function Dashboard({
       {!disk && <p className="hint">{t("dash.privacyHint")}</p>}
       <section className="line card">
         <div>
-          <h2>{e.fund}</h2>
+          <h2>{demoLabel(e.id, e.fund, lang)}</h2>
           <p>
             <b>
               {t("dash.collectedOnHub", {
@@ -528,7 +529,7 @@ export function Dashboard({
             disabled={busy || now < e.end}
             detail={t("dash.closeEventDetail", {
               locked: stats.Locked,
-              fund: e.fund,
+              fund: demoLabel(e.id, e.fund, lang),
             })}
             accept={() =>
               run(async () => {
@@ -818,7 +819,7 @@ export function Door({ id, auth }: { id: string; auth: string }) {
   }
   return (
     <section className="narrow stack">
-      <Heading tag={t("door.tag")} title={e.title} />
+      <Heading tag={t("door.tag")} title={demoLabel(e.id, e.title, lang)} />
       <Quorum e={e} />
       <div className="attendance line">
         <b>

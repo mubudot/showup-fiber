@@ -59,7 +59,7 @@ const notices = [
 const payload = gzipSync(JSON.stringify({ js, css: asset(".css"), notices }), {
   // Choose a level whose base64 stream has no false-positive pattern match.
   // Keep the same strict scan over both the HTML and the decoded payload.
-  level: 9,
+  level: 7,
 }).toString("base64");
 const html = `<!doctype html>
 <html lang="en" data-simulated data-sandbox data-disk>

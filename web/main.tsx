@@ -34,7 +34,7 @@ import { Replay } from "./replay.tsx";
 import { Events } from "./events.tsx";
 import { RSVP, Pass } from "./guest.tsx";
 import { Door, Dashboard, Nodes } from "./host.tsx";
-import { applyDocumentLang, en, roleLabel, useI18n, zh } from "./i18n.ts";
+import { applyDocumentLang, en, roleLabel, setDemoWorkshops, useI18n, zh } from "./i18n.ts";
 import "./style.css";
 
 const STABLE_ROLES = [
@@ -500,6 +500,7 @@ export function mount(
   call?: Parameters<typeof useDiskApi>[0],
 ) {
   if (call) useDiskApi(call);
+  setDemoWorkshops(roles);
   const root = createRoot(document.getElementById("root")!);
   const render = () => root.render(<App roles={roles} />);
   render();

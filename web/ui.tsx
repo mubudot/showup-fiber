@@ -7,6 +7,7 @@ import {
 } from "./continuity.ts";
 import {
   getLang,
+  demoLabel,
   localeTag,
   statusLabel,
   t,
@@ -399,7 +400,7 @@ export function Poster({
   e: Pick<
     EventData,
     "title" | "venue" | "start" | "end" | "deposit" | "capacity" | "asset"
-  >;
+  > & { id?: string };
   children?: ReactNode;
 }) {
   const { t, lang } = useI18n();
@@ -440,7 +441,7 @@ export function Poster({
             <ArrowUpRight />
           </div>
         </div>
-        <h2>{e.title || t("common.yourEvent")}</h2>
+        <h2>{demoLabel(e.id, e.title, lang) || t("common.yourEvent")}</h2>
         <div className="meta">
           <CalendarDays />
           {when(e.start, lang)} –{" "}
@@ -450,7 +451,7 @@ export function Poster({
         </div>
         <div className="meta">
           <MapPin />
-          {e.venue || t("common.venueToCome")}
+          {demoLabel(e.id, e.venue, lang) || t("common.venueToCome")}
         </div>
       </div>
       <div className="stub">
@@ -557,7 +558,7 @@ export function PayoutRecord({ event }: { event: Event }) {
         {t(
           network === "Simulated Fiber" ? "payout.simulated" : "payout.manual",
         )}{" "}
-        · {event.fund}
+        · {demoLabel(event.id, event.fund, lang)}
       </b>
       <p>
         {t("payout.invoiceFee", {

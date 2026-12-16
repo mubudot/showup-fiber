@@ -5,6 +5,8 @@ import vm from "node:vm";
 import { transformSync } from "esbuild";
 import {
   backendZh,
+  demoLabel,
+  setDemoWorkshops,
   en,
   normalizeLang,
   resolveLang,
@@ -59,6 +61,20 @@ function loadLiveDictionaries() {
   ) as Record<string, string>;
   return { dict, liveBackendZh };
 }
+
+test("only seeded workshops translate their labels, including the fund", (ctx) => {
+  ctx.after(() => setDemoWorkshops());
+  setDemoWorkshops({
+    Dashboard: "manage/sample",
+    "My event": "manage/custom",
+  });
+  const fund = en["demo.fund"];
+  assert.equal(demoLabel("sample", fund, "zh"), "工作坊基金");
+  assert.equal(demoLabel("sample", fund, "en"), fund);
+  assert.equal(demoLabel("custom", fund, "zh"), fund);
+  assert.equal(demoLabel(undefined, fund, "zh"), fund);
+  assert.equal(demoLabel("sample", "ShowUp", "zh"), "ShowUp");
+});
 
 test("en and zh dictionaries have identical keys, placeholders and non-empty values", () => {
   assertParity("web/i18n.ts", en, zh);

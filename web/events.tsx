@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, Heading, network, when, type Roster } from "./ui.tsx";
-import { useI18n } from "./i18n.ts";
+import { demoLabel, useI18n } from "./i18n.ts";
 
 // No discovery, polling or automatic saving. Only persist explicitly selected
 // owner links in this tab. Validate before constructing links or sending auth.
@@ -129,7 +129,7 @@ export function Events() {
                       : t("events.stateOpen")}
                 </small>
                 <h2>
-                  <a href={"#manage/" + id + "/" + owner}>{data.event.title}</a>
+                  <a href={"#manage/" + id + "/" + owner}>{demoLabel(id, data.event.title, lang)}</a>
                 </h2>
                 <p>
                   {t("events.cardSummary", {

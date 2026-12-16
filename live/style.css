@@ -157,8 +157,29 @@
   color: inherit;
   text-decoration: none;
 }
-:lang(zh) #live-run h2 {
-  letter-spacing: -0.01em;
+html:lang(zh) #live-run h2 {
+  font: 600 24px/1.3 Space, var(--cjk);
+  letter-spacing: normal;
+}
+html:lang(zh) #live-run :is(.live-intro, .live-progress, .live-foot) {
+  text-wrap: balance;
+}
+html:lang(zh) #live-run .live-progress {
+  font-weight: 500;
+  line-height: 1.6;
+}
+html:lang(zh) #live-run button,
+html:lang(zh) #live-entry button {
+  font-family: DM, var(--cjk);
+  font-weight: 600;
+}
+html:lang(zh) #live-run :is(.live-top, .live-actions) button {
+  font-size: var(--zh-text);
+}
+@media (min-width: 481px) {
+  html:lang(zh) #live-entry button {
+    font-size: var(--zh-text);
+  }
 }
 #live-run .live-proof small {
   gap: 0.5rem;
