@@ -13,7 +13,7 @@ Chrome measured the left and right edges of each rendered line with DOM ranges, 
 | 390 | 325 | Introduction | 258 / 255 / 255 | 303 / 270 / 195 |
 | 390 | 325 | Quota | 271 / 265 | 286 / 250 |
 | 390 | 325 | Instructions | 284 / 302 / 293 | 297 / 285 / 293 |
-| 1280 | 344 | Introduction | 258 / 255 / 255 | 303 / 270 / 195 |
+| 1280 | 344 | Introduction | 258 / 255 / 255 | 333 / 330 / 105 |
 | 1280 | 344 | Quota | 271 / 265 | 331 / 205 |
 | 1280 | 344 | Instructions | 284 / 302 / 293 | 342 / 332 / 208 |
 
@@ -59,3 +59,11 @@ Review of the first 27b commits found new splits in the Chinese ticket and RSVP 
 - English matched `c7807cf` across 76 view comparisons and 8,492 computed-style records. The first PNG pass differed at seven pixels in the mobile live panel and 37 in the desktop verification result. Paired Chrome captures with fixed simulator data, a 400ms wait after font readiness and `--disable-gpu --num-raster-threads=1 --disable-partial-raster` matched all 42 PNG pairs byte for byte without masks or tolerance.
 - Both repositories passed `npm run check`, `npm run build`, `npm run build:tour`, `npm test` (166/166), `node --test tests/docs.test.ts` (13/13), `node tests/i18n-browser.ts`, `node tests/tour.ts`, and the default and live-origin disk builds and privacy scans. Both local Pages staging runs produced the same file.
 - [Pending Pages candidate](docs/release/current.json) · 1,006,953 bytes · SHA-256 `05aa2e581593d249dcc30f812fff092f17b196b13a755c0217dad719077201a3`.
+
+## Follow-up 2 · summary copy and layout
+
+The Chinese hold-details summary now renders one translated string. The previous word spans became separate flex items, adding gaps and two newlines to the selection. At 390px and 1280px, the browser checks the rendered and selected text against `Fiber 冻结详情` on Alice, Bob, Nova and both RSVP pages. It also rejects any `.phrase` with a flex or grid parent. Both Chinese word lists now protect 链上. The table above reflects the measured 1280px introduction.
+
+English matched `c7807cf` across 8,492 style records and 42 byte-identical viewport PNG pairs. Both trees passed 166/166 tests, type checking, builds, browser checks and privacy scans. The offline tour stayed unchanged.
+
+[Pending Pages candidate](docs/release/current.json) · 1,006,988 bytes · SHA-256 `b9c24d2637d9fe35c647b178986abbc532b5e4c77aefb49906a2fbdc42342536`.

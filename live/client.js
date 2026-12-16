@@ -342,7 +342,7 @@
   const zhWords = typeof Intl.Segmenter === "function"
     ? new Intl.Segmenter("zh", { granularity: "word" })
     : null;
-  const units = /本次运行|IP 网段|每小时|测试网|模拟控制台|\d+ (?:分钟|小时|秒|次|CKB)/;
+  const units = /本次运行|IP 网段|每小时|测试网|链上|模拟控制台|\d+ (?:分钟|小时|秒|次|CKB)/;
   const fallback = /连接钱包|收到资金|自动取消|选择缺席|主办方|一笔付款|退还给|关闭此面板/;
   const groups = new RegExp("(" + units.source + (zhWords ? "" : "|" + fallback.source) + ")");
 

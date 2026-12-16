@@ -30,6 +30,11 @@ async function chineseLines(page: Page, view: string) {
     await document.fonts.ready;
     const words = new Intl.Segmenter("zh", { granularity: "word" });
     const errors: string[] = [];
+    for (const phrase of document.querySelectorAll(".phrase")) {
+      const parent = phrase.parentElement!;
+      if (/flex|grid/.test(getComputedStyle(parent).display))
+        errors.push("Phrase is a layout item in " + parent.tagName);
+    }
     const selector =
       ".heading p, .verify p, .terms p, .replay p, .quorum p, small, #live-run p, .live-progress";
     for (const el of document.querySelectorAll(selector)) {
@@ -58,7 +63,7 @@ async function chineseLines(page: Page, view: string) {
       }
       // Some ICU dictionaries split 在线 and 手续费 into smaller words.
       for (const m of text.matchAll(
-        /在线|手续费|枢纽|额度|自动|确认|周[一二三四五六日]|IP 网段|退出退回 \d+|\d+(?:\.\d+)? (?:分钟|小时|秒|次|CKB|tUSD)/g,
+        /在线|链上|手续费|枢纽|额度|自动|确认|周[一二三四五六日]|IP 网段|退出退回 \d+|\d+(?:\.\d+)? (?:分钟|小时|秒|次|CKB|tUSD)/g,
       )) check(m.index, m[0]);
       if (el.closest(".terms") && /。 |归入 工作坊基金/.test(text))
         errors.push("Unexpected space in " + text);
@@ -66,6 +71,21 @@ async function chineseLines(page: Page, view: string) {
     return errors;
   });
   assert.deepEqual(splits, [], view);
+}
+
+async function openHoldDetails(page: Page) {
+  await page.locator(".terms summary").click();
+  const summary = page.locator(".terms details[open] > summary");
+  assert.equal(await summary.innerText(), "Fiber 冻结详情");
+  // Selection includes layout-induced newlines that textContent omits.
+  const copied = await summary.evaluate((el) => {
+    const selection = window.getSelection()!;
+    selection.selectAllChildren(el);
+    const text = selection.toString();
+    selection.removeAllRanges();
+    return text;
+  });
+  assert.equal(copied, "Fiber 冻结详情");
 }
 
 // Baseline measured in the English build before Chinese typography changes.
@@ -341,7 +361,7 @@ try {
     await dialog.waitFor({ state: "hidden" });
 
     await page.locator(".roles a").getByText("Alice", { exact: true }).click();
-    await page.locator(".terms summary").click();
+    await openHoldDetails(page);
     const timeline = page.locator(".timeline li span");
     assert.deepEqual((await timeline.allTextContents()).slice(0, 3), [
       "已开具账单", "Received", "Locked",
@@ -350,7 +370,7 @@ try {
     await chineseLines(page, "Alice-" + width);
     for (const name of ["Bob", "Nova", "报名页"]) {
       await page.locator(".roles a").getByText(name, { exact: true }).click();
-      await page.locator(".terms summary").click();
+      await openHoldDetails(page);
       await page.locator(".terms details[open] p").first().waitFor();
       await chineseLines(page, name + "-" + width);
     }
@@ -361,6 +381,10 @@ try {
       await page.locator(".liquidity small").first().waitFor();
       await chineseLines(page, name + "-" + width);
     }
+
+    await page.locator(".roles a").getByText("tUSD 报名页", { exact: true }).click();
+    await openHoldDetails(page);
+    await chineseLines(page, "tUSD RSVP-" + width);
 
     // Verify a ledger in zh, then switch back to en while results stay rendered
     await page.locator('.roles a[href="#verify"]').click();

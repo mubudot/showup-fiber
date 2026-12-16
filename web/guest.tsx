@@ -46,6 +46,7 @@ import {
 // Guest timeout guidance ("One direct test hold returned early") is stored in i18n.ts under terms.keepOnline.
 function Terms({ e, t: ticket }: { e: Event; t?: Ticket }) {
   const { t: translate, lang } = useI18n();
+  const holdDetails = translate("terms.holdDetails");
   const t = (...args: Parameters<typeof translate>) =>
     prose(translate(...args), lang);
   return (
@@ -94,7 +95,7 @@ function Terms({ e, t: ticket }: { e: Event; t?: Ticket }) {
         </p>
       </div>
       <details>
-        <summary>{t("terms.holdDetails")}</summary>
+        <summary>{holdDetails}</summary>
         {ticket && <Timeline value={ticket.timeline} />}
         <p>
           {t("terms.checkinEnd", { end: when(e.end, lang) })}
